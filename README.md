@@ -91,3 +91,7 @@ A [`vercel.json`](./vercel.json) is included that runs the whole app (static fil
 Notes:
 - The Vercel Hobby plan caps request bodies at **4.5 MB**, so keep recordings under ~2–3 minutes (the app's recordings stream to the API as one request). Render has no such limit and is the better fit for longer recordings.
 - If transcriptions time out, raise the function's **Max Duration** to 60s in the project's Functions settings.
+
+## Practice and interview transition
+
+Hold the **Interview** button for 700 ms to enter interview mode. Click **Practice mode** to return. The transition uses a character outfit reveal, a short comic burst behind the character, and a two-panel wipe. The motion plays about 18% faster; reduced-motion preferences skip the full sequence. The animation is implemented in `mode-shift.js`, triggered from `app.js`, and styled in `styles.css`.
