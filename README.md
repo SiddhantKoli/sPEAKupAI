@@ -114,3 +114,9 @@ node server.js
 ```
 
 Then open `http://127.0.0.1:5190/`. If you are opening the app in a browser on a different device, that device's `localhost` points to the device itself; use the host computer's network address and allow the port through its firewall.
+
+## Microphone and transcript troubleshooting
+
+Open the app through the server URL and grant microphone access in your browser when prompted. If the browser does not support live speech recognition, use the manual transcript option. A Gemini or OpenAI API key enables cloud transcription; without either key, the app depends on the browser transcript and its accuracy may vary. Scoring still works through the local fallback when no AI key is available.
+
+Practice history is stored in the current browser's `localStorage`. Use the delete-history control to clear it; switching browsers or devices will not carry that local history over.
