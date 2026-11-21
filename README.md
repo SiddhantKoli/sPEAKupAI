@@ -103,3 +103,14 @@ Hold the **Interview** button for 700 ms to enter interview mode. Click **Practi
 3. Record an answer or enter its transcript manually, then review the rubric, pace, and filler-word feedback.
 4. Retry the prompt to apply the feedback; open History to compare attempts and export a report.
 5. For a role-specific session, switch to Interview mode and supply the role and resume context when prompted.
+
+## If localhost does not respond
+
+The link works only while `node server.js` is running on your own machine. Leave that terminal open and use the port printed by the server. If port 5173 is occupied, choose another port before starting:
+
+```powershell
+$env:PORT=5190
+node server.js
+```
+
+Then open `http://127.0.0.1:5190/`. If you are opening the app in a browser on a different device, that device's `localhost` points to the device itself; use the host computer's network address and allow the port through its firewall.
