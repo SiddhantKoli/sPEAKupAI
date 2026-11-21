@@ -95,3 +95,11 @@ Notes:
 ## Practice and interview transition
 
 Hold the **Interview** button for 700 ms to enter interview mode. Click **Practice mode** to return. The transition uses a character outfit reveal, a short comic burst behind the character, and a two-panel wipe. The motion plays about 18% faster; reduced-motion preferences skip the full sequence. The animation is implemented in `mode-shift.js`, triggered from `app.js`, and styled in `styles.css`.
+
+## A first practice session
+
+1. Start the server and open the local URL shown above.
+2. Choose a word, topic, situation, or debate prompt and set the difficulty and timer.
+3. Record an answer or enter its transcript manually, then review the rubric, pace, and filler-word feedback.
+4. Retry the prompt to apply the feedback; open History to compare attempts and export a report.
+5. For a role-specific session, switch to Interview mode and supply the role and resume context when prompted.
