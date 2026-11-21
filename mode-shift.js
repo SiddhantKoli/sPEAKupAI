@@ -85,6 +85,7 @@ function buildShiftTimeline(overlay, dir, origin) {
   const wordsA = [...overlay.querySelectorAll(".ms-word-a")];
   const wordsB = [...overlay.querySelectorAll(".ms-word-b")];
   const stage = q(".ms-stage");
+  const impact = q(".ms-impact");
   const face = q(".ms-face");
   const person = q(".ms-person");
   const imgInt = q(".ms-img-int");
@@ -138,6 +139,10 @@ function buildShiftTimeline(overlay, dir, origin) {
   inBack.style.zIndex = "2";
   (toInt ? backCas : backInt).style.zIndex = "1";
   const tChange = toInt ? 2.42 : 1.12;
+  // A short, layered impact behind the character makes the outfit switch read immediately.
+  K(impact, "o", [[0, 0], [tChange - 0.06, 0], [tChange, 0.9, "outCubic"], [tChange + 0.22, 0.48, "outCubic"], [tChange + 0.62, 0, "inCubic"]]);
+  K(impact, "s", [[0, 0.55], [tChange - 0.06, 0.55], [tChange + 0.42, 1.35, "outExpo"]]);
+  K(impact, "r", [[0, -14], [tChange - 0.06, -14], [tChange + 0.42, 9, "outCubic"]]);
   C([[tChange, 0], [tChange + 0.95, coverR, "outCubic"]], (r) => {
     inBack.style.clipPath = `circle(${r.toFixed(1)}px at ${chestX.toFixed(1)}px ${chestY.toFixed(1)}px)`;
   });

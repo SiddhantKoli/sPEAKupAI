@@ -3301,7 +3301,7 @@ function initSplashScreen() {
     const step = (now) => {
       if (!timeline) return;
       if (firstFrame === null) firstFrame = now;
-      const t = Math.max(0, (now - firstFrame) / 1000);
+      const t = Math.max(0, (now - firstFrame) / 1000) * 1.18;
       timeline.evaluate(t);
       if (!impactSoundPlayed && t >= timeline.impactAt) {
         impactSoundPlayed = true;
