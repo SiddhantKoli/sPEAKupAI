@@ -37,7 +37,7 @@ Recordings are transcribed in the cloud through the `POST /api/transcribe` endpo
 - Easy, Medium, Hard, Expert, and custom difficulty levels with custom timers
 - 30, 60, and 120 second speaking timers (plus custom durations)
 - Microphone recording with browser speech recognition when available
-- Cloud transcription through the OpenAI audio API
+- Cloud transcription through Gemini or the OpenAI Whisper API when an API key is configured
 - Manual transcript fallback for unsupported browsers
 - Local rubric scoring for content, relevance, coherence, vocabulary, fluency, structure, and debate argument quality
 - Filler-word detection, WPM, duration, and word count metrics
