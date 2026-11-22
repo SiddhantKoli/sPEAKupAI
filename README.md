@@ -120,3 +120,13 @@ Then open `http://127.0.0.1:5190/`. If you are opening the app in a browser on a
 Open the app through the server URL and grant microphone access in your browser when prompted. If the browser does not support live speech recognition, use the manual transcript option. A Gemini or OpenAI API key enables cloud transcription; without either key, the app depends on the browser transcript and its accuracy may vary. Scoring still works through the local fallback when no AI key is available.
 
 Practice history is stored in the current browser's `localStorage`. Use the delete-history control to clear it; switching browsers or devices will not carry that local history over.
+
+### Verify the local link before sharing it
+
+With `node server.js` still running in one terminal, open a second PowerShell window and run:
+
+```powershell
+(Invoke-WebRequest 'http://127.0.0.1:5173/' -UseBasicParsing).StatusCode
+```
+
+`200` means the app is responding on that port. If you set a custom `PORT`, replace `5173` in the check and in the browser URL. Stop the server with **Ctrl+C** in its terminal when finished; the localhost link will stop responding after that.
