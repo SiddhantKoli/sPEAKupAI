@@ -323,6 +323,14 @@ const state = {
   interview: null
 };
 
+// Cloud sync state (see firebase-auth.js). Realtime updates only ever merge
+// into local state and re-render; they never write back to Firestore.
+let signedInToCloud = false;
+let pendingCloudUpdate = null;
+let pendingCloudProfile = null;
+let lastAppliedCloudFingerprint = "";
+let lastCloudDraftSessionId = null;
+
 const el = {
   pages: document.querySelectorAll("[data-page]"),
   pageLinks: document.querySelectorAll("[data-page-link]"),
@@ -2802,6 +2810,9 @@ function showPage(pageName) {
   if (safePage === "results" || safePage === "history" || safePage === "progress" || safePage === "profile" || safePage === "doodles" || safePage === "auth") {
     window.scrollTo(0, 0);
   }
+
+  // A realtime update that arrived mid-session is applied once it is safe.
+  if (!FLOW_PAGES.has(safePage)) applyPendingCloudUpdate();
 }
 
 function showPageFromHash() {
@@ -2977,8 +2988,128 @@ el.authForgotPassword?.addEventListener("click", async () => {
   try { await window.SpeakUpFirebase.resetPassword(email); if (el.authFeedback) el.authFeedback.textContent = "Password reset email sent. Check your inbox."; }
   catch (error) { if (el.authFeedback) el.authFeedback.textContent = authErrorMessage(error); }
 });
+// --- Cloud sync: realtime updates, interview drafts, retry status --------
+// These handlers only merge remote data into local state and re-render.
+// They never call saveProfile / syncHistory / saveSession, so a local write
+// echoing back through the onSnapshot listener cannot start a sync loop.
+
+function readLocalInterviewDraft() {
+  try { return JSON.parse(localStorage.getItem(INTERVIEW_DRAFT_KEY) || "null"); }
+  catch { return null; }
+}
+
+function isCloudUpdateSafe() {
+  if (state.isRecording) return false;
+  if (state.interview && state.interview.status !== "interview_complete") return false;
+  const visiblePage = document.querySelector("[data-page].active")?.dataset.page;
+  if (visiblePage && FLOW_PAGES.has(visiblePage)) return false;
+  return true;
+}
+
+function cloudHistoryFingerprint(history) {
+  return (Array.isArray(history) ? history : []).map((item) => `${item?.id}:${item?.date}`).join("|");
+}
+
+function isEditingProfileForm() {
+  return [el.profileName, el.profileHandleInput, el.weeklyGoal].includes(document.activeElement);
+}
+
+// Apply a cloud interview draft (from sign-in or a realtime update).
+// Rules: a draft for a different session that was started on this device
+// wins (it will be pushed on the next persist); the same session is
+// refreshed from the cloud; a draft deleted on another device clears the
+// matching local draft. Never touches an active interview.
+function applyCloudInterviewDraft(draft) {
+  if (draft === undefined) return;
+  if (state.interview && state.interview.status !== "interview_complete") return;
+  if (draft === null) {
+    const local = readLocalInterviewDraft();
+    if (lastCloudDraftSessionId && local?.sessionId === lastCloudDraftSessionId) {
+      try { localStorage.removeItem(INTERVIEW_DRAFT_KEY); } catch { /* ignore */ }
+      if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = true;
+      lastCloudDraftSessionId = null;
+    }
+    return;
+  }
+  if (!draft.config || !draft.currentQuestion || !Array.isArray(draft.turns)) return;
+  lastCloudDraftSessionId = String(draft.sessionId || "");
+  const local = readLocalInterviewDraft();
+  if (local?.sessionId && draft.sessionId && local.sessionId !== draft.sessionId) return;
+  const { updatedAt: _updatedAt, ...stored } = draft;
+  try {
+    localStorage.setItem(INTERVIEW_DRAFT_KEY, JSON.stringify(stored));
+    if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = false;
+  } catch { /* In-memory session remains available if storage is unavailable. */ }
+}
+
+function applyCloudUpdate(detail) {
+  if (!detail) return;
+  if (Array.isArray(detail.history)) {
+    const merged = new Map();
+    [...detail.history, ...state.history].forEach((item) => {
+      if (item?.id) merged.set(String(item.id), item);
+    });
+    const next = [...merged.values()]
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .slice(0, 25);
+    const fingerprint = cloudHistoryFingerprint(next);
+    if (fingerprint !== lastAppliedCloudFingerprint && fingerprint !== cloudHistoryFingerprint(state.history)) {
+      state.history = next;
+      lastAppliedCloudFingerprint = fingerprint;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.history)); } catch { /* Keep it in memory. */ }
+      renderProgress();
+      renderHistory();
+    }
+  }
+  if (detail.profile && typeof detail.profile === "object") {
+    if (isEditingProfileForm()) {
+      pendingCloudProfile = detail.profile;
+    } else {
+      // Drop the Firestore server timestamp; it is not part of the profile.
+      const { updatedAt: _updatedAt, ...cloudProfile } = detail.profile;
+      state.profile = { ...state.profile, ...cloudProfile, mascot: { ...MASCOT_DEFAULTS, ...(detail.profile.mascot || {}) } };
+      try { localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(state.profile)); } catch { /* Keep it in memory. */ }
+      renderProfile();
+    }
+  }
+  applyCloudInterviewDraft(detail.draft);
+}
+
+function deferOrApplyCloudUpdate(detail) {
+  if (isCloudUpdateSafe()) {
+    applyCloudUpdate(detail);
+    return;
+  }
+  // Merge partial updates: a field that is undefined in this event must
+  // not erase a newer pending value for the same field.
+  const pending = pendingCloudUpdate || {};
+  if (detail.history !== undefined) pending.history = detail.history;
+  if (detail.profile !== undefined) pending.profile = detail.profile;
+  if (detail.draft !== undefined) pending.draft = detail.draft;
+  pendingCloudUpdate = pending;
+}
+
+function applyPendingCloudUpdate() {
+  if (!pendingCloudUpdate && !pendingCloudProfile) return;
+  if (!isCloudUpdateSafe()) return;
+  const pending = pendingCloudUpdate;
+  pendingCloudUpdate = null;
+  applyCloudUpdate(pending || {});
+  if (pendingCloudProfile && !isEditingProfileForm()) {
+    const profile = pendingCloudProfile;
+    pendingCloudProfile = null;
+    applyCloudUpdate({ profile });
+  }
+}
+
 window.addEventListener("speakup:auth-state", (event) => {
-  const { user, profile, history, cloudError, isolateLocal, pending } = event.detail || {};
+  const { user, profile, history, cloudError, isolateLocal, pending, draft } = event.detail || {};
+  signedInToCloud = Boolean(user);
+  if (!user) {
+    pendingCloudUpdate = null;
+    pendingCloudProfile = null;
+    lastAppliedCloudFingerprint = "";
+  }
   const explicitLogin = Boolean(user && explicitLoginPending);
   if (user) explicitLoginPending = false;
   if (!initialEntryResolved || document.body.classList.contains("auth-check")) {
@@ -3023,6 +3154,10 @@ window.addEventListener("speakup:auth-state", (event) => {
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(state.profile));
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.history));
     } catch { /* Keep the signed-in account data available in memory. */ }
+    lastAppliedCloudFingerprint = cloudHistoryFingerprint(state.history);
+    // A cloud interview draft makes the resume button available on this
+    // device too. A local draft for another session is left alone.
+    if (!state.interview) applyCloudInterviewDraft(draft);
     if (!profile) saveProfile();
     window.SpeakUpFirebase?.syncHistory(state.history).catch((error) => {
       if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Profile loaded, but history sync failed: ${error.message}`;
@@ -3035,6 +3170,22 @@ window.addEventListener("speakup:auth-state", (event) => {
   } else if (user && cloudError) {
     if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Google sign-in is active, but cloud profile sync failed. Enable Firestore and add its rules. ${cloudError}`;
   }
+});
+window.addEventListener("speakup:cloud-update", (event) => {
+  const detail = event.detail || {};
+  if (!signedInToCloud) return;
+  if (detail.cloudError) {
+    if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Live cloud updates paused: ${detail.cloudError}`;
+    return;
+  }
+  deferOrApplyCloudUpdate(detail);
+});
+window.addEventListener("speakup:cloud-sync-status", (event) => {
+  const { status, pendingCount } = event.detail || {};
+  if (!el.profileSaveStatus) return;
+  if (status === "syncing") el.profileSaveStatus.textContent = "Syncing to the cloud…";
+  else if (status === "failed") el.profileSaveStatus.textContent = `Cloud sync failed — will retry automatically. (${pendingCount} change${pendingCount === 1 ? "" : "s"} pending)`;
+  else if (status === "synced") el.profileSaveStatus.textContent = "Cloud sync is up to date.";
 });
 window.addEventListener("speakup:firebase-load-error", (event) => {
   const error = event.detail?.error;
@@ -3618,20 +3769,24 @@ function startInterviewElapsedTimer() {
 function persistInterviewDraft() {
   const interview = state.interview;
   if (!interview || !interview.currentQuestion || interview.status === "interview_complete") return;
+  const draft = {
+    sessionId: interview.sessionId,
+    config: interview.config,
+    resumeSummary: interview.resumeSummary,
+    turns: interview.turns,
+    currentQuestion: interview.currentQuestion,
+    questionNumber: interview.questionNumber,
+    topics: interview.topics,
+    elapsedSeconds: Math.floor((Date.now() - interview.startedAt) / 1000),
+    provider: interview.provider
+  };
   try {
-    localStorage.setItem(INTERVIEW_DRAFT_KEY, JSON.stringify({
-      sessionId: interview.sessionId,
-      config: interview.config,
-      resumeSummary: interview.resumeSummary,
-      turns: interview.turns,
-      currentQuestion: interview.currentQuestion,
-      questionNumber: interview.questionNumber,
-      topics: interview.topics,
-      elapsedSeconds: Math.floor((Date.now() - interview.startedAt) / 1000),
-      provider: interview.provider
-    }));
+    localStorage.setItem(INTERVIEW_DRAFT_KEY, JSON.stringify(draft));
     if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = false;
   } catch { /* In-memory session remains available if storage is unavailable. */ }
+  // Signed in: the same draft is saved to Firestore so the interview can
+  // be resumed on another device. A failure is queued for retry there.
+  window.SpeakUpFirebase?.saveInterviewDraft(draft)?.catch(() => { /* Queued for retry inside firebase-auth.js. */ });
 }
 
 function resumeInterviewDraft() {
@@ -3953,6 +4108,7 @@ async function finishInterview(reason) {
   if (!transitionInterview("interview_complete")) return;
   stopWaveform();
   try { localStorage.removeItem(INTERVIEW_DRAFT_KEY); } catch { /* ignore unavailable storage */ }
+  window.SpeakUpFirebase?.clearInterviewDraft()?.catch(() => { /* Queued for retry inside firebase-auth.js. */ });
   if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = true;
   interview.resume.data = "";
   if (!interview.turns.length) {
