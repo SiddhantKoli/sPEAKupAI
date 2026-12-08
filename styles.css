@@ -506,6 +506,80 @@ body.flow-active main {
   z-index: 1;
 }
 
+/* ---- Setup status + mic-free fallback ---- */
+.setup-status {
+  min-height: 1.4em;
+  margin: 10px 0 0;
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.setup-status.is-error {
+  color: var(--red);
+}
+
+.start-without-mic {
+  margin-top: 10px;
+}
+
+/* ---- Typed answer (mic-free practice) ---- */
+body.typed-mode #stopRecording,
+body.typed-mode #waveform {
+  display: none;
+}
+
+.typed-answer {
+  width: min(100%, 680px);
+  margin: 18px auto 0;
+  text-align: left;
+}
+
+.typed-answer label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.typed-answer textarea {
+  display: block;
+  width: 100%;
+  min-height: 150px;
+  padding: 13px 14px;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1rem/1.6 Inter, Arial, sans-serif;
+  resize: vertical;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.typed-answer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.typed-answer-note {
+  margin: 10px 0 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.typed-answer-error {
+  min-height: 1.3em;
+  margin: 8px 0 0;
+  color: var(--red);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
 .setup-inner {
   text-align: center;
   padding: 4px 0 12px;
@@ -1772,7 +1846,7 @@ body.splash-active {
 
 .splash-screen.exit {
   pointer-events: none;
-  animation: splash-iris 0.9s cubic-bezier(0.76, 0, 0.24, 1) forwards;
+  animation: splash-iris 0.6s cubic-bezier(0.76, 0, 0.24, 1) forwards;
 }
 
 .splash-screen.exit .splash-stage,
@@ -1958,6 +2032,7 @@ body.splash-active {
   position: absolute;
   right: 20px;
   bottom: 20px;
+  z-index: 3;
   padding: 8px 14px;
   color: var(--ink);
   background: var(--paper);
@@ -2047,6 +2122,20 @@ main {
   display: none;
 }
 
+#atsPrintSheet {
+  display: none;
+}
+
+/* ATS-friendly resume: plain single-column text, no graphics or tables. */
+.ats-resume { font-family: Arial, Helvetica, sans-serif; color: #111; line-height: 1.5; }
+.ats-resume h1 { margin: 0 0 2px; font-size: 26px; }
+.ats-role { margin: 0 0 16px; font-size: 15px; color: #333; }
+.ats-section { margin: 0 0 16px; break-inside: avoid; }
+.ats-section h2 { margin: 0 0 4px; padding-bottom: 2px; border-bottom: 1px solid #111; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+.ats-section p, .ats-section ul { margin: 0; font-size: 14px; }
+.ats-section ul { padding-left: 18px; }
+.ats-footer { margin-top: 24px; font-size: 11px; color: #555; }
+
 @media print {
   body {
     min-height: 0;
@@ -2119,6 +2208,26 @@ main {
   body.print-report #printSheet > * {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  body.print-ats-resume * {
+    visibility: hidden;
+  }
+
+  body.print-ats-resume #atsPrintSheet,
+  body.print-ats-resume #atsPrintSheet * {
+    visibility: visible;
+  }
+
+  body.print-ats-resume #atsPrintSheet {
+    display: block;
+    position: static;
+    width: min(100%, 760px);
+    margin: 0 auto;
+    padding: 0;
+    background: #fff;
+    color: #111;
+    overflow: visible;
   }
 
   #printSheet h1 {
@@ -2903,6 +3012,29 @@ html[data-side="interview"] .interview-heading .setup-lead { max-width: 40rem; m
 .interview-resume { display:block;width:100%;min-height:46px;margin-top:12px;border-color:#0b1f3a;color:#0b1f3a;background:#fff; }
 .interview-resume[hidden] { display:none; }
 .resume-drop.is-dragging { border-color:#1d5fae;background:#eef5ff; }
+.resume-builder-toggle { display:flex;align-items:center;gap:12px;margin-top:14px; }
+.resume-builder-toggle > span { color:#60718a;font-size:.85rem;font-weight:700; }
+.resume-builder-toggle .button { flex:1;min-height:46px;margin:0;border-color:#0b1f3a;color:#0b1f3a;background:#fff; }
+.resume-builder-panel { margin-top:14px;padding:16px;border:2px solid #c4cfdd;border-radius:10px;background:#f7faff; }
+.resume-builder-panel[hidden],.built-resume-card[hidden],.builder-form-error[hidden],.ats-paywall-note[hidden] { display:none; }
+.builder-intro { margin:0 0 14px;color:#52647d;font-size:.9rem;line-height:1.5; }
+.builder-grid { display:grid;grid-template-columns:1fr 1fr;gap:12px; }
+.builder-field { display:block;color:#50627b;font-size:.7rem;font-weight:900;letter-spacing:.04em; }
+.builder-field-wide { grid-column:1 / -1; }
+.builder-field input,.builder-field select { display:block;width:100%;min-height:42px;margin-top:6px;padding:8px 10px;border:1.5px solid #aab8c8;border-radius:8px;background:#fff;color:#0b1f3a;font:600 .88rem Inter,Arial,sans-serif; }
+.builder-field input:focus,.builder-field select:focus { border-color:#1d5fae;outline:0;box-shadow:0 0 0 3px rgba(31,94,174,.12); }
+.builder-form-error { margin:12px 0 0;color:#9a2436;font-size:.88rem;font-weight:700; }
+.builder-actions { display:flex;gap:10px;margin-top:14px; }
+.builder-actions .button { flex:1;min-height:46px;margin:0; }
+.built-resume-card { margin-top:14px;padding:16px;border:2px solid #0b1f3a;border-radius:10px;background:#fffbe6; }
+.built-resume-title { margin:0 0 6px;color:#0b1f3a;font-size:.85rem;font-weight:900;letter-spacing:.04em; }
+.built-resume-title::before { content:"";display:inline-block;width:9px;height:9px;margin:0 10px 1px 0;background:#ffe21f; }
+.built-resume-summary { margin:0;color:#263a54;font-size:.92rem;line-height:1.5; }
+.built-resume-actions { display:flex;gap:10px;margin-top:12px; }
+.built-resume-actions .button { flex:1;min-height:42px;margin:0; }
+.ats-pdf-button { width:100%;min-height:46px;margin-top:12px;border-color:#0b1f3a;color:#0b1f3a;background:#fff; }
+.ats-pdf-note { margin:8px 0 0;color:#60718a;font-size:.8rem;text-align:center; }
+.ats-paywall-note { margin:8px 0 0;padding:10px 12px;border-left:4px solid #c52b40;background:#fff0f2;color:#7b1a29;font-size:.88rem;line-height:1.5; }
 .interview-room-screen.active { min-height:100dvh;background:#f5f7fa;color:#14243a; }
 .interview-room-nav { position:sticky;top:0;z-index:5;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:24px;min-height:78px;padding:12px clamp(18px,4vw,56px);background:#fff;border-bottom:1px solid #d9e0e8; }
 .room-nav-actions {display:flex;align-items:center;justify-content:flex-end;gap:10px;}.room-theme-toggle {white-space:nowrap;}
@@ -3092,6 +3224,52 @@ html[data-side="interview"][data-theme="dark"] .interview-resume {
 
 html[data-side="interview"][data-theme="dark"] .interview-form-error {
   color: #ff9aa7;
+}
+
+html[data-side="interview"][data-theme="dark"] .resume-builder-panel {
+  background: #16233a;
+  border-color: #52647b;
+}
+
+html[data-side="interview"][data-theme="dark"] .builder-intro {
+  color: #b4c0cf;
+}
+
+html[data-side="interview"][data-theme="dark"] .builder-field {
+  color: #b4c0cf;
+}
+
+html[data-side="interview"][data-theme="dark"] .builder-field input,
+html[data-side="interview"][data-theme="dark"] .builder-field select {
+  color: #e6edf6;
+  background: #111b2a;
+  border-color: #52647b;
+}
+
+html[data-side="interview"][data-theme="dark"] .builder-field input::placeholder {
+  color: #94a4b9;
+}
+
+html[data-side="interview"][data-theme="dark"] .builder-form-error {
+  color: #ff9aa7;
+}
+
+html[data-side="interview"][data-theme="dark"] .built-resume-card {
+  background: #1a2a12;
+  border-color: #63748b;
+}
+
+html[data-side="interview"][data-theme="dark"] .built-resume-summary {
+  color: #dbe4ef;
+}
+
+html[data-side="interview"][data-theme="dark"] .ats-pdf-note {
+  color: #94a4b9;
+}
+
+html[data-side="interview"][data-theme="dark"] .ats-paywall-note {
+  background: #3a1620;
+  color: #ffb3bd;
 }
 
 html[data-side="interview"][data-theme="dark"] [aria-checked="true"] {
