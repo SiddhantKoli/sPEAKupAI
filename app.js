@@ -262,6 +262,15 @@ const prompts = {
 const STORAGE_KEY = "speakup-history";
 const THEME_KEY = "speakup-theme";
 const INTERVIEW_DRAFT_KEY = "speakup-interview-draft";
+const BUILT_RESUME_KEY = "speakup-built-resume-v1";
+// ATS-friendly PDF paywall. Free during beta: this flag keeps the download
+// open for now. To start charging later, set ATS_PDF_FREE_FOR_NOW to false
+// and plug the payment/checkout flow into isAtsPdfUnlocked() — the locked
+// button state and paywall message are already implemented below.
+const ATS_PDF_FREE_FOR_NOW = true;
+function isAtsPdfUnlocked() {
+  return ATS_PDF_FREE_FOR_NOW;
+}
 const PROFILE_STORAGE_KEY = "speakup-profile-v1";
 const PROFILE_DEFAULTS = {
   name: "", handle: "", weeklyGoal: 3,
@@ -334,6 +343,34 @@ const el = {
   interviewRoom: document.querySelector("#interviewRoom"),
   resumeFile: document.querySelector("#resumeFile"),
   resumeFileName: document.querySelector("#resumeFileName"),
+  buildResumeBtn: document.querySelector("#buildResumeBtn"),
+  resumeBuilderPanel: document.querySelector("#resumeBuilderPanel"),
+  builderName: document.querySelector("#builderName"),
+  builderTargetRole: document.querySelector("#builderTargetRole"),
+  builderExperience: document.querySelector("#builderExperience"),
+  builderCurrentRole: document.querySelector("#builderCurrentRole"),
+  builderCompany: document.querySelector("#builderCompany"),
+  builderSkills: document.querySelector("#builderSkills"),
+  builderProjectTitle1: document.querySelector("#builderProjectTitle1"),
+  builderProjectDetail1: document.querySelector("#builderProjectDetail1"),
+  builderProjectTitle2: document.querySelector("#builderProjectTitle2"),
+  builderProjectDetail2: document.querySelector("#builderProjectDetail2"),
+  builderProjectTitle3: document.querySelector("#builderProjectTitle3"),
+  builderProjectDetail3: document.querySelector("#builderProjectDetail3"),
+  builderDegree: document.querySelector("#builderDegree"),
+  builderInstitution: document.querySelector("#builderInstitution"),
+  builderYear: document.querySelector("#builderYear"),
+  builderFormError: document.querySelector("#builderFormError"),
+  useBuiltResume: document.querySelector("#useBuiltResume"),
+  cancelResumeBuilder: document.querySelector("#cancelResumeBuilder"),
+  builtResumeCard: document.querySelector("#builtResumeCard"),
+  builtResumeSummaryText: document.querySelector("#builtResumeSummaryText"),
+  editBuiltResume: document.querySelector("#editBuiltResume"),
+  clearBuiltResume: document.querySelector("#clearBuiltResume"),
+  downloadAtsPdf: document.querySelector("#downloadAtsPdf"),
+  atsPdfNote: document.querySelector("#atsPdfNote"),
+  atsPaywallNote: document.querySelector("#atsPaywallNote"),
+  atsPrintSheet: document.querySelector("#atsPrintSheet"),
   interviewPosition: document.querySelector("#interviewPosition"),
   interviewType: document.querySelector("#interviewType"),
   interviewExperience: document.querySelector("#interviewExperience"),
@@ -3373,6 +3410,8 @@ function initSplashScreen() {
       input.value = "";
       return;
     }
+    // An uploaded resume replaces a built one as the active resume.
+    clearBuiltResume();
     name.textContent = file.name;
   }
 
@@ -3410,6 +3449,200 @@ function initSplashScreen() {
   el.interviewPosition?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") { event.preventDefault(); startInterviewSession(); }
   });
+})();
+
+// In-app resume builder for interview mode (no uploaded file needed).
+// A built resume produces a plain-text summary in the same shape as the
+// summary the server returns for an uploaded resume, so the interview flow
+// downstream is identical. It is stored under BUILT_RESUME_KEY and travels
+// with the interview draft (persistInterviewDraft / resumeInterviewDraft).
+const BUILDER_EXPERIENCE_LABELS = {
+  fresher: "Fresher",
+  "0-2": "0–2 years of experience",
+  "2-5": "2–5 years of experience",
+  "5+": "5+ years of experience"
+};
+const BUILDER_EXPERIENCE_TO_INTERVIEW = { fresher: "entry", "0-2": "entry", "2-5": "mid", "5+": "senior" };
+
+function loadBuiltResume() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(BUILT_RESUME_KEY) || "null");
+    if (!parsed || parsed.source !== "built" || typeof parsed.summary !== "string") return null;
+    return parsed;
+  } catch { return null; }
+}
+
+function saveBuiltResume(built) {
+  try { localStorage.setItem(BUILT_RESUME_KEY, JSON.stringify(built)); } catch { /* Builder still works in-memory for this session. */ }
+}
+
+function clearBuiltResume() {
+  try { localStorage.removeItem(BUILT_RESUME_KEY); } catch { /* ignore unavailable storage */ }
+  renderBuiltResumeCard();
+}
+
+function readBuilderForm() {
+  const skills = (el.builderSkills?.value || "").split(",").map((skill) => skill.trim()).filter(Boolean);
+  const projects = [1, 2, 3].map((index) => ({
+    title: (el[`builderProjectTitle${index}`]?.value || "").trim(),
+    detail: (el[`builderProjectDetail${index}`]?.value || "").trim()
+  })).filter((project) => project.title || project.detail);
+  return {
+    source: "built",
+    name: (el.builderName?.value || "").trim(),
+    targetRole: (el.builderTargetRole?.value || "").trim(),
+    experience: BUILDER_EXPERIENCE_LABELS[el.builderExperience?.value] ? el.builderExperience.value : "2-5",
+    currentRole: (el.builderCurrentRole?.value || "").trim(),
+    company: (el.builderCompany?.value || "").trim(),
+    skills,
+    projects,
+    education: {
+      degree: (el.builderDegree?.value || "").trim(),
+      institution: (el.builderInstitution?.value || "").trim(),
+      year: (el.builderYear?.value || "").trim()
+    },
+    summary: ""
+  };
+}
+
+function buildResumeSummary(data) {
+  const lines = [data.name, `Target role: ${data.targetRole}`, `Experience: ${BUILDER_EXPERIENCE_LABELS[data.experience] || data.experience}`];
+  if (data.currentRole || data.company) lines.push(`Current role: ${[data.currentRole, data.company].filter(Boolean).join(" at ")}`);
+  lines.push(`Skills: ${data.skills.join(", ")}`);
+  if (data.projects.length) {
+    lines.push("Projects:");
+    data.projects.forEach((project) => lines.push(`- ${[project.title, project.detail].filter(Boolean).join(": ")}`));
+  }
+  const education = [data.education.degree, data.education.institution, data.education.year].filter(Boolean).join(", ");
+  if (education) lines.push(`Education: ${education}`);
+  return lines.join("\n").slice(0, 5000);
+}
+
+function fillBuilderForm(built) {
+  if (!built) return;
+  if (el.builderName) el.builderName.value = built.name || "";
+  if (el.builderTargetRole) el.builderTargetRole.value = built.targetRole || "";
+  if (el.builderExperience) el.builderExperience.value = built.experience || "2-5";
+  if (el.builderCurrentRole) el.builderCurrentRole.value = built.currentRole || "";
+  if (el.builderCompany) el.builderCompany.value = built.company || "";
+  if (el.builderSkills) el.builderSkills.value = (built.skills || []).join(", ");
+  [1, 2, 3].forEach((index) => {
+    const project = (built.projects || [])[index - 1] || {};
+    if (el[`builderProjectTitle${index}`]) el[`builderProjectTitle${index}`].value = project.title || "";
+    if (el[`builderProjectDetail${index}`]) el[`builderProjectDetail${index}`].value = project.detail || "";
+  });
+  if (el.builderDegree) el.builderDegree.value = built.education?.degree || "";
+  if (el.builderInstitution) el.builderInstitution.value = built.education?.institution || "";
+  if (el.builderYear) el.builderYear.value = built.education?.year || "";
+}
+
+function renderAtsPdfButton() {
+  if (!el.downloadAtsPdf) return;
+  if (isAtsPdfUnlocked()) {
+    el.downloadAtsPdf.textContent = "DOWNLOAD ATS-FRIENDLY PDF — FREE FOR NOW";
+    if (el.atsPdfNote) el.atsPdfNote.hidden = false;
+    if (el.atsPaywallNote) el.atsPaywallNote.hidden = true;
+  } else {
+    el.downloadAtsPdf.textContent = "DOWNLOAD ATS-FRIENDLY PDF — LOCKED";
+    if (el.atsPdfNote) el.atsPdfNote.hidden = true;
+    if (el.atsPaywallNote) el.atsPaywallNote.hidden = false;
+  }
+}
+
+function renderBuiltResumeCard() {
+  const built = loadBuiltResume();
+  if (el.builtResumeCard) el.builtResumeCard.hidden = !built;
+  if (!built) return;
+  if (el.builtResumeSummaryText) {
+    el.builtResumeSummaryText.textContent = `${built.name} — ${built.targetRole} · ${(built.skills || []).slice(0, 4).join(", ")}`;
+  }
+  renderAtsPdfButton();
+}
+
+function openResumeBuilder() {
+  fillBuilderForm(loadBuiltResume());
+  if (el.builderFormError) el.builderFormError.hidden = true;
+  if (el.resumeBuilderPanel) el.resumeBuilderPanel.hidden = false;
+  el.builderName?.focus();
+}
+
+function closeResumeBuilder() {
+  if (el.resumeBuilderPanel) el.resumeBuilderPanel.hidden = true;
+  if (el.builderFormError) el.builderFormError.hidden = true;
+}
+
+function useBuiltResume() {
+  const data = readBuilderForm();
+  const fail = (message) => {
+    if (el.builderFormError) {
+      el.builderFormError.textContent = message;
+      el.builderFormError.hidden = false;
+    }
+  };
+  if (el.builderFormError) el.builderFormError.hidden = true;
+  if (!data.name) return fail("Enter your full name.");
+  if (!data.targetRole) return fail("Enter the role you’re interviewing for.");
+  if (!data.skills.length) return fail("Add at least one key skill, separated by commas.");
+  data.summary = buildResumeSummary(data);
+  saveBuiltResume(data);
+  // A built resume replaces an uploaded file as the active resume.
+  if (el.resumeFile) el.resumeFile.value = "";
+  if (el.resumeFileName) el.resumeFileName.textContent = "Click to upload or drag and drop";
+  // Carry the builder's role and level into the interview setup.
+  if (el.interviewPosition && !el.interviewPosition.value.trim()) el.interviewPosition.value = data.targetRole;
+  if (el.interviewExperience) el.interviewExperience.value = BUILDER_EXPERIENCE_TO_INTERVIEW[data.experience] || "mid";
+  closeResumeBuilder();
+  renderBuiltResumeCard();
+}
+
+function buildAtsResumeMarkup(built) {
+  const education = [built.education?.degree, built.education?.institution, built.education?.year].filter(Boolean).join(", ");
+  const sections = [];
+  sections.push(`<h1>${escapeHtml(built.name)}</h1>`);
+  sections.push(`<p class="ats-role">${escapeHtml(built.targetRole)}</p>`);
+  sections.push(`<section class="ats-section"><h2>Summary</h2><p>${escapeHtml(`${built.name} is applying for a ${built.targetRole} role with ${BUILDER_EXPERIENCE_LABELS[built.experience] || built.experience}.`)}${built.currentRole ? ` ${escapeHtml(`Most recent role: ${[built.currentRole, built.company].filter(Boolean).join(" at ")}.`)}` : ""}</p></section>`);
+  if (built.currentRole || built.company) {
+    sections.push(`<section class="ats-section"><h2>Experience</h2><p>${escapeHtml([built.currentRole, built.company].filter(Boolean).join(" — "))}</p></section>`);
+  }
+  sections.push(`<section class="ats-section"><h2>Skills</h2><p>${escapeHtml((built.skills || []).join(", "))}</p></section>`);
+  if ((built.projects || []).length) {
+    sections.push(`<section class="ats-section"><h2>Projects</h2><ul>${(built.projects || []).map((project) => `<li><strong>${escapeHtml(project.title)}</strong>${project.detail ? ` — ${escapeHtml(project.detail)}` : ""}</li>`).join("")}</ul></section>`);
+  }
+  if (education) sections.push(`<section class="ats-section"><h2>Education</h2><p>${escapeHtml(education)}</p></section>`);
+  sections.push(`<footer class="ats-footer">Built with SpeakUp AI</footer>`);
+  return `<article class="ats-resume">${sections.join("")}</article>`;
+}
+
+function printAtsResume() {
+  const built = loadBuiltResume();
+  if (!built) return;
+  if (!isAtsPdfUnlocked()) {
+    // Paywall is active: show the locked state instead of downloading.
+    if (el.atsPaywallNote) el.atsPaywallNote.hidden = false;
+    renderAtsPdfButton();
+    return;
+  }
+  if (!el.atsPrintSheet) return;
+  el.atsPrintSheet.innerHTML = buildAtsResumeMarkup(built);
+  document.body.classList.add("print-ats-resume");
+  const cleanup = () => document.body.classList.remove("print-ats-resume");
+  window.addEventListener("afterprint", cleanup, { once: true });
+  setTimeout(cleanup, 5000);
+  window.print();
+}
+
+(function initResumeBuilder() {
+  el.buildResumeBtn?.addEventListener("click", openResumeBuilder);
+  el.useBuiltResume?.addEventListener("click", useBuiltResume);
+  el.cancelResumeBuilder?.addEventListener("click", closeResumeBuilder);
+  el.editBuiltResume?.addEventListener("click", openResumeBuilder);
+  el.clearBuiltResume?.addEventListener("click", () => {
+    clearBuiltResume();
+    if (el.resumeFile) el.resumeFile.value = "";
+    if (el.resumeFileName) el.resumeFileName.textContent = "Click to upload or drag and drop";
+  });
+  el.downloadAtsPdf?.addEventListener("click", printAtsResume);
+  renderBuiltResumeCard();
 })();
 
 const INTERVIEW_TRANSITIONS = {
@@ -3450,15 +3683,18 @@ function arrayBufferToBase64(buffer) {
 async function startInterviewSession() {
   if (el.startInterview?.disabled) return;
   const file = el.resumeFile?.files?.[0];
+  const built = file ? null : loadBuiltResume();
   const position = el.interviewPosition?.value.trim();
   const fail = (message) => {
     el.interviewFormError.textContent = message;
     el.interviewFormError.hidden = false;
   };
   el.interviewFormError.hidden = true;
-  if (!file) return fail("Choose a PDF or DOC/DOCX resume to personalize your interview.");
-  if (file.size > 3 * 1024 * 1024) return fail("Your resume must be 3 MB or smaller so it fits the interview upload limit.");
-  if (!/\.(pdf|docx)$/i.test(file.name)) return fail("Choose a PDF or DOCX resume.");
+  if (!file && !built) return fail("Upload a PDF or DOCX resume, or build one, to personalize your interview.");
+  if (file) {
+    if (file.size > 3 * 1024 * 1024) return fail("Your resume must be 3 MB or smaller so it fits the interview upload limit.");
+    if (!/\.(pdf|docx)$/i.test(file.name)) return fail("Choose a PDF or DOCX resume.");
+  }
   if (!position || position.length > 120) return fail("Enter the position you’re interviewing for (up to 120 characters).");
 
   el.startInterview.disabled = true;
@@ -3467,7 +3703,7 @@ async function startInterviewSession() {
   showPage("interviewAnalyzing");
   let interviewCreated = false;
   try {
-    const resumeData = arrayBufferToBase64(await file.arrayBuffer());
+    const resumeData = file ? arrayBufferToBase64(await file.arrayBuffer()) : "";
     const durationMinutes = Number(el.interviewDuration.value) || 20;
     state.interview = {
       sessionId: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
@@ -3481,8 +3717,12 @@ async function startInterviewSession() {
         durationSeconds: durationMinutes * 60,
         maxQuestions: durationMinutes === 10 ? 5 : durationMinutes === 30 ? 10 : 8
       },
-      resume: { name: file.name, mimeType: file.type || "application/octet-stream", data: resumeData },
-      resumeSummary: "",
+      resume: file
+        ? { name: file.name, mimeType: file.type || "application/octet-stream", data: resumeData }
+        : { name: "Built resume", mimeType: "", data: "" },
+      resumeSource: built ? "built" : "uploaded",
+      builtResume: built,
+      resumeSummary: built ? built.summary : "",
       turns: [],
       currentQuestion: null,
       questionNumber: 0,
@@ -3553,7 +3793,8 @@ async function generateInterviewOpening() {
   showPage("interviewAnalyzing");
   const promise = interviewRequest("/api/interview/start", {
     config: interview.config,
-    resume: interview.resume
+    resume: interview.resume,
+    resumeSummary: interview.resumeSummary
   });
   interview.requestPromise = promise;
   try {
@@ -3561,7 +3802,7 @@ async function generateInterviewOpening() {
     if (state.interview !== interview || interview.status !== "generating_question") return;
     const question = validateInterviewQuestion(result.question);
     if (!question) throw new Error("The interviewer returned an invalid first question. Please retry.");
-    interview.resumeSummary = String(result.resume_summary || "").slice(0, 5000);
+    interview.resumeSummary = String(result.resume_summary || interview.resumeSummary || "").slice(0, 5000);
     interview.provider = result.provider || "api";
     interview.providerWarning = String(result.providerWarning || "");
     interview.currentQuestion = question;
@@ -3623,6 +3864,8 @@ function persistInterviewDraft() {
       sessionId: interview.sessionId,
       config: interview.config,
       resumeSummary: interview.resumeSummary,
+      resumeSource: interview.resumeSource || "uploaded",
+      builtResume: interview.builtResume || null,
       turns: interview.turns,
       currentQuestion: interview.currentQuestion,
       questionNumber: interview.questionNumber,
@@ -3647,7 +3890,9 @@ function resumeInterviewDraft() {
     sessionId: draft.sessionId || String(Date.now()),
     status: "ready",
     config: draft.config,
-    resume: { name: "Resume", mimeType: "", data: "" },
+    resume: { name: draft.resumeSource === "built" ? "Built resume" : "Resume", mimeType: "", data: "" },
+    resumeSource: draft.resumeSource || "uploaded",
+    builtResume: draft.builtResume || null,
     resumeSummary: String(draft.resumeSummary || "").slice(0, 5000),
     turns: draft.turns,
     currentQuestion: validateInterviewQuestion(draft.currentQuestion),
@@ -3666,6 +3911,10 @@ function resumeInterviewDraft() {
     provider: draft.provider || "local",
     retryAction: "record"
   };
+  if (draft.builtResume) {
+    saveBuiltResume(draft.builtResume);
+    renderBuiltResumeCard();
+  }
   transitionInterview("generating_question");
   startInterviewElapsedTimer();
   transitionInterview("asking_question");
