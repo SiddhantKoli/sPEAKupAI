@@ -8,6 +8,10 @@ const customizer = document.querySelector("#mascotCustomizer");
 const galleryPage = document.querySelector("#doodles");
 
 if (preview && customizer && galleryPage) {
+  // The profile count is the real collection size from catalog.js, not a
+  // hardcoded number in the markup.
+  const doodleCount = document.querySelector("[data-doodle-count]");
+  if (doodleCount) doodleCount.textContent = String(DOODLE_TOTAL);
   let config = readSavedCoachConfig();
   let dirty = false;
   let previewRevision = 0;
