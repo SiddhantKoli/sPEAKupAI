@@ -7962,6 +7962,8 @@
       window.dispatchEvent(new CustomEvent("speakup:coach-change", { detail: { config } }));
       location.hash = "#profile";
     };
+    const doodleCount = document.querySelector("[data-doodle-count]");
+    if (doodleCount) doodleCount.textContent = String(DOODLE_TOTAL);
     let config = readSavedCoachConfig();
     let dirty = false;
     let previewRevision = 0;
