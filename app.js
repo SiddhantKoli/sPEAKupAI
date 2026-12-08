@@ -272,6 +272,7 @@ function isAtsPdfUnlocked() {
   return ATS_PDF_FREE_FOR_NOW;
 }
 const PROFILE_STORAGE_KEY = "speakup-profile-v1";
+const STREAK_NUDGE_DISMISSED_KEY = "speakup-streak-nudge-dismissed-v1";
 const PROFILE_DEFAULTS = {
   name: "", handle: "", weeklyGoal: 3,
   mascot: {
@@ -313,14 +314,24 @@ const state = {
   mediaStream: null,
   audioChunks: [],
   audioBlob: null,
+  // The blob for the attempt currently being evaluated. Snapshotted in
+  // evaluateCurrentSpeech and consumed by saveAttempt, so a typed answer
+  // (or a later attempt) can never inherit a stale recording.
+  attemptAudioBlob: null,
   audioContext: null,
   analyser: null,
   waveformBars: [],
   waveformLevels: [],
   waveformFrameId: null,
+  // Pause tracking: durations (seconds) of silences spotted by the mic
+  // analyser while recording. Reset at the start of each recording (or
+  // interview session) and read when the attempt is evaluated.
+  pauseSamples: [],
+  pauseSilenceSince: null,
   isRecording: false,
   autoEvaluateAfterStop: false,
   typedOnly: false,
+  drill: null,
   timerId: null,
   prepId: null,
   tumblerFrame: null,
@@ -330,7 +341,12 @@ const state = {
   history: loadHistory(),
   profile: loadProfile(),
   activeResult: null,
-  interview: null
+  interview: null,
+  // Curated question pack in use (pack id, or null for the random pool) and
+  // a daily-plan prompt the user tapped to start (consumed by the next
+  // generateChallenge call, so the round uses that exact prompt).
+  activePackId: null,
+  planChallenge: null
 };
 
 // Cloud sync state (see firebase-auth.js). Realtime updates only ever merge
@@ -349,7 +365,16 @@ const el = {
   duration: document.querySelector("#duration"),
   startSession: document.querySelector("#startSession"),
   setupStatus: document.querySelector("#setupStatus"),
+  transcriptionKeyNote: document.querySelector("#transcriptionKeyNote"),
+  onboardingTour: document.querySelector("#onboardingTour"),
+  tourDismiss: document.querySelector("#tourDismiss"),
+  showTourAgain: document.querySelector("#showTourAgain"),
   startWithoutMic: document.querySelector("#startWithoutMic"),
+  packHint: document.querySelector("#packHint"),
+  dailyPlanCard: document.querySelector("#dailyPlanCard"),
+  dailyPlanDate: document.querySelector("#dailyPlanDate"),
+  dailyPlanList: document.querySelector("#dailyPlanList"),
+  dailyPlanProgress: document.querySelector("#dailyPlanProgress"),
   typedAnswer: document.querySelector("#typedAnswer"),
   typedTranscript: document.querySelector("#typedTranscript"),
   typedAnswerError: document.querySelector("#typedAnswerError"),
@@ -425,11 +450,20 @@ const el = {
   tumblerTrack: document.querySelector("#tumblerTrack"),
   tumblerHint: document.querySelector("#tumblerHint"),
   prepTopic: document.querySelector("#prepTopic"),
+  prepDrillGoal: document.querySelector("#prepDrillGoal"),
   prepCount: document.querySelector("#prepCount"),
   prepBar: document.querySelector("#prepBar"),
   prepRing: document.querySelector("#prepRing"),
   speakTopic: document.querySelector("#speakTopic"),
   stopRecording: document.querySelector("#stopRecording"),
+  drillLive: document.querySelector("#drillLive"),
+  drillLiveTitle: document.querySelector("#drillLiveTitle"),
+  drillLiveMetric: document.querySelector("#drillLiveMetric"),
+  drillLiveDetail: document.querySelector("#drillLiveDetail"),
+  drillResult: document.querySelector("#drillResult"),
+  drillResultTitle: document.querySelector("#drillResultTitle"),
+  drillResultBody: document.querySelector("#drillResultBody"),
+  navDrills: document.querySelector("#navDrills"),
   transcript: document.querySelector("#transcript"),
   evaluate: document.querySelector("#evaluate"),
   timer: document.querySelector("#timer"),
@@ -444,6 +478,8 @@ const el = {
   overallScore: document.querySelector("#overallScore"),
   scoreSummary: document.querySelector("#scoreSummary"),
   rubricGrid: document.querySelector("#rubricGrid"),
+  deepAnalysis: document.querySelector("#deepAnalysis"),
+  deepAnalysisBody: document.querySelector("#deepAnalysisBody"),
   strengths: document.querySelector("#strengths"),
   improvements: document.querySelector("#improvements"),
   retryAdvice: document.querySelector("#retryAdvice"),
@@ -466,7 +502,18 @@ const el = {
   coachBody: document.querySelector("#coachBody"),
   coachChallenge: document.querySelector("#coachChallenge"),
   clearHistory: document.querySelector("#clearHistory"),
+  exportHistoryCsv: document.querySelector("#exportHistoryCsv"),
+  exportHistoryJson: document.querySelector("#exportHistoryJson"),
+  historyExportStatus: document.querySelector("#historyExportStatus"),
   historyList: document.querySelector("#historyList"),
+  compareBar: document.querySelector("#compareBar"),
+  compareBarText: document.querySelector("#compareBarText"),
+  compareSelected: document.querySelector("#compareSelected"),
+  compareClear: document.querySelector("#compareClear"),
+  compareGrid: document.querySelector("#compareGrid"),
+  compareSummary: document.querySelector("#compareSummary"),
+  compareBack: document.querySelector("#compareBack"),
+  resultPlayback: document.querySelector("#resultPlayback"),
   trends: document.querySelector("#trendGrid"),
   profileForm: document.querySelector("#profileForm"),
   profileName: document.querySelector("#profileName"),
@@ -502,11 +549,33 @@ const el = {
   currentStreak: document.querySelector("#currentStreak"),
   streakMessage: document.querySelector("#streakMessage"),
   bestStreak: document.querySelector("#bestStreak"),
+  streakNudge: document.querySelector("#streakNudge"),
+  streakNudgeCount: document.querySelector("#streakNudgeCount"),
+  streakNudgeMessage: document.querySelector("#streakNudgeMessage"),
+  streakNudgeProgress: document.querySelector("#streakNudgeProgress"),
+  streakNudgeFill: document.querySelector("#streakNudgeFill"),
+  streakNudgeToday: document.querySelector("#streakNudgeToday"),
+  streakNudgePractice: document.querySelector("#streakNudgePractice"),
+  streakNudgeDismiss: document.querySelector("#streakNudgeDismiss"),
   themeToggle: document.querySelector("#themeToggle"),
   exportPdf: document.querySelector("#exportPdf"),
   printSheet: document.querySelector("#printSheet"),
   practiceAgain: document.querySelector("#practiceAgain"),
-  viewHistory: document.querySelector("#viewHistory")
+  viewHistory: document.querySelector("#viewHistory"),
+  copyShareLink: document.querySelector("#copyShareLink"),
+  copySummary: document.querySelector("#copySummary"),
+  shareStatus: document.querySelector("#shareStatus"),
+  shareView: document.querySelector("#shareView"),
+  shareReport: document.querySelector("#shareReport"),
+  sharePeerReceived: document.querySelector("#sharePeerReceived"),
+  shareFeedbackSection: document.querySelector("#shareFeedbackSection"),
+  shareReactions: document.querySelector("#shareReactions"),
+  shareNote: document.querySelector("#shareNote"),
+  copyReplyText: document.querySelector("#copyReplyText"),
+  copyReplyLink: document.querySelector("#copyReplyLink"),
+  shareReplyStatus: document.querySelector("#shareReplyStatus"),
+  shareError: document.querySelector("#shareError"),
+  openSpeakUp: document.querySelector("#openSpeakUp")
 };
 
 const MUSIC_ENABLED_KEY = "speakup-background-music-enabled-v1";
@@ -794,6 +863,266 @@ function effectiveDuration() {
   return Number(el.duration.value);
 }
 
+// ==========================================
+// Focused drills: one skill per 60-second round.
+// Drills reuse the practice flow (tumbler -> prepare -> speaking -> evaluate)
+// and the standard rubric; only the prompt, live feedback and the
+// drill-specific feedback block are drill-specific.
+// ==========================================
+const DRILL_DURATION = 60;
+const DRILL_PACE_MIN = 120;
+const DRILL_PACE_MAX = 160;
+
+const DRILL_STRUCTURE_STEPS = [
+  { id: "point", label: "Point", hint: "State your main point up front", pattern: /(my point is|i think|i believe|in my opinion|in my view|the way i see it)/i },
+  { id: "reason", label: "Reason", hint: "Give a reason — “because…”", pattern: /(because|since|the reason is|that is why|so that)/i },
+  { id: "example", label: "Example", hint: "Back it up with an example", pattern: exampleRegex },
+  { id: "wrap-up", label: "Wrap-up", hint: "Close with a clear wrap-up", pattern: conclusionRegex }
+];
+
+const DRILLS = {
+  filler: {
+    id: "filler",
+    name: "Filler Buster",
+    goal: "Speak for 60 seconds and keep filler words (um, uh, like…) to a minimum. Pause instead of filling the gap.",
+    duration: DRILL_DURATION,
+    prompts: [
+      "Describe your perfect weekend.",
+      "What is one skill you would love to learn, and why?",
+      "Tell us about a meal you will never forget.",
+      "What makes a good friend?",
+      "Describe your favourite place in your city.",
+      "If you could travel anywhere tomorrow, where would you go?"
+    ]
+  },
+  pace: {
+    id: "pace",
+    name: "Pace Setter",
+    goal: `Stay inside ${DRILL_PACE_MIN}–${DRILL_PACE_MAX} words per minute — not too slow, not too fast. Watch the live pace meter while you speak.`,
+    duration: DRILL_DURATION,
+    prompts: [
+      "Explain why mornings are the best time to work.",
+      "Should phones be banned at the dinner table?",
+      "Describe a hobby you would recommend to everyone.",
+      "What is the best advice you have ever received?",
+      "Is it better to read books or watch films?",
+      "Tell us about a small habit that changed your life."
+    ]
+  },
+  structure: {
+    id: "structure",
+    name: "Structure Builder",
+    goal: "Follow point → reason → example → wrap-up in a single 60-second answer. Hit all four steps before the timer ends.",
+    duration: DRILL_DURATION,
+    steps: DRILL_STRUCTURE_STEPS,
+    prompts: [
+      "Should schools teach public speaking?",
+      "Is working from home better than working in an office?",
+      "Should everyone learn a second language?",
+      "Is social media good for friendships?",
+      "Should cities ban cars in the centre?",
+      "Is failure necessary for success?"
+    ]
+  }
+};
+
+function countFillerBreakdown(transcript) {
+  const lower = String(transcript || "").toLowerCase();
+  return fillerPatterns.map((filler, index) => {
+    const regexp = fillerRegExps[index];
+    regexp.lastIndex = 0;
+    return { filler, count: lower.match(regexp)?.length || 0 };
+  }).filter((item) => item.count > 0);
+}
+
+function checkStructureSteps(text) {
+  const value = String(text || "");
+  return DRILL_STRUCTURE_STEPS.map((step) => ({ ...step, found: step.pattern.test(value) }));
+}
+
+function liveWpm(text) {
+  const words = (String(text || "").match(wordRegex) || []).length;
+  const elapsed = state.startedAt ? Math.max(1, (Date.now() - state.startedAt) / 1000) : 1;
+  return { words, elapsed, wpm: Math.round((words / elapsed) * 60) };
+}
+
+function clearDrill() {
+  state.drill = null;
+  if (el.drillLive) el.drillLive.hidden = true;
+  if (el.prepDrillGoal) el.prepDrillGoal.hidden = true;
+}
+
+function showDrillLive() {
+  const drill = state.drill;
+  if (!drill || !el.drillLive) return;
+  if (el.drillLiveTitle) el.drillLiveTitle.textContent = `${drill.name} · live`;
+  el.drillLive.hidden = false;
+  updateDrillLive("");
+}
+
+function setDrillLiveStatus(status) {
+  if (!el.drillLive) return;
+  el.drillLive.classList.remove("is-good", "is-warn", "is-bad");
+  if (status) el.drillLive.classList.add(status);
+}
+
+function updateDrillLive(text) {
+  const drill = state.drill;
+  if (!drill || !el.drillLive || el.drillLive.hidden) return;
+  const liveText = text ?? transcriptTarget().value ?? "";
+
+  if (drill.id === "filler") {
+    const breakdown = countFillerBreakdown(liveText);
+    const total = breakdown.reduce((sum, item) => sum + item.count, 0);
+    const words = (liveText.match(wordRegex) || []).length;
+    const rate = words ? round1((total / words) * 100) : 0;
+    if (el.drillLiveMetric) el.drillLiveMetric.textContent = `${total} filler${total === 1 ? "" : "s"}`;
+    if (el.drillLiveDetail) {
+      el.drillLiveDetail.textContent = breakdown.length
+        ? `${breakdown.map((item) => `${item.filler} × ${item.count}`).join(" · ")} — ${rate} per 100 words`
+        : "None yet — keep it clean.";
+    }
+    setDrillLiveStatus(total === 0 ? "is-good" : rate <= 3 ? "is-good" : rate <= 6 ? "is-warn" : "is-bad");
+    return;
+  }
+
+  if (drill.id === "pace") {
+    const { words, wpm } = liveWpm(liveText);
+    if (el.drillLiveMetric) el.drillLiveMetric.textContent = `${wpm} WPM`;
+    if (el.drillLiveDetail) {
+      el.drillLiveDetail.textContent = words < 5
+        ? "Start speaking to measure your pace."
+        : wpm < DRILL_PACE_MIN
+          ? `Too slow — target ${DRILL_PACE_MIN}–${DRILL_PACE_MAX} WPM. Pick up the pace a little.`
+          : wpm > DRILL_PACE_MAX
+            ? `Too fast — target ${DRILL_PACE_MIN}–${DRILL_PACE_MAX} WPM. Slow down and breathe.`
+            : `On pace — inside the ${DRILL_PACE_MIN}–${DRILL_PACE_MAX} WPM target band.`;
+    }
+    setDrillLiveStatus(words < 5 ? "" : wpm < DRILL_PACE_MIN || wpm > DRILL_PACE_MAX ? "is-warn" : "is-good");
+    return;
+  }
+
+  if (drill.id === "structure") {
+    const steps = checkStructureSteps(liveText);
+    const found = steps.filter((step) => step.found).length;
+    if (el.drillLiveMetric) el.drillLiveMetric.textContent = `${found} of 4 steps`;
+    if (el.drillLiveDetail) {
+      el.drillLiveDetail.textContent = steps.map((step) => `${step.found ? "✓" : "○"} ${step.label}`).join(" · ");
+    }
+    setDrillLiveStatus(found === 4 ? "is-good" : found >= 2 ? "is-warn" : "");
+  }
+}
+
+// Drill-specific feedback attached to the saved result. The result keeps the
+// standard rubric and metrics, so history, progress and the 25-session cap
+// treat a drill exactly like a practice session; result.drill only adds the
+// drill block shown on the results page.
+function attachDrillFeedback(result, transcript, duration) {
+  const drill = state.drill;
+  if (!drill) return;
+  const words = (String(transcript || "").match(wordRegex) || []).length;
+
+  if (drill.id === "filler") {
+    const breakdown = countFillerBreakdown(transcript);
+    const total = breakdown.reduce((sum, item) => sum + item.count, 0);
+    const rate = words ? round1((total / words) * 100) : 0;
+    result.drill = {
+      id: "filler",
+      title: "Filler Buster",
+      headline: total === 0
+        ? "Zero fillers — a clean round."
+        : total <= 3
+          ? `Only ${total} filler${total === 1 ? "" : "s"} — nearly clean.`
+          : `${total} fillers in ${words} words. Swap them for silent pauses.`,
+      lines: breakdown.length ? breakdown.map((item) => `${item.filler} × ${item.count}`) : ["No filler words used."],
+      footer: `${rate} fillers per 100 words.`
+    };
+    return;
+  }
+
+  if (drill.id === "pace") {
+    const wpm = Number.isFinite(result.metrics?.wpm)
+      ? result.metrics.wpm
+      : Math.round((words / Math.max(duration, 1)) * 60);
+    const verdict = wpm < DRILL_PACE_MIN ? "Too slow" : wpm > DRILL_PACE_MAX ? "Too fast" : "On pace";
+    result.drill = {
+      id: "pace",
+      title: "Pace Setter",
+      headline: `${verdict} — ${wpm} WPM against a ${DRILL_PACE_MIN}–${DRILL_PACE_MAX} WPM target.`,
+      lines: [
+        wpm < DRILL_PACE_MIN
+          ? "Speed up a little and keep your energy up."
+          : wpm > DRILL_PACE_MAX
+            ? "Slow down, breathe between ideas, and let each point land."
+            : "Your pace sat in the target band — hold it there."
+      ],
+      footer: `${words} words in ${duration} seconds.`
+    };
+    return;
+  }
+
+  if (drill.id === "structure") {
+    const steps = checkStructureSteps(transcript);
+    const found = steps.filter((step) => step.found).length;
+    result.drill = {
+      id: "structure",
+      title: "Structure Builder",
+      headline: found === 4
+        ? "All 4 structure steps found — a clean arc."
+        : `${found} of 4 structure steps found.`,
+      lines: steps.map((step) => `${step.found ? "✓" : "○"} ${step.label} — ${step.hint}`),
+      footer: "Structure: point → reason → example → wrap-up."
+    };
+  }
+}
+
+function renderDrillResult(result) {
+  if (!el.drillResult) return;
+  const drill = result.drill;
+  if (!drill) {
+    el.drillResult.hidden = true;
+    return;
+  }
+  el.drillResult.hidden = false;
+  if (el.drillResultTitle) el.drillResultTitle.textContent = `Drill feedback · ${drill.title}`;
+  if (el.drillResultBody) {
+    el.drillResultBody.innerHTML = `
+      <p class="drill-headline">${escapeHtml(drill.headline || "")}</p>
+      <ul class="drill-lines">${(drill.lines || []).map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>
+      ${drill.footer ? `<p class="drill-footer">${escapeHtml(drill.footer)}</p>` : ""}`;
+  }
+}
+
+function beginDrill(drillId) {
+  const drill = DRILLS[drillId];
+  if (!drill) return;
+  clearTypedMode();
+  clearDrill();
+  state.drill = drill;
+  state.challenge = {
+    mode: "drill",
+    difficulty: "Medium",
+    duration: drill.duration,
+    text: pick(drill.prompts),
+    label: `Drill · ${drill.name}`
+  };
+  state.remaining = drill.duration;
+  el.timer.textContent = formatTime(drill.duration);
+  setTopicDisplays(state.challenge.text);
+  setSetupStatus(`Drill: ${drill.name} — checking your microphone…`);
+  primeMicrophone().then((micReady) => {
+    if (!micReady) {
+      // Keep state.drill so the typed fallback still runs this drill.
+      showMicFallback("Microphone is unavailable or blocked. You can still do the drill by typing your answer — continue without a mic below, or allow the mic and try the drill again.");
+      return;
+    }
+    setSetupStatus("");
+    getSfxContext();
+    showPage("tumbler");
+    runTumbler();
+  });
+}
+
 function setupReady() {
   return Boolean(el.mode.value && el.difficulty.value && el.duration.value);
 }
@@ -830,6 +1159,8 @@ function setDifficulty(value) {
   selectChoice("[data-difficulty]", "data-difficulty", value);
   syncStartButton();
   saveSetupPicks();
+  // The daily plan draws from the pool for the picked difficulty.
+  renderDailyPlan();
 }
 
 function setMode(value) {
@@ -846,6 +1177,93 @@ function setDuration(value) {
   saveSetupPicks();
 }
 
+// Question packs live in packs.js (window.SpeakUpPacks). Picking a pack draws
+// prompts from that pack's fixed list instead of the random pool; the pack's
+// mode becomes the round's mode. Picking "No pack" returns to random.
+function getActivePack() {
+  return state.activePackId ? window.SpeakUpPacks?.getPack(state.activePackId) || null : null;
+}
+
+function setPack(id) {
+  const pack = id ? window.SpeakUpPacks?.getPack(id) || null : null;
+  state.activePackId = pack ? pack.id : null;
+  selectChoice("[data-pack]", "data-pack", state.activePackId || "");
+  if (el.packHint) {
+    el.packHint.textContent = pack
+      ? `${pack.name}: ${pack.blurb} ${pack.prompts.length} questions, in order of the draw.`
+      : "Pick a pack to practise a fixed set of questions, or stay random.";
+  }
+  if (pack) {
+    // The pack sets the round's mode. Interview is not one of the section
+    // chips, so set the hidden select directly in that case.
+    if (SETUP_MODES.includes(pack.mode)) setMode(pack.mode);
+    else {
+      el.mode.value = pack.mode;
+      selectChoice("[data-mode]", "data-mode", pack.mode);
+      syncStartButton();
+    }
+  }
+  saveSetupPicks();
+}
+
+// ==========================================
+// Daily plan
+// ==========================================
+// Today's plan is deterministic per calendar date (see packs.js): the same
+// date always shows the same three prompts. A prompt counts as done when a
+// saved session from today matches its mode and text, so finishing all three
+// feeds the existing streak and weekly goal through the normal history.
+function getDailyPlan() {
+  if (!window.SpeakUpPacks) return [];
+  return window.SpeakUpPacks.getDailyPlan(localDayKey(new Date()), el.difficulty.value || "Medium", prompts);
+}
+
+function isPlanItemDone(item, todayKey) {
+  return state.history.some((session) => {
+    if (!session || !session.date || !session.challenge) return false;
+    return localDayKey(new Date(session.date)) === todayKey
+      && session.challenge.mode === item.mode
+      && session.challenge.text === item.text;
+  });
+}
+
+function renderDailyPlan() {
+  if (!el.dailyPlanList) return;
+  const todayKey = localDayKey(new Date());
+  const plan = getDailyPlan();
+  if (el.dailyPlanDate) {
+    el.dailyPlanDate.textContent = new Intl.DateTimeFormat(undefined, {
+      weekday: "short", month: "short", day: "numeric"
+    }).format(new Date());
+  }
+  const doneCount = plan.filter((item) => isPlanItemDone(item, todayKey)).length;
+  el.dailyPlanList.innerHTML = plan.map((item, index) => {
+    const done = isPlanItemDone(item, todayKey);
+    const label = prompts[item.mode] ? prompts[item.mode].label : item.mode;
+    return `<button type="button" class="plan-item${done ? " is-done" : ""}" data-plan-index="${index}" aria-label="${done ? "Done" : "Start"}: ${label} — ${escapeHtml(item.text)}">
+      <span class="plan-item-check" aria-hidden="true">${done ? "✓" : `${index + 1}`}</span>
+      <span class="plan-item-body"><small>${escapeHtml(label)}</small><strong>${escapeHtml(item.text)}</strong></span>
+      <span class="plan-item-action" aria-hidden="true">${done ? "Done" : "Start →"}</span>
+    </button>`;
+  }).join("");
+  if (el.dailyPlanProgress) {
+    el.dailyPlanProgress.textContent = doneCount === plan.length && plan.length
+      ? "Today's plan complete — nice work."
+      : `${doneCount} of ${plan.length} done. Tap a prompt to start it.`;
+  }
+  el.dailyPlanList.querySelectorAll(".plan-item").forEach((button) => {
+    button.addEventListener("click", () => {
+      const item = plan[Number(button.dataset.planIndex)];
+      if (!item) return;
+      // A plan prompt is a fixed prompt, not a pack draw, so clear any pack.
+      if (state.activePackId) setPack(null);
+      if (SETUP_MODES.includes(item.mode)) setMode(item.mode);
+      state.planChallenge = item;
+      beginSession();
+    });
+  });
+}
+
 // Persist the setup picks (mode / difficulty / duration) so a reload restores
 // the round the user had chosen instead of resetting the form. Interview mode
 // is a transition state, not a setup pick, so it is never saved.
@@ -855,12 +1273,13 @@ const SETUP_DIFFICULTIES = ["Easy", "Medium", "Hard", "Expert"];
 const SETUP_DURATIONS = ["30", "60", "120"];
 
 function saveSetupPicks() {
-  if (!SETUP_MODES.includes(el.mode.value)) return;
+  if (!SETUP_MODES.includes(el.mode.value) && !state.activePackId) return;
   try {
     localStorage.setItem(SETUP_PICKS_KEY, JSON.stringify({
       mode: el.mode.value,
       difficulty: el.difficulty.value,
-      duration: el.duration.value
+      duration: el.duration.value,
+      pack: state.activePackId || ""
     }));
   } catch { /* Keep the picks for this session only. */ }
 }
@@ -872,9 +1291,46 @@ function restoreSetupPicks() {
   if (SETUP_MODES.includes(saved.mode)) setMode(saved.mode);
   if (SETUP_DIFFICULTIES.includes(saved.difficulty)) setDifficulty(saved.difficulty);
   if (SETUP_DURATIONS.includes(String(saved.duration))) setDuration(saved.duration);
+  if (typeof saved.pack === "string" && saved.pack) setPack(saved.pack);
 }
 
 function generateChallenge(forceMode, forceDifficulty) {
+  // A tapped daily-plan prompt wins: the round uses that exact prompt.
+  if (state.planChallenge) {
+    const item = state.planChallenge;
+    state.planChallenge = null;
+    const duration = effectiveDuration();
+    state.challenge = {
+      mode: item.mode,
+      difficulty: item.difficulty || el.difficulty.value,
+      duration,
+      text: item.text,
+      label: prompts[item.mode].label,
+      planDate: localDayKey(new Date())
+    };
+    state.remaining = duration;
+    el.timer.textContent = formatTime(duration);
+    setTopicDisplays(item.text);
+    return;
+  }
+  // A picked question pack draws from the pack's fixed list, not the pool.
+  const pack = getActivePack();
+  if (pack) {
+    const duration = effectiveDuration();
+    const text = pick(pack.prompts);
+    state.challenge = {
+      mode: pack.mode,
+      difficulty: forceDifficulty || el.difficulty.value,
+      duration,
+      text,
+      label: pack.label,
+      packId: pack.id
+    };
+    state.remaining = duration;
+    el.timer.textContent = formatTime(duration);
+    setTopicDisplays(text);
+    return;
+  }
   const mode = forceMode || el.mode.value;
   const difficulty = forceDifficulty || el.difficulty.value;
   const duration = effectiveDuration();
@@ -942,6 +1398,74 @@ function showMicFallback(message) {
   if (el.startWithoutMic) el.startWithoutMic.hidden = false;
 }
 
+// Upfront no-API-key warning: if the deployment has no transcription key,
+// say so on the practice setup screen before anyone records. In-page note
+// only — never window.alert. A failed check just leaves the note hidden;
+// the transcribe call itself still reports the real error afterwards.
+async function checkTranscriptionKey() {
+  if (!el.transcriptionKeyNote) return;
+  try {
+    const response = await fetch("/api/status");
+    if (!response.ok) return;
+    const status = await response.json().catch(() => ({}));
+    el.transcriptionKeyNote.hidden = status.transcriptionConfigured !== false;
+  } catch { /* Note stays hidden; recording will surface the real error. */ }
+}
+
+// First-time-guest onboarding tour: shown once, only to guests, explaining
+// Practice vs Interview. "Seen" persists in localStorage; the Profile page
+// offers a replay.
+const TOUR_SEEN_KEY = "speakup-onboarding-tour-seen-v1";
+function hasSeenOnboardingTour() {
+  try { return localStorage.getItem(TOUR_SEEN_KEY) === "1"; } catch { return true; }
+}
+function markOnboardingTourSeen() {
+  try { localStorage.setItem(TOUR_SEEN_KEY, "1"); } catch { /* Show again next visit. */ }
+}
+function showOnboardingTour() {
+  if (!el.onboardingTour) return;
+  el.onboardingTour.hidden = false;
+  el.tourDismiss?.focus();
+}
+function dismissOnboardingTour() {
+  if (!el.onboardingTour) return;
+  el.onboardingTour.hidden = true;
+  markOnboardingTourSeen();
+}
+function maybeShowOnboardingTour() {
+  if (signedInToCloud || !guestAccessGranted || hasSeenOnboardingTour()) return;
+  // First-time guests still have the entry splash ahead of them (~2.8s);
+  // wait it out so the tour doesn't sit on top of the intro. The splash
+  // marks itself seen when it plays, so an unset key means it's still to come.
+  let splashSeen = false;
+  try { splashSeen = localStorage.getItem(SPLASH_SEEN_KEY) === "1"; } catch { splashSeen = true; }
+  const delay = splashSeen ? 300 : 3400;
+  window.setTimeout(() => {
+    if (!hasSeenOnboardingTour()) showOnboardingTour();
+  }, delay);
+}
+
+// Version stamp: version.json is the single source of truth, updated per
+// release (or by the build step). Fills every [data-version-stamp] element;
+// if the fetch fails the static fallback text in the HTML stays.
+async function loadVersionStamp() {
+  try {
+    const response = await fetch("/version.json");
+    if (!response.ok) return;
+    const info = await response.json().catch(() => null);
+    if (!info?.version || !info?.buildDate) return;
+    const label = `Version ${info.version} · built ${info.buildDate}`;
+    document.querySelectorAll("[data-version-stamp]").forEach((node) => { node.textContent = label; });
+  } catch { /* Keep the static fallback stamp. */ }
+}
+checkTranscriptionKey();
+loadVersionStamp();
+el.tourDismiss?.addEventListener("click", dismissOnboardingTour);
+el.showTourAgain?.addEventListener("click", showOnboardingTour);
+el.onboardingTour?.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") dismissOnboardingTour();
+});
+
 function setStartBusy(busy) {
   if (!el.startSession) return;
   el.startSession.disabled = busy || !setupReady();
@@ -957,6 +1481,7 @@ function clearTypedMode() {
 
 async function beginSession() {
   clearTypedMode();
+  clearDrill();
   if (!setupReady()) {
     setSetupStatus("Pick a difficulty, a section, and a time first.", true);
     return;
@@ -1001,13 +1526,25 @@ async function beginSession() {
 // (evaluateCurrentSpeech reads #transcript). The typed answer is shown on the
 // speaking screen and fed into #transcript only when the user evaluates it.
 function beginTypedSession() {
-  if (!setupReady()) {
+  if (!state.drill && !setupReady()) {
     setSetupStatus("Pick a difficulty, a section, and a time first.", true);
     return;
   }
-  // Always regenerate: the user may have changed picks after a failed mic
-  // attempt, and the challenge must match the current setup.
-  generateChallenge();
+  // A drill keeps its own prompt: the typed fallback must not regenerate a
+  // practice challenge and lose the drill.
+  if (state.drill) {
+    state.challenge = {
+      mode: "drill",
+      difficulty: "Medium",
+      duration: state.drill.duration,
+      text: pick(state.drill.prompts),
+      label: `Drill · ${state.drill.name}`
+    };
+  } else {
+    // Always regenerate: the user may have changed picks after a failed mic
+    // attempt, and the challenge must match the current setup.
+    generateChallenge();
+  }
   state.typedOnly = true;
   state.startedAt = Date.now();
   state.remaining = state.challenge.duration;
@@ -1442,7 +1979,8 @@ function runTumbler() {
   backgroundMusic.pauseFor("tumbler");
   if (state.tumblerFrame) cancelAnimationFrame(state.tumblerFrame);
   const challenge = state.challenge;
-  const pool = [...prompts[challenge.mode][effectiveDifficulty()]];
+  const pack = challenge.packId ? window.SpeakUpPacks?.getPack(challenge.packId) : null;
+  const pool = state.drill ? [...state.drill.prompts] : pack ? [...pack.prompts] : [...prompts[challenge.mode][effectiveDifficulty()]];
   const winner = challenge.text;
   const others = pool.filter((item) => item !== winner);
 
@@ -1499,6 +2037,14 @@ function startPrepare() {
   showPage("prepare");
   backgroundMusic.resumeFrom("tumbler");
   setTopicDisplays(state.challenge.text);
+  if (el.prepDrillGoal) {
+    if (state.drill) {
+      el.prepDrillGoal.textContent = `Drill goal: ${state.drill.goal}`;
+      el.prepDrillGoal.hidden = false;
+    } else {
+      el.prepDrillGoal.hidden = true;
+    }
+  }
   let remaining = PREP_SECONDS;
   el.prepCount.textContent = String(remaining);
   el.prepCount.classList.remove("low");
@@ -1538,10 +2084,12 @@ function startPrepare() {
 async function beginSpeaking() {
   showPage("speaking");
   setTopicDisplays(state.challenge.text);
+  showDrillLive();
   await startRecording();
 }
 
 async function startRecording() {
+  stopActivePlayback();
   const interviewSession = state.interview;
   const interviewRecording = Boolean(state.interview && ["requesting_microphone", "recording"].includes(state.interview.status));
   let interviewStreamAcquired = null;
@@ -1549,6 +2097,13 @@ async function startRecording() {
   state.audioChunks = [];
   state.audioBlob = null;
   state.autoEvaluateAfterStop = false;
+  // Fresh pause capture for this attempt. Interview answers share one
+  // session, so interview recordings keep accumulating until the session
+  // starts over (reset where the interview starts instead).
+  if (!interviewRecording) {
+    state.pauseSamples = [];
+    state.pauseSilenceSince = null;
+  }
   state.startedAt = Date.now();
   state.remaining = interviewRecording ? state.interview.answerLimit : state.challenge.duration;
   state.isRecording = !interviewRecording;
@@ -1589,6 +2144,14 @@ async function startRecording() {
         return;
       }
       state.audioBlob = new Blob(state.audioChunks, { type });
+      if (state.interview?.status === "transcribing" && state.audioBlob.size) {
+        // Keep this turn's audio on this device only, keyed by session and
+        // turn index (the turn is appended to interview.turns after
+        // evaluation, so turns.length is this turn's index right now).
+        const turnKey = `${state.interview.sessionId}:turn-${state.interview.turns.length}`;
+        state.interview.pendingAudioKey = turnKey;
+        saveRecording(turnKey, state.audioBlob);
+      }
       if (state.interview?.status === "transcribing") await transcribeInterviewAudio();
       else if (!state.interview || state.interview.status === "interview_complete") await transcribeRecordedAudio(state.autoEvaluateAfterStop);
       state.recorder = null;
@@ -1667,12 +2230,14 @@ function startWaveform(stream) {
     state.analyser.getByteFrequencyData(frequencyData);
     const barCount = state.waveformBars.length;
     const usableBins = Math.max(8, Math.floor(frequencyData.length * 0.45));
+    let levelTotal = 0;
 
     for (let index = 0; index < barCount; index += 1) {
       const start = Math.floor((index / barCount) * usableBins);
       const end = Math.max(start + 1, Math.floor(((index + 1) / barCount) * usableBins));
       let sum = 0;
       for (let bin = start; bin < end; bin += 1) sum += frequencyData[bin];
+      levelTotal += sum;
       const average = sum / (end - start);
       const normalized = Math.min(1, Math.pow(average / 180, 0.85));
       const target = 0.3 + normalized * 3.5;
@@ -1680,10 +2245,27 @@ function startWaveform(stream) {
       state.waveformBars[index].style.transform = `scaleY(${state.waveformLevels[index].toFixed(3)})`;
     }
 
+    // Pause tracking reuses the mic level the waveform already samples:
+    // a stretch below the silence level counts as a pause once speech
+    // resumes. A silence still open when recording stops is discarded.
+    trackPauseSample(levelTotal / usableBins);
+
     state.waveformFrameId = requestAnimationFrame(tick);
   };
 
   state.waveformFrameId = requestAnimationFrame(tick);
+}
+
+function trackPauseSample(meanLevel) {
+  const now = performance.now();
+  if (meanLevel < PAUSE_SILENCE_LEVEL) {
+    if (state.pauseSilenceSince === null) state.pauseSilenceSince = now;
+    return;
+  }
+  if (state.pauseSilenceSince === null) return;
+  const seconds = (now - state.pauseSilenceSince) / 1000;
+  state.pauseSilenceSince = null;
+  if (seconds >= PAUSE_MIN_SECONDS) state.pauseSamples.push(round1(seconds));
 }
 
 function stopWaveform() {
@@ -1691,6 +2273,10 @@ function stopWaveform() {
     cancelAnimationFrame(state.waveformFrameId);
     state.waveformFrameId = null;
   }
+
+  // Discard any silence still open when the mic stops: trailing quiet
+  // after the last word is not a pause.
+  state.pauseSilenceSince = null;
 
   if (state.audioContext) {
     state.audioContext.close().catch(() => {});
@@ -1731,7 +2317,10 @@ function startSpeechRecognition() {
       else interim += text;
     }
     const live = `${finalText}${interim}`.trim();
-    if (live) transcriptTarget().value = live;
+    if (live) {
+      transcriptTarget().value = live;
+      updateDrillLive(live);
+    }
   };
 
   recognition.onerror = (event) => {
@@ -1765,6 +2354,7 @@ function startTimer() {
   state.timerId = setInterval(() => {
     state.remaining -= 1;
     if (timerTarget) timerTarget.textContent = formatTime(Math.max(state.remaining, 0));
+    if (state.drill) updateDrillLive();
     if (interviewRecording && state.remaining <= 10 && el.roomRecordingLabel) {
       el.roomRecordingLabel.textContent = `${Math.max(0, state.remaining)} SECONDS LEFT · RECORDING`;
       el.roomRecordingLabel.classList.add("is-warning");
@@ -1983,6 +2573,180 @@ function countFillerWords(transcript) {
   }, 0);
 }
 
+// ==== Deeper speech analysis (pure functions) ====
+// Extra signals for the feedback view. They use only the transcript and
+// the pause durations captured from the mic analyser while recording —
+// no new API, no new dependency — and they never change the rubric
+// scores. Grammar checks are lightweight heuristics: every flag is
+// labelled "possible", never a certain correction.
+const PAUSE_SILENCE_LEVEL = 8; // mean analyser level below this counts as silent
+const PAUSE_MIN_SECONDS = 1; // only silences at least this long count as a pause
+const PAUSE_LONG_SECONDS = 2.5; // pauses at least this long are called out
+const REPEAT_MIN_COUNT = 3;
+const RUN_ON_WORDS = 35; // sentences longer than this are flagged as possible run-ons
+const REPEAT_STOPWORDS = new Set([
+  // Function words only: content words (very, really, important, people,
+  // think, ...) are exactly the repeats worth flagging, so they stay in.
+  "the", "and", "that", "this", "with", "from", "have", "been", "were", "they",
+  "their", "there", "what", "when", "where", "which", "about", "into", "your",
+  "yours", "them", "then", "than", "also", "more", "most", "some", "such", "will",
+  "would", "could", "should", "because", "much", "many", "even", "still", "back",
+  "over", "under", "after", "before", "between", "through", "during", "while",
+  "around", "well", "yeah", "yes", "okay", "right", "each", "every", "both",
+  "either", "neither", "those", "these", "here", "there"
+]);
+const GRAMMAR_FLAG_PATTERNS = [
+  { id: "they-was", label: "Possible agreement slip", pattern: /\b(they|we|you)\s+was\b/i, detail: "“They / we / you was” is usually “were” in standard English." },
+  { id: "he-dont", label: "Possible agreement slip", pattern: /\b(he|she|it)\s+don'?t\b/i, detail: "“He / she / it don't” is usually “doesn't” in standard English." },
+  { id: "i-has", label: "Possible agreement slip", pattern: /\b(i|we|they|you)\s+has\b/i, detail: "“I / we / they has” is usually “have” in standard English." },
+  { id: "could-of", label: "Possible word mix-up", pattern: /\b(could|should|would|must)\s+of\b/i, detail: "“Could of” is usually written “could have” (or “could've”)." }
+];
+
+function summarizePauses(pauseDurations) {
+  const pauses = (Array.isArray(pauseDurations) ? pauseDurations : [])
+    .filter((value) => Number.isFinite(value) && value >= PAUSE_MIN_SECONDS);
+  if (!pauses.length) return null;
+  const longest = Math.max(...pauses);
+  const total = round1(pauses.reduce((sum, value) => sum + value, 0));
+  const longCount = pauses.filter((value) => value >= PAUSE_LONG_SECONDS).length;
+  const note = longCount === 0
+    ? "Short pauses only — they give the listener room to breathe."
+    : longCount === 1
+      ? "One long pause stood out. A pause before a key point can add weight; a long one mid-thought can lose the listener."
+      : `${longCount} long pauses stood out. Pauses before key points add weight; long ones mid-thought can lose the listener.`;
+  return {
+    count: pauses.length,
+    longestSeconds: round1(longest),
+    totalSeconds: total,
+    longCount,
+    note
+  };
+}
+
+function analyzeRepeatedWords(transcript) {
+  const allWords = (String(transcript || "").toLowerCase().match(wordRegex) || []);
+  const counts = new Map();
+  allWords.forEach((word) => {
+    if (word.length < 3 || REPEAT_STOPWORDS.has(word) || fillerPatterns.includes(word)) return;
+    counts.set(word, (counts.get(word) || 0) + 1);
+  });
+  const words = [...counts.entries()]
+    .filter(([, count]) => count >= REPEAT_MIN_COUNT)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 5)
+    .map(([word, count]) => ({ word, count }));
+
+  const phraseCounts = new Map();
+  for (let index = 0; index + 1 < allWords.length; index += 1) {
+    const first = allWords[index];
+    const second = allWords[index + 1];
+    if (REPEAT_STOPWORDS.has(first) && REPEAT_STOPWORDS.has(second)) continue;
+    if (fillerPatterns.includes(first) || fillerPatterns.includes(second)) continue;
+    const phrase = `${first} ${second}`;
+    phraseCounts.set(phrase, (phraseCounts.get(phrase) || 0) + 1);
+  }
+  const phrases = [...phraseCounts.entries()]
+    .filter(([, count]) => count >= REPEAT_MIN_COUNT)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 3)
+    .map(([phrase, count]) => ({ phrase, count }));
+
+  return { words, phrases };
+}
+
+function analyzeGrammarFlags(transcript) {
+  const text = String(transcript || "");
+  const flags = [];
+  const sentences = text.split(/[.!?]+/).map((sentence) => sentence.trim()).filter(Boolean);
+
+  const iStarts = sentences.filter((sentence) => /^i\b/i.test(sentence)).length;
+  if (sentences.length >= 4 && iStarts >= 3) {
+    flags.push({
+      id: "i-starts",
+      label: "Possible style flag",
+      detail: `${iStarts} of ${sentences.length} sentences start with “I”. Vary your openings to keep the listener engaged.`
+    });
+  }
+
+  const longLengths = sentences
+    .map((sentence) => (sentence.match(wordRegex) || []).length)
+    .filter((length) => length > RUN_ON_WORDS);
+  if (longLengths.length) {
+    flags.push({
+      id: "run-on",
+      label: "Possible run-on",
+      detail: `${longLengths.length} very long sentence${longLengths.length > 1 ? "s" : ""} (longest ${Math.max(...longLengths)} words). Try splitting ${longLengths.length > 1 ? "them" : "it"} into two shorter ones.`
+    });
+  }
+
+  const doubled = [...new Set((text.match(/\b([a-z']+)\s+\1\b/gi) || []).map((match) => match.toLowerCase()))].slice(0, 3);
+  doubled.forEach((match) => {
+    flags.push({
+      id: "doubled-word",
+      label: "Possible slip",
+      detail: `Repeated word in a row: “${match}”.`
+    });
+  });
+
+  GRAMMAR_FLAG_PATTERNS.forEach(({ id, label, pattern, detail }) => {
+    if (pattern.test(text)) flags.push({ id, label, detail });
+  });
+
+  return flags;
+}
+
+function buildDeepAnalysis(transcript, pauseDurations) {
+  return {
+    pauses: summarizePauses(pauseDurations),
+    repeats: analyzeRepeatedWords(transcript),
+    grammarFlags: analyzeGrammarFlags(transcript)
+  };
+}
+
+function deepAnalysisSummaryLine(deepAnalysis) {
+  if (!deepAnalysis) return "";
+  const parts = [];
+  if (deepAnalysis.pauses?.count) {
+    parts.push(`${deepAnalysis.pauses.count} pause${deepAnalysis.pauses.count > 1 ? "s" : ""} · longest ${deepAnalysis.pauses.longestSeconds}s`);
+  }
+  if (deepAnalysis.repeats?.words?.length) {
+    const top = deepAnalysis.repeats.words[0];
+    parts.push(`top repeat “${top.word}” ×${top.count}`);
+  }
+  if (deepAnalysis.grammarFlags?.length) {
+    parts.push(`${deepAnalysis.grammarFlags.length} possible grammar flag${deepAnalysis.grammarFlags.length > 1 ? "s" : ""}`);
+  }
+  return parts.join(" · ");
+}
+
+function deepAnalysisSectionHtml(deepAnalysis) {
+  if (!deepAnalysis) return "";
+  const { pauses, repeats, grammarFlags } = deepAnalysis;
+  const blocks = [];
+
+  blocks.push(pauses
+    ? `<article class="deep-signal"><h3>Pauses</h3><p class="deep-metric">${pauses.count} pause${pauses.count > 1 ? "s" : ""} of ${PAUSE_MIN_SECONDS}s or more · longest ${pauses.longestSeconds}s · ${pauses.totalSeconds}s total</p><p>${escapeHtml(pauses.note)}</p></article>`
+    : `<article class="deep-signal"><h3>Pauses</h3><p>No pause data was captured for this attempt. Pauses are measured from the microphone while you record, so typed or pasted answers have none.</p></article>`);
+
+  if (repeats.words.length || repeats.phrases.length) {
+    const wordItems = repeats.words.map(({ word, count }) => `<li>“${escapeHtml(word)}” ×${count}</li>`).join("");
+    const phraseItems = repeats.phrases.map(({ phrase, count }) => `<li>“${escapeHtml(phrase)}” ×${count}</li>`).join("");
+    blocks.push(`<article class="deep-signal"><h3>Repeated words</h3><p>Words and phrases used again and again:</p><ul>${wordItems}${phraseItems}</ul><p>Swap one repeat for a more precise word next time.</p></article>`);
+  } else {
+    blocks.push(`<article class="deep-signal"><h3>Repeated words</h3><p>No word or phrase was repeated excessively.</p></article>`);
+  }
+
+  if (grammarFlags.length) {
+    const items = grammarFlags.map((flag) => `<li><strong>${escapeHtml(flag.label)}:</strong> ${escapeHtml(flag.detail)}</li>`).join("");
+    blocks.push(`<article class="deep-signal"><h3>Grammar flags</h3><p>Quick heuristic checks — possible flags, not certain corrections:</p><ul>${items}</ul></article>`);
+  } else {
+    blocks.push(`<article class="deep-signal"><h3>Grammar flags</h3><p>No possible grammar flags stood out in these quick checks.</p></article>`);
+  }
+
+  return `<p class="deep-note">Extra signals from this attempt — they do not change your rubric score.</p><div class="deep-signals">${blocks.join("")}</div>`;
+}
+// ==== end deeper speech analysis ====
+
 async function evaluateCurrentSpeech() {
   clearTypedMode();
   const transcript = sanitizeTranscript(el.transcript.value);
@@ -1991,6 +2755,11 @@ async function evaluateCurrentSpeech() {
     showPage("setup");
     return;
   }
+  // Snapshot the recording for this attempt now: saveAttempt (below) stores
+  // it locally, and clearing state.audioBlob here keeps a later typed or
+  // mic-free attempt from inheriting it.
+  state.attemptAudioBlob = state.audioBlob?.size ? state.audioBlob : null;
+  state.audioBlob = null;
 
   const duration = state.startedAt
     ? Math.max(1, Math.round((Date.now() - state.startedAt) / 1000))
@@ -2038,9 +2807,11 @@ async function evaluateCurrentSpeech() {
         duration,
         words: (transcript.match(wordRegex) || []).length,
         wpm: Math.round(((transcript.match(wordRegex) || []).length / duration) * 60)
-      }
+      },
+      deepAnalysis: buildDeepAnalysis(transcript, state.pauseSamples)
     };
 
+    attachDrillFeedback(finalResult, transcript, duration);
     saveAttempt(finalResult);
     renderProgress();
     renderHistory();
@@ -2057,8 +2828,9 @@ async function evaluateCurrentSpeech() {
 }
 
 function completeLocalEvaluation(transcript, duration, message) {
-  const localResult = evaluateTranscript(transcript, duration, state.challenge);
+  const localResult = evaluateTranscript(transcript, duration, state.challenge, state.pauseSamples);
   localResult.provider = "local";
+  attachDrillFeedback(localResult, transcript, duration);
   saveAttempt(localResult);
   renderProgress();
   renderHistory();
@@ -2079,7 +2851,7 @@ function labelForProvider(provider) {
   return labels[provider] || "the configured API";
 }
 
-function evaluateTranscript(transcript, duration, challenge) {
+function evaluateTranscript(transcript, duration, challenge, pauseDurations) {
   const spokenText = removeTranscriptMarkers(transcript);
   const words = spokenText.match(wordRegex) || [];
   const lower = spokenText.toLowerCase();
@@ -2144,6 +2916,8 @@ function evaluateTranscript(transcript, duration, challenge) {
       fillerRate: metricWords ? round1((fillerCount / metricWords) * 100) : 0,
       sentenceCount: sentences.length
     },
+    // Additional signals only — the rubric scores above are untouched.
+    deepAnalysis: buildDeepAnalysis(spokenText, pauseDurations),
     strengths: buildStrengths(scores, { wpm, fillerCount, exampleHit, conclusionHit, wordCount: words.length, sentenceCount: sentences.length, relevanceHits, transitionHits }),
     improvements: buildImprovements(scores, { fillerCount, exampleHit, conclusionHit, transitionHits, wordCount: words.length, sentenceCount: sentences.length }),
     advice: buildRetryAdvice(scores, words.length)
@@ -2274,6 +3048,8 @@ function renderResult(result) {
   el.retryAdvice.textContent = hasSpeech
     ? result.advice
     : "I could not assess this attempt because the transcript contained no usable speech. Check your microphone and record a short test before trying again.";
+  renderDrillResult(result);
+  renderDeepAnalysis(result);
   renderNextRep(result, hasSpeech && hasScore);
   if (el.resultKind) el.resultKind.textContent = result.interview ? "Interview report" : challenge.label || "Report";
   if (el.resultTopic) el.resultTopic.textContent = result.interview?.config?.position || challenge.text || "—";
@@ -2286,7 +3062,17 @@ function renderResult(result) {
     : `${challenge.duration || result.metrics.duration} seconds`;
   if (el.resultDate) el.resultDate.textContent = new Date(result.date).toLocaleString();
   if (el.resultTranscript) el.resultTranscript.textContent = result.transcript || "No transcript saved.";
+  renderResultPlayback(result);
   updateCoach(result);
+}
+
+function renderDeepAnalysis(result) {
+  if (!el.deepAnalysis || !el.deepAnalysisBody) return;
+  const hasSpeech = hasUsableResultSpeech(result);
+  el.deepAnalysisBody.innerHTML = hasSpeech && result.deepAnalysis
+    ? deepAnalysisSectionHtml(result.deepAnalysis)
+    : "";
+  el.deepAnalysis.hidden = !el.deepAnalysisBody.innerHTML;
 }
 
 function renderNextRep(result, hasAssessment) {
@@ -2379,6 +3165,18 @@ function saveAttempt(result) {
   state.history = state.history.slice(0, 25);
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.history)); }
   catch { /* Keep the result available in memory for this session. */ }
+  // Store this attempt's audio on this device only. The blob is never added
+  // to the result object, so it never reaches localStorage history or the
+  // cloud sync in saveSession below. Interview answers are stored per turn
+  // (see the recorder stop handler) and skipped here.
+  const attemptBlob = state.attemptAudioBlob;
+  state.attemptAudioBlob = null;
+  if (!result.interview && attemptBlob?.size) {
+    saveRecording(result.id, attemptBlob).then(() => {
+      if (state.activeResult?.id === result.id) renderResultPlayback(state.activeResult);
+      if (document.querySelector("[data-page=\"history\"].active")) renderHistory();
+    });
+  }
   window.SpeakUpFirebase?.saveSession(result).catch((error) => {
     if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Saved on this device. Cloud history sync failed: ${error.message}`;
   });
@@ -2517,6 +3315,50 @@ function renderProfile() {
       ? "You’re keeping the promise you made to yourself."
       : "One small practice session is enough to start a fresh streak.";
   }
+  renderStreakNudge(streak, dayKeys);
+}
+
+// Streak reminder: one in-app nudge, shown in the profile area only while
+// today's practice is still missing and a live streak would break. It reuses
+// the streak computed above — no separate streak system. Dismissing it stores
+// today's date, so it stays quiet for the rest of the day; finishing a
+// session today (or the day rolling over) hides it again on the next render.
+function streakNudgeDismissedToday() {
+  try {
+    return localStorage.getItem(STREAK_NUDGE_DISMISSED_KEY) === localDayKey(new Date());
+  } catch {
+    return false;
+  }
+}
+
+function dismissStreakNudge() {
+  try {
+    localStorage.setItem(STREAK_NUDGE_DISMISSED_KEY, localDayKey(new Date()));
+  } catch { /* The nudge still hides for this render even if storage is unavailable. */ }
+  if (el.streakNudge) el.streakNudge.hidden = true;
+}
+
+function renderStreakNudge(streak, dayKeys) {
+  const nudge = el.streakNudge;
+  if (!nudge) return;
+  const today = localDayKey(new Date());
+  const practicedToday = streak.days.has(today);
+  const todayCount = dayKeys.filter((day) => day === today).length;
+  const atRisk = !practicedToday && streak.current > 0;
+  if (!atRisk || streakNudgeDismissedToday()) {
+    nudge.hidden = true;
+    return;
+  }
+  if (el.streakNudgeCount) el.streakNudgeCount.textContent = String(streak.current);
+  if (el.streakNudgeMessage) {
+    el.streakNudgeMessage.textContent = streak.current === 1
+      ? "One session today keeps your streak alive — miss today and it resets to zero."
+      : `One session today keeps your ${streak.current}-day streak alive — miss today and it resets to zero.`;
+  }
+  if (el.streakNudgeProgress) el.streakNudgeProgress.setAttribute("aria-valuenow", String(Math.min(1, todayCount)));
+  if (el.streakNudgeFill) el.streakNudgeFill.style.width = `${Math.min(100, todayCount * 100)}%`;
+  if (el.streakNudgeToday) el.streakNudgeToday.textContent = `${todayCount} of 1 session today`;
+  nudge.hidden = false;
 }
 
 function renderProgress() {
@@ -2736,6 +3578,9 @@ function buildPrintMarkup(result) {
     strengths.length ? `<div class="print-section"><h3>Strengths</h3><ul>${strengths.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></div>` : "",
     improvements.length ? `<div class="print-section"><h3>Improve Next</h3><ul>${improvements.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></div>` : ""
   ].filter(Boolean).join("");
+  const deepAnalysis = hasSpeech && result.deepAnalysis
+    ? `<section class="print-section"><h3>Deeper signals</h3>${deepAnalysisSectionHtml(result.deepAnalysis)}</section>`
+    : "";
 
   return `
     <header class="print-header">
@@ -2765,6 +3610,7 @@ function buildPrintMarkup(result) {
       </div>
     </section>
     <section class="print-section"><h3>Rubric</h3><div class="print-rubric">${rubric}</div></section>
+    ${deepAnalysis}
     ${feedbackColumns ? `<section class="print-columns">${feedbackColumns}</section>` : ""}
     <section class="print-section print-advice"><h3>Coach's advice</h3><p>${escapeHtml(advice)}</p></section>
     ${transcript}
@@ -2772,26 +3618,757 @@ function buildPrintMarkup(result) {
   `;
 }
 
+// ==========================================
+// Shareable reports / peer review
+// ==========================================
+// A share link is a plain URL whose hash carries the report itself
+// (base64url JSON). No audio, no account, no resume data and no
+// credentials ever go into the link — only whitelisted report fields
+// below. The shared view is read-only and never reads or writes the
+// viewer's own history. Peer feedback is the same idea in reverse:
+// reactions + a short note encoded into a reply link (or copied text)
+// the reviewer sends back. Nothing is stored on the server.
+
+const SHARE_MAX_URL_CHARS = 8000;
+const SHARE_NOTE_MAX = 500;
+const SHARE_REACTIONS = ["Clear", "Confident", "Great examples", "Too fast", "Too many fillers", "Needs structure"];
+
+let shareViewOpen = false;
+let currentSharedPayload = null;
+let currentShareBaseUrl = "";
+const shareFeedback = { reactions: new Set(), note: "" };
+let shareStatusTimer = null;
+
+function encodeSharePayload(value) {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  let binary = "";
+  bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function decodeSharePayload(encoded) {
+  const normalized = String(encoded || "").replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized);
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+function pickShareNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function pickShareText(value, max = 500) {
+  return typeof value === "string" ? value.slice(0, max) : "";
+}
+
+// Whitelist only report fields. The interview config holds no resume
+// data, but resume summaries and built resumes live next to it on the
+// result object, so nothing is ever spread or copied wholesale here.
+function buildSharePayload(result, transcriptCap = 3000, turnAnswerCap = 1200) {
+  const isInterview = Boolean(result.interview);
+  const challenge = result.challenge || {};
+  const config = result.interview?.config || {};
+  const scores = {};
+  Object.entries(result.scores || {}).forEach(([key, value]) => {
+    const number = Number(value);
+    if (Number.isFinite(number)) scores[key] = round1(number);
+  });
+  const metrics = result.metrics || {};
+  const transcript = isInterview ? "" : String(result.transcript || "");
+  const turns = isInterview ? (result.interview.turns || []).map((turn) => {
+    const question = turn.question || {};
+    const answer = turn.skipped ? "" : String(turn.transcript || turn.answer || "");
+    const score = turn.evaluation
+      ? Number(turn.evaluation.overall || averageScores(turn.evaluation.scores))
+      : null;
+    return {
+      q: pickShareText(question.question, 500),
+      a: answer.slice(0, turnAnswerCap),
+      skipped: Boolean(turn.skipped),
+      score: Number.isFinite(score) ? round1(score) : null,
+      feedback: pickShareText(turn.evaluation?.feedback, 500)
+    };
+  }) : null;
+  return {
+    v: 1,
+    kind: isInterview ? "interview" : "speech",
+    date: result.date || new Date().toISOString(),
+    title: pickShareText(isInterview ? config.position : challenge.text, 200) || "Speech report",
+    label: pickShareText(challenge.label, 80),
+    difficulty: pickShareText(challenge.difficulty, 20),
+    position: isInterview ? pickShareText(config.position, 120) : "",
+    durationMinutes: isInterview ? pickShareNumber(config.durationMinutes) : null,
+    overall: pickShareNumber(result.overall),
+    scores,
+    strengths: (result.strengths || []).filter((item) => typeof item === "string").slice(0, 4),
+    improvements: (result.improvements || []).filter((item) => typeof item === "string").slice(0, 4),
+    advice: Array.isArray(result.advice)
+      ? result.advice.filter((item) => typeof item === "string").slice(0, 3).join(" ")
+      : pickShareText(result.advice, 600),
+    metrics: {
+      duration: pickShareNumber(metrics.duration),
+      words: pickShareNumber(metrics.words),
+      wpm: pickShareNumber(metrics.wpm),
+      fillerCount: pickShareNumber(metrics.fillerCount)
+    },
+    transcript: transcript.slice(0, transcriptCap),
+    transcriptTruncated: transcript.length > transcriptCap,
+    turns
+  };
+}
+
+function buildShareUrl(result) {
+  // Shrink the payload until the whole URL fits comfortably in a link.
+  const attempts = [[3000, 1200], [1200, 400], [0, 0]];
+  let encoded = "";
+  for (const [transcriptCap, turnAnswerCap] of attempts) {
+    encoded = encodeSharePayload(buildSharePayload(result, transcriptCap, turnAnswerCap));
+    if (`${location.origin}${location.pathname}#share=${encoded}`.length <= SHARE_MAX_URL_CHARS) break;
+  }
+  return `${location.origin}${location.pathname}#share=${encoded}`;
+}
+
+function buildReportSummary(result, shareUrl) {
+  const payload = buildSharePayload(result);
+  const lines = [`SpeakUp report — ${payload.title}`];
+  const scoreBits = [`Score: ${Number.isFinite(payload.overall) && payload.overall > 0 ? `${payload.overall.toFixed(1)}/10` : "not scored"}`];
+  if (payload.metrics.words != null) scoreBits.push(`${payload.metrics.words} words`);
+  if (payload.metrics.wpm != null) scoreBits.push(`${payload.metrics.wpm} WPM`);
+  if (payload.metrics.fillerCount != null) scoreBits.push(`${payload.metrics.fillerCount} filler words`);
+  lines.push(scoreBits.join(" · "));
+  const rubric = Object.entries(payload.scores)
+    .map(([key, value]) => `${labelFor(key)} ${Number(value).toFixed(1)}/10`).join(", ");
+  if (rubric) lines.push(`Rubric: ${rubric}`);
+  if (payload.strengths.length) lines.push(`Strengths: ${payload.strengths.slice(0, 3).join("; ")}`);
+  if (payload.improvements.length) lines.push(`Improve next: ${payload.improvements.slice(0, 3).join("; ")}`);
+  if (payload.advice) lines.push(`Coach tip: ${payload.advice.slice(0, 200)}`);
+  lines.push(`Full report: ${shareUrl}`);
+  return lines.join("\n");
+}
+
+async function copyTextToClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Clipboard API unavailable or blocked (e.g. non-secure context):
+    // fall back to a temporary textarea selection.
+    try {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      const copied = document.execCommand("copy");
+      area.remove();
+      return copied;
+    } catch {
+      return false;
+    }
+  }
+}
+
+function showShareStatus(message, target = el.shareStatus) {
+  if (!target) return;
+  target.textContent = message;
+  clearTimeout(shareStatusTimer);
+  shareStatusTimer = setTimeout(() => { if (target) target.textContent = ""; }, 5000);
+}
+
+async function copyShareLinkFor(result, statusTarget) {
+  if (!result) return;
+  const copied = await copyTextToClipboard(buildShareUrl(result));
+  showShareStatus(copied
+    ? "Share link copied — anyone with the link can read this report. No audio or account needed."
+    : "Couldn’t copy automatically — your browser blocked clipboard access.", statusTarget);
+}
+
+function parseShareHash(hash) {
+  const raw = String(hash || "").replace(/^#/, "");
+  if (!raw.startsWith("share=")) return null;
+  const rest = raw.slice("share=".length);
+  const replyIndex = rest.indexOf("&reply=");
+  const encoded = replyIndex === -1 ? rest : rest.slice(0, replyIndex);
+  const replyEncoded = replyIndex === -1 ? "" : rest.slice(replyIndex + "&reply=".length);
+  try {
+    const payload = decodeSharePayload(encoded);
+    if (!payload || payload.v !== 1 || typeof payload.title !== "string") return { error: true };
+    let reply = null;
+    if (replyEncoded) {
+      const decoded = decodeSharePayload(replyEncoded);
+      if (decoded && decoded.v === 1) reply = decoded;
+    }
+    return { payload, reply };
+  } catch {
+    return { error: true };
+  }
+}
+
+function buildShareReportMarkup(payload) {
+  const hasScore = Number.isFinite(payload.overall) && payload.overall > 0;
+  const rubric = Object.entries(payload.scores || {}).map(([key, value]) => `
+    <div class="rubric-item">
+      <span>${labelFor(key)}</span>
+      <strong>${Number(value).toFixed(1)}</strong>
+      <div class="meter" aria-hidden="true"><div style="width: ${Number(value) * 10}%"></div></div>
+    </div>`).join("");
+  const metaBits = [
+    payload.difficulty,
+    payload.kind === "interview" && payload.durationMinutes
+      ? `${payload.durationMinutes} minute session`
+      : (payload.metrics.duration != null ? `${payload.metrics.duration} seconds` : ""),
+    payload.date ? new Date(payload.date).toLocaleString() : ""
+  ].filter(Boolean);
+  const metricBits = [];
+  if (payload.metrics.words != null) metricBits.push(`${payload.metrics.words} words`);
+  if (payload.metrics.wpm != null) metricBits.push(`${payload.metrics.wpm} WPM`);
+  if (payload.metrics.fillerCount != null) metricBits.push(`${payload.metrics.fillerCount} filler words`);
+  const turns = Array.isArray(payload.turns) ? payload.turns.map((turn, index) => `
+    <article class="interview-turn-report">
+      <header class="interview-turn-heading">
+        <div><span class="turn-index">Question ${index + 1}</span></div>
+        ${turn.score != null
+          ? `<span class="turn-score">${Number(turn.score).toFixed(1)}<small>/10</small></span>`
+          : `<span class="turn-skipped">${turn.skipped ? "Skipped" : "Not scored"}</span>`}
+      </header>
+      <div class="turn-report-content">
+        <section class="turn-report-question"><h3>Question</h3><p>${escapeHtml(turn.q || "Question unavailable.")}</p></section>
+        <section class="turn-report-answer"><h3>Your answer</h3><p>${escapeHtml(turn.skipped ? "This question was skipped." : turn.a || "No answer transcript was saved.")}</p></section>
+        ${turn.feedback ? `<section class="turn-report-feedback"><h3>Interviewer feedback</h3><p>${escapeHtml(turn.feedback)}</p></section>` : ""}
+      </div>
+    </article>`).join("") : "";
+  return `
+  <article class="report">
+    <header class="report-header report-hero">
+      <p class="kicker">${payload.kind === "interview" ? "Interview report" : "Speech report"} · Shared</p>
+      <h1>${escapeHtml(payload.title)}</h1>
+      <ul class="report-meta">${metaBits.map((bit) => `<li>${escapeHtml(bit)}</li>`).join("")}</ul>
+    </header>
+    <div class="score-card report-score">
+      <p class="kicker">Overall score</p>
+      <strong>${hasScore ? Number(payload.overall).toFixed(1) : "—"}</strong>
+      <span>/ 10</span>
+      ${metricBits.length ? `<p>${escapeHtml(metricBits.join(" · "))}</p>` : ""}
+    </div>
+    <section class="report-section report-rubric">
+      <h2>Rubric</h2>
+      <div class="rubric-grid">${rubric || "<p>No rubric score is available for this report.</p>"}</div>
+    </section>
+    ${payload.transcript ? `
+    <section class="report-section report-transcript">
+      <h2>Transcript</h2>
+      <div class="transcript-block">${escapeHtml(payload.transcript)}</div>
+      ${payload.transcriptTruncated ? `<p class="share-truncated-note">Transcript shortened for sharing — the full answer lives in the speaker’s history.</p>` : ""}
+    </section>` : ""}
+    ${turns ? `<section class="report-section"><h2>Answers</h2>${turns}</section>` : ""}
+    <section class="report-section feedback-grid report-feedback">
+      <article>
+        <h2>Strengths</h2>
+        <ul>${(payload.strengths || []).map((item) => `<li>${escapeHtml(item)}</li>`).join("") || "<li>—</li>"}</ul>
+      </article>
+      <article>
+        <h2>Improve next</h2>
+        <ul>${(payload.improvements || []).map((item) => `<li>${escapeHtml(item)}</li>`).join("") || "<li>—</li>"}</ul>
+      </article>
+    </section>
+    ${payload.advice ? `
+    <section class="report-section advice-block report-advice">
+      <h2>Coaching tips</h2>
+      <p>${escapeHtml(payload.advice)}</p>
+    </section>` : ""}
+  </article>`;
+}
+
+function renderShareReactions() {
+  if (!el.shareReactions) return;
+  el.shareReactions.innerHTML = "";
+  SHARE_REACTIONS.forEach((reaction) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `button ghost share-reaction${shareFeedback.reactions.has(reaction) ? " is-selected" : ""}`;
+    button.textContent = reaction;
+    button.setAttribute("aria-pressed", String(shareFeedback.reactions.has(reaction)));
+    button.addEventListener("click", () => {
+      if (shareFeedback.reactions.has(reaction)) shareFeedback.reactions.delete(reaction);
+      else shareFeedback.reactions.add(reaction);
+      renderShareReactions();
+    });
+    el.shareReactions.appendChild(button);
+  });
+}
+
+function renderReceivedReply(reply) {
+  const box = el.sharePeerReceived;
+  if (!box) return;
+  const reactions = Array.isArray(reply.reactions)
+    ? reply.reactions.filter((item) => typeof item === "string")
+    : [];
+  const note = typeof reply.note === "string" ? reply.note : "";
+  if (!reactions.length && !note) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  box.hidden = false;
+  box.innerHTML = `
+    <p class="kicker">Peer feedback on this report</p>
+    ${reactions.length ? `<p><strong>Reactions:</strong> ${reactions.map((item) => escapeHtml(item)).join(", ")}</p>` : ""}
+    ${note ? `<p>${escapeHtml(note)}</p>` : ""}`;
+}
+
+function enterShareView(payload, reply) {
+  shareViewOpen = true;
+  currentSharedPayload = payload;
+  currentShareBaseUrl = payload
+    ? `${location.origin}${location.pathname}#share=${encodeSharePayload(payload)}`
+    : "";
+  shareFeedback.reactions.clear();
+  shareFeedback.note = "";
+  if (el.shareNote) el.shareNote.value = "";
+  if (el.shareReplyStatus) el.shareReplyStatus.textContent = "";
+  // The share view stands alone: no sign-in, no splash, no app chrome.
+  document.body.classList.remove("auth-check", "auth-gate", "splash-active");
+  document.body.classList.add("share-view");
+  initialEntryResolved = true;
+  if (el.shareView) el.shareView.hidden = false;
+  if (!payload) {
+    if (el.shareReport) el.shareReport.innerHTML = "";
+    if (el.sharePeerReceived) el.sharePeerReceived.hidden = true;
+    if (el.shareFeedbackSection) el.shareFeedbackSection.hidden = true;
+    if (el.shareError) {
+      el.shareError.hidden = false;
+      el.shareError.textContent = "This share link couldn’t be opened — it may be incomplete or damaged. Ask the speaker to copy the link again.";
+    }
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (el.shareError) el.shareError.hidden = true;
+  if (el.shareFeedbackSection) el.shareFeedbackSection.hidden = false;
+  if (el.shareReport) el.shareReport.innerHTML = buildShareReportMarkup(payload);
+  if (reply) renderReceivedReply(reply);
+  else if (el.sharePeerReceived) el.sharePeerReceived.hidden = true;
+  renderShareReactions();
+  window.scrollTo(0, 0);
+}
+
+function exitShareView() {
+  shareViewOpen = false;
+  currentSharedPayload = null;
+  currentShareBaseUrl = "";
+  document.body.classList.remove("share-view");
+  if (el.shareView) el.shareView.hidden = true;
+}
+
+function readPeerFeedbackInput() {
+  return {
+    reactions: [...shareFeedback.reactions],
+    note: (el.shareNote?.value || "").trim().slice(0, SHARE_NOTE_MAX)
+  };
+}
+
+function buildReplyText() {
+  const payload = currentSharedPayload;
+  const { reactions, note } = readPeerFeedbackInput();
+  const lines = [`Peer feedback on your SpeakUp report “${payload?.title || "Speech report"}”${Number.isFinite(payload?.overall) && payload.overall > 0 ? ` (${Number(payload.overall).toFixed(1)}/10)` : ""}:`];
+  if (reactions.length) lines.push(`Reactions: ${reactions.join(", ")}`);
+  if (note) lines.push(`Note: ${note}`);
+  lines.push(`Report: ${currentShareBaseUrl}`);
+  return lines.join("\n");
+}
+
+function buildReplyUrl() {
+  const { reactions, note } = readPeerFeedbackInput();
+  return `${currentShareBaseUrl}&reply=${encodeSharePayload({ v: 1, reactions, note })}`;
+}
+
+async function copyPeerReply(asLink) {
+  const { reactions, note } = readPeerFeedbackInput();
+  if (!reactions.length && !note) {
+    showShareStatus("Pick a reaction or write a note first.", el.shareReplyStatus);
+    return;
+  }
+  const copied = await copyTextToClipboard(asLink ? buildReplyUrl() : buildReplyText());
+  showShareStatus(copied
+    ? (asLink ? "Reply link copied — send it back and the speaker will see your note on the report." : "Reply copied — paste it into any chat to send it back.")
+    : "Couldn’t copy automatically — your browser blocked clipboard access.", el.shareReplyStatus);
+}
+
+// --- Recording playback: local-only audio storage -------------------------
+// MediaRecorder captures audio into state.audioBlob, which is then posted to
+// /api/transcribe and discarded. This store keeps a copy on this device only
+// (IndexedDB), so History entries can be played back. Audio is never added
+// to a saved session object, so it never reaches localStorage history or
+// Firestore; only the lightweight audioKey string travels with interview
+// turns, and players only render when the blob actually exists locally.
+// Storage is capped: audio is kept for the 5 most recent sessions only.
+const RECORDINGS_DB = "speakup-recordings-v1";
+const RECORDINGS_STORE = "recordings";
+const MAX_RECORDED_SESSIONS = 5;
+const MAX_RECORDING_BYTES = 10 * 1024 * 1024;
+const recordingIds = new Set();
+let recordingsDbPromise = null;
+let activePlayback = null;
+const compareSelection = new Set();
+
+function idbRequest(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function idbTransactionDone(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+function openRecordingsDb() {
+  if (recordingsDbPromise) return recordingsDbPromise;
+  recordingsDbPromise = new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) {
+      reject(new Error("IndexedDB unavailable"));
+      return;
+    }
+    const request = indexedDB.open(RECORDINGS_DB, 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore(RECORDINGS_STORE, { keyPath: "id" });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error("IndexedDB blocked"));
+  });
+  recordingsDbPromise.catch(() => { recordingsDbPromise = null; });
+  return recordingsDbPromise;
+}
+
+async function refreshRecordingIndex() {
+  try {
+    const db = await openRecordingsDb();
+    const keys = await idbRequest(db.transaction(RECORDINGS_STORE, "readonly").objectStore(RECORDINGS_STORE).getAllKeys());
+    recordingIds.clear();
+    keys.forEach((key) => recordingIds.add(String(key)));
+  } catch {
+    // Recording storage is best-effort; history still works without it.
+  }
+}
+
+async function saveRecording(key, blob) {
+  if (!key || !blob || !blob.size || blob.size > MAX_RECORDING_BYTES) return;
+  try {
+    const db = await openRecordingsDb();
+    const tx = db.transaction(RECORDINGS_STORE, "readwrite");
+    tx.objectStore(RECORDINGS_STORE).put({ id: key, blob, type: blob.type || "audio/webm", savedAt: Date.now() });
+    await idbTransactionDone(tx);
+    recordingIds.add(key);
+    await pruneRecordings();
+  } catch {
+    // Best-effort: a failed store must never break saving the attempt.
+  }
+}
+
+async function pruneRecordings() {
+  try {
+    const db = await openRecordingsDb();
+    const records = await idbRequest(db.transaction(RECORDINGS_STORE, "readonly").objectStore(RECORDINGS_STORE).getAll());
+    const bySession = new Map();
+    records.forEach((record) => {
+      const sessionId = String(record.id).split(":turn-")[0];
+      const list = bySession.get(sessionId) || [];
+      list.push(record);
+      bySession.set(sessionId, list);
+    });
+    const sessions = [...bySession.entries()].sort((a, b) => {
+      const latestA = Math.max(...a[1].map((record) => record.savedAt || 0));
+      const latestB = Math.max(...b[1].map((record) => record.savedAt || 0));
+      return latestB - latestA;
+    });
+    const doomed = sessions.slice(MAX_RECORDED_SESSIONS).flatMap(([, list]) => list.map((record) => record.id));
+    if (!doomed.length) return;
+    const tx = db.transaction(RECORDINGS_STORE, "readwrite");
+    const store = tx.objectStore(RECORDINGS_STORE);
+    doomed.forEach((id) => {
+      store.delete(id);
+      recordingIds.delete(id);
+    });
+    await idbTransactionDone(tx);
+  } catch {
+    // Best-effort pruning.
+  }
+}
+
+async function getRecordingBlob(key) {
+  try {
+    const db = await openRecordingsDb();
+    const record = await idbRequest(db.transaction(RECORDINGS_STORE, "readonly").objectStore(RECORDINGS_STORE).get(key));
+    return record?.blob || null;
+  } catch {
+    return null;
+  }
+}
+
+async function clearRecordings() {
+  stopActivePlayback();
+  recordingIds.clear();
+  try {
+    const db = await openRecordingsDb();
+    const tx = db.transaction(RECORDINGS_STORE, "readwrite");
+    tx.objectStore(RECORDINGS_STORE).clear();
+    await idbTransactionDone(tx);
+  } catch {
+    // Best-effort: the in-memory index is already cleared.
+  }
+}
+
+// Recording keys for a history entry that actually exist on this device.
+// Practice attempts store one blob under the session id; interview turns
+// store one blob each under "<sessionId>:turn-<n>".
+function audioKeysFor(item) {
+  if (!item) return [];
+  if (item.interview) {
+    const turns = Array.isArray(item.interview.turns) ? item.interview.turns : [];
+    return turns
+      .map((turn, index) => turn.audioKey || `${item.id}:turn-${index}`)
+      .filter((key) => key && recordingIds.has(key));
+  }
+  return recordingIds.has(item.id) ? [item.id] : [];
+}
+
+function stopActivePlayback() {
+  if (!activePlayback) return;
+  const current = activePlayback;
+  activePlayback = null;
+  try { current.audio.pause(); } catch { /* Already stopped. */ }
+  if (current.url) URL.revokeObjectURL(current.url);
+  current.audio.remove();
+  if (current.button) {
+    current.button.disabled = false;
+    current.button.textContent = `▶ ${current.label}`;
+    current.button.classList.remove("is-playing");
+  }
+}
+
+async function togglePlayback(key, button, label) {
+  if (activePlayback?.key === key) {
+    if (activePlayback.audio.paused) {
+      try {
+        await activePlayback.audio.play();
+        button.textContent = "⏸ Pause";
+        button.classList.add("is-playing");
+      } catch {
+        stopActivePlayback();
+      }
+    } else {
+      activePlayback.audio.pause();
+      button.textContent = `▶ ${label}`;
+      button.classList.remove("is-playing");
+    }
+    return;
+  }
+  stopActivePlayback();
+  button.disabled = true;
+  button.textContent = "Loading…";
+  const blob = await getRecordingBlob(key);
+  if (!blob) {
+    button.disabled = false;
+    button.textContent = "Recording not on this device";
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const audio = document.createElement("audio");
+  audio.src = url;
+  audio.className = "playback-audio";
+  audio.preload = "auto";
+  button.parentElement?.appendChild(audio);
+  activePlayback = { key, audio, button, url, label };
+  button.disabled = false;
+  button.textContent = "⏸ Pause";
+  button.classList.add("is-playing");
+  audio.addEventListener("ended", () => { if (activePlayback?.key === key) stopActivePlayback(); });
+  audio.addEventListener("error", () => { if (activePlayback?.key === key) stopActivePlayback(); });
+  try {
+    await audio.play();
+  } catch {
+    stopActivePlayback();
+  }
+}
+
+// --- Attempt comparison ---------------------------------------------------
+function updateCompareBar() {
+  if (!el.compareBar) return;
+  const count = compareSelection.size;
+  el.compareBar.hidden = count === 0;
+  if (el.compareBarText) {
+    el.compareBarText.textContent = count === 2
+      ? "Two attempts selected — ready to compare."
+      : "One attempt selected — pick one more to compare.";
+  }
+  if (el.compareSelected) el.compareSelected.disabled = count !== 2;
+  el.historyList?.querySelectorAll(".history-compare-check").forEach((box) => {
+    box.disabled = count >= 2 && !box.checked;
+  });
+}
+
+function openCompare() {
+  const selected = state.history.filter((item) => compareSelection.has(item.id));
+  if (selected.length !== 2) return;
+  renderCompare(selected[0], selected[1]);
+  showPage("compare");
+}
+
+function compareMetricRow(label, value) {
+  const show = (item) => (item === undefined || item === null || item === "" || Number.isNaN(item) ? "—" : item);
+  return `<div><span>${label}</span><strong>${show(value)}</strong></div>`;
+}
+
+function compareCard(item, position) {
+  const metrics = item.metrics || {};
+  const rubric = Object.entries(item.scores || {}).map(([key, value]) => `
+    <div class="rubric-item">
+      <span>${labelFor(key)}</span>
+      <strong>${Number(value).toFixed(1)}</strong>
+      <div class="meter" aria-hidden="true"><div style="width: ${Number(value) * 10}%"></div></div>
+    </div>
+  `).join("") || "<p>No rubric score for this attempt.</p>";
+  const keys = audioKeysFor(item);
+  let audioSection = "";
+  if (item.interview) {
+    const turns = Array.isArray(item.interview.turns) ? item.interview.turns : [];
+    const claimed = turns.some((turn) => turn.audioKey);
+    const players = turns.map((turn, index) => {
+      const key = turn.audioKey || `${item.id}:turn-${index}`;
+      if (!keys.includes(key)) return "";
+      return `<button class="button ghost playback-btn" type="button" data-play-key="${escapeHtml(key)}" data-play-label="Play answer ${index + 1}">▶ Play answer ${index + 1}</button>`;
+    }).join("");
+    if (players) audioSection = `<div class="compare-audio"><p class="kicker">Recordings</p>${players}</div>`;
+    else if (claimed) audioSection = `<p class="compare-audio-note">Answers were recorded on another device — recordings stay in the browser where they were made.</p>`;
+  } else if (keys.length) {
+    audioSection = `<div class="compare-audio"><p class="kicker">Recording</p><button class="button ghost playback-btn" type="button" data-play-key="${escapeHtml(keys[0])}" data-play-label="Play recording">▶ Play recording</button></div>`;
+  }
+  return `
+    <article class="compare-card">
+      <p class="kicker">Attempt ${position + 1}</p>
+      <h3>${escapeHtml(item.challenge?.label || "Attempt")}: ${escapeHtml(item.challenge?.text || "")}</h3>
+      <p class="compare-date">${new Date(item.date).toLocaleString()}</p>
+      <p class="compare-overall"><strong>${Number.isFinite(item.overall) && item.overall > 0 ? `${item.overall.toFixed(1)}/10` : "Not scored"}</strong></p>
+      <div class="compare-metrics">
+        ${compareMetricRow("Duration", metrics.duration !== undefined ? `${metrics.duration}s` : null)}
+        ${compareMetricRow("Words", metrics.words)}
+        ${compareMetricRow("Pace", metrics.wpm !== undefined ? `${metrics.wpm} WPM` : null)}
+        ${compareMetricRow("Fillers", metrics.fillerCount)}
+      </div>
+      <div class="rubric-grid">${rubric}</div>
+      ${audioSection}
+      <h4>Transcript</h4>
+      <div class="compare-transcript">${escapeHtml(item.transcript || "No transcript saved.")}</div>
+    </article>
+  `;
+}
+
+function renderCompare(first, second) {
+  if (!el.compareGrid) return;
+  stopActivePlayback();
+  const changes = [];
+  if (Number.isFinite(first.overall) && Number.isFinite(second.overall) && first.overall > 0 && second.overall > 0) {
+    changes.push(`score ${formatDelta(first.overall - second.overall)}/10`);
+  }
+  const firstWpm = Number(first.metrics?.wpm);
+  const secondWpm = Number(second.metrics?.wpm);
+  if (firstWpm > 0 && secondWpm > 0) changes.push(`pace ${formatDelta(firstWpm - secondWpm)} WPM`);
+  const firstFillers = fillerRate(first);
+  const secondFillers = fillerRate(second);
+  if (firstFillers != null && secondFillers != null) changes.push(`filler rate ${formatDelta(firstFillers - secondFillers)} points`);
+  if (el.compareSummary) {
+    el.compareSummary.textContent = changes.length
+      ? `Newest attempt vs the earlier one: ${changes.join(" · ")}.`
+      : "Two attempts side by side. Not enough matching metrics to summarise the change yet.";
+  }
+  el.compareGrid.innerHTML = `${compareCard(first, 0)}${compareCard(second, 1)}`;
+  el.compareGrid.querySelectorAll("[data-play-key]").forEach((button) => {
+    button.addEventListener("click", () => togglePlayback(button.dataset.playKey, button, button.dataset.playLabel || "Play recording"));
+  });
+}
+
+function renderResultPlayback(result) {
+  const container = el.resultPlayback;
+  if (!container) return;
+  container.innerHTML = "";
+  if (!result || result.interview || !recordingIds.has(result.id)) {
+    container.hidden = true;
+    return;
+  }
+  container.hidden = false;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "button secondary playback-btn";
+  button.textContent = "▶ Play recording";
+  button.addEventListener("click", () => togglePlayback(result.id, button, "Play recording"));
+  container.appendChild(button);
+  const note = document.createElement("p");
+  note.className = "playback-note";
+  note.textContent = "Recording stored only in this browser.";
+  container.appendChild(note);
+}
+
 function renderHistory() {
+  updateHistoryExportButtons();
+  // History changed, so the daily plan's progress ticks may have changed too.
+  renderDailyPlan();
   if (!state.history.length) {
     el.historyList.innerHTML = "<p>Empty archive — your first issue drops here after you speak.</p>";
+    compareSelection.clear();
+    updateCompareBar();
     return;
   }
 
-  el.historyList.innerHTML = state.history.map((item) => `
+  // Drop picks for attempts that are no longer in history (e.g. after a
+  // cloud merge or a clear on another device).
+  [...compareSelection].forEach((id) => {
+    if (!state.history.some((item) => item.id === id)) compareSelection.delete(id);
+  });
+
+  el.historyList.innerHTML = state.history.map((item) => {
+    const keys = audioKeysFor(item);
+    const playButton = keys.length
+      ? `<button class="button ghost history-play" type="button" title="Play this recording">▶ Play</button>`
+      : "";
+    return `
     <article class="history-item" data-history-id="${item.id}" tabindex="0" role="button">
-      <div>
+      <label class="history-compare" title="Select to compare">
+        <input type="checkbox" class="history-compare-check" data-history-id="${item.id}" aria-label="Select this attempt for comparison"${compareSelection.has(item.id) ? " checked" : ""}>
+        <span>Compare</span>
+      </label>
+      <div class="history-main">
         <strong>${escapeHtml(item.challenge.label)}: ${escapeHtml(item.challenge.text)}</strong>
-        <span>${new Date(item.date).toLocaleString()} - ${item.metrics.words} words - ${labelForProvider(item.provider || "local")}</span>
+        <span>${new Date(item.date).toLocaleString()} - ${item.metrics.words} words - ${labelForProvider(item.provider || "local")}${deepAnalysisSummaryLine(item.deepAnalysis) ? ` - ${escapeHtml(deepAnalysisSummaryLine(item.deepAnalysis))}` : ""}</span>
+        ${playButton}
       </div>
-      <strong>${Number.isFinite(item.overall) && item.overall > 0 ? `${item.overall.toFixed(1)}/10` : "Not scored"}</strong>
+      <strong class="history-score">${Number.isFinite(item.overall) && item.overall > 0 ? `${item.overall.toFixed(1)}/10` : "Not scored"}</strong>
+      <button class="button ghost history-share" type="button" data-history-id="${item.id}">Share</button>
     </article>
-  `).join("");
+  `;
+  }).join("");
+
+  el.historyList.querySelectorAll(".history-share").forEach((button) => {
+    button.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      const matched = state.history.find((item) => item.id === button.getAttribute("data-history-id"));
+      if (!matched) return;
+      const copied = await copyTextToClipboard(buildShareUrl(matched));
+      button.textContent = copied ? "Link copied!" : "Copy failed";
+      setTimeout(() => { button.textContent = "Share"; }, 2500);
+    });
+  });
 
   el.historyList.querySelectorAll(".history-item").forEach((element) => {
+    const historyId = element.getAttribute("data-history-id");
+    const matched = state.history.find((item) => item.id === historyId);
     const open = () => {
-      const historyId = element.getAttribute("data-history-id");
-      const matched = state.history.find((item) => item.id === historyId);
       if (matched) {
         renderResult(matched);
         showPage("results");
@@ -2799,12 +4376,32 @@ function renderHistory() {
     };
     element.addEventListener("click", open);
     element.addEventListener("keydown", (event) => {
+      if (event.target.closest("button, input, label")) return;
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         open();
       }
     });
+    element.querySelector(".history-compare-check")?.addEventListener("change", (event) => {
+      event.stopPropagation();
+      if (event.target.checked) {
+        if (compareSelection.size >= 2) {
+          event.target.checked = false;
+          return;
+        }
+        compareSelection.add(historyId);
+      } else {
+        compareSelection.delete(historyId);
+      }
+      updateCompareBar();
+    });
+    element.querySelector(".history-play")?.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const keys = audioKeysFor(matched);
+      if (keys.length) togglePlayback(keys[0], event.currentTarget, "Play recording");
+    });
   });
+  updateCompareBar();
 }
 
 function updateCoach(result) {
@@ -2819,18 +4416,117 @@ function updateCoach(result) {
   el.coachBody.textContent = result.advice;
 }
 
+// History export (CSV / JSON). Reuses state.history as-is — the same merged
+// 25-session set the app keeps — and the existing downloadBlob helper.
+const HISTORY_EXPORT_SCORE_KEYS = ["content", "relevance", "coherence", "vocabulary", "fluency", "structure", "argument", "accuracy", "depth", "reasoning", "clarity"];
+
+const HISTORY_CSV_COLUMNS = [
+  "date", "mode", "type", "prompt", "difficulty", "duration_seconds",
+  "word_count", "wpm", "filler_count", "filler_rate", "overall_score",
+  ...HISTORY_EXPORT_SCORE_KEYS.map((key) => `score_${key}`),
+  "provider", "transcript"
+];
+
+function historyExportSession(session) {
+  const challenge = session?.challenge || {};
+  const metrics = session?.metrics || {};
+  const scores = session?.scores || {};
+  const derivedFillerRate = fillerRate(session);
+  return {
+    date: session?.date || "",
+    mode: challenge.mode || "",
+    type: challenge.label || "",
+    prompt: challenge.text || "",
+    difficulty: challenge.difficulty || "",
+    durationSeconds: Number.isFinite(metrics.duration) ? metrics.duration : null,
+    wordCount: Number.isFinite(metrics.words) ? metrics.words : null,
+    wpm: Number.isFinite(metrics.wpm) ? metrics.wpm : null,
+    fillerCount: Number.isFinite(metrics.fillerCount) ? metrics.fillerCount : null,
+    fillerRate: Number.isFinite(metrics.fillerRate) ? metrics.fillerRate : derivedFillerRate,
+    overall: Number.isFinite(session?.overall) ? session.overall : null,
+    scores: Object.fromEntries(HISTORY_EXPORT_SCORE_KEYS.map((key) => [key, Number.isFinite(scores[key]) ? scores[key] : null])),
+    provider: session?.provider || "",
+    transcript: session?.transcript || ""
+  };
+}
+
+function csvCell(value) {
+  if (value == null) return "";
+  const text = String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function historySessionToCsvRow(session) {
+  const entry = historyExportSession(session);
+  const values = [
+    entry.date, entry.mode, entry.type, entry.prompt, entry.difficulty,
+    entry.durationSeconds, entry.wordCount, entry.wpm, entry.fillerCount, entry.fillerRate,
+    entry.overall,
+    ...HISTORY_EXPORT_SCORE_KEYS.map((key) => entry.scores[key]),
+    entry.provider, entry.transcript
+  ];
+  return values.map(csvCell).join(",");
+}
+
+function buildHistoryCsv() {
+  const rows = state.history.map(historySessionToCsvRow);
+  // UTF-8 BOM so spreadsheet apps open non-ASCII text correctly; CRLF per RFC 4180.
+  return `\uFEFF${[HISTORY_CSV_COLUMNS.join(","), ...rows].join("\r\n")}\r\n`;
+}
+
+function buildHistoryJson() {
+  return JSON.stringify({
+    app: "SpeakUp AI",
+    exportedAt: new Date().toISOString(),
+    sessionCount: state.history.length,
+    sessions: state.history.map(historyExportSession)
+  }, null, 2);
+}
+
+function historyExportFilename(extension) {
+  return `speakup-history-${localDayKey(new Date())}.${extension}`;
+}
+
+function setHistoryExportStatus(message) {
+  if (!el.historyExportStatus) return;
+  el.historyExportStatus.textContent = message;
+  el.historyExportStatus.hidden = !message;
+}
+
+function updateHistoryExportButtons() {
+  const empty = !state.history.length;
+  if (el.exportHistoryCsv) el.exportHistoryCsv.disabled = empty;
+  if (el.exportHistoryJson) el.exportHistoryJson.disabled = empty;
+}
+
+function exportHistoryAsCsv() {
+  if (!state.history.length) return;
+  downloadBlob(new Blob([buildHistoryCsv()], { type: "text/csv;charset=utf-8" }), historyExportFilename("csv"));
+  setHistoryExportStatus(`Exported ${state.history.length} session${state.history.length === 1 ? "" : "s"} as CSV.`);
+}
+
+function exportHistoryAsJson() {
+  if (!state.history.length) return;
+  downloadBlob(new Blob([buildHistoryJson()], { type: "application/json;charset=utf-8" }), historyExportFilename("json"));
+  setHistoryExportStatus(`Exported ${state.history.length} session${state.history.length === 1 ? "" : "s"} as JSON.`);
+}
+
 function clearHistory() {
   state.history = [];
+  compareSelection.clear();
+  clearRecordings();
   localStorage.removeItem("speakup-history");
   window.SpeakUpFirebase?.clearHistory().catch((error) => {
     if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Cleared on this device. Cloud history clear failed: ${error.message}`;
   });
+  setHistoryExportStatus("");
   renderProgress();
   renderHistory();
 }
 
 async function focusedPrompt(targetResult = state.history[0]) {
   const latest = targetResult;
+  clearDrill();
   if (!latest || !Object.keys(latest.scores || {}).length) {
     setMode("topic");
     setDifficulty("Medium");
@@ -2908,14 +4604,16 @@ function toggleTheme() {
 function abortFlow() {
   clearInterval(state.prepId);
   if (state.tumblerFrame) cancelAnimationFrame(state.tumblerFrame);
+  clearDrill();
   if (state.isRecording) stopRecording(false);
   else releaseMicrophone();
 }
 
 function showPage(pageName) {
+  stopActivePlayback();
   const aliases = { practice: "setup", login: "auth", signup: "auth" };
   const requested = aliases[pageName] || pageName;
-  const known = ["setup", "tumbler", "prepare", "speaking", "processing", "interviewAnalyzing", "interviewRoom", "results", "progress", "history", "profile", "doodles", "auth"];
+  const known = ["setup", "tumbler", "prepare", "speaking", "processing", "interviewAnalyzing", "interviewRoom", "results", "progress", "history", "compare", "profile", "doodles", "auth"];
   let safePage = known.includes(requested) ? requested : "setup";
   if (document.body.classList.contains("auth-gate") && safePage !== "auth") {
     history.replaceState(null, "", "#auth");
@@ -2959,7 +4657,7 @@ function showPage(pageName) {
     history.replaceState(null, "", `#${hashPage}`);
   }
 
-  if (safePage === "results" || safePage === "history" || safePage === "progress" || safePage === "profile" || safePage === "doodles" || safePage === "auth") {
+  if (safePage === "results" || safePage === "history" || safePage === "compare" || safePage === "progress" || safePage === "profile" || safePage === "doodles" || safePage === "auth") {
     window.scrollTo(0, 0);
   }
 
@@ -2968,7 +4666,18 @@ function showPage(pageName) {
 }
 
 function showPageFromHash() {
+  const shared = parseShareHash(location.hash);
+  if (shared) {
+    if (shared.error) enterShareView(null, null);
+    else enterShareView(shared.payload, shared.reply);
+    return;
+  }
+  if (shareViewOpen) exitShareView();
   const name = location.hash.replace("#", "") || "setup";
+  if (name === "compare" && compareSelection.size !== 2) {
+    showPage("history");
+    return;
+  }
   if (name === "results" && !state.activeResult && !state.history[0]) {
     showPage("setup");
     return;
@@ -2996,10 +4705,19 @@ function bindChoiceGroup(selector, onPick) {
 }
 
 bindChoiceGroup("[data-difficulty]", (button) => setDifficulty(button.dataset.difficulty));
-bindChoiceGroup("[data-mode]", (button) => setMode(button.dataset.mode));
+bindChoiceGroup("[data-mode]", (button) => { if (state.activePackId) setPack(null); setMode(button.dataset.mode); });
 bindChoiceGroup("[data-duration]", (button) => setDuration(button.dataset.duration));
+bindChoiceGroup("[data-pack]", (button) => setPack(button.dataset.pack));
 
 el.startSession.addEventListener("click", beginSession);
+document.querySelectorAll("[data-drill]").forEach((button) => {
+  button.addEventListener("click", () => beginDrill(button.dataset.drill));
+});
+el.navDrills?.addEventListener("click", () => {
+  window.setTimeout(() => {
+    document.getElementById("drillsGroup")?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+  }, 60);
+});
 el.startWithoutMic?.addEventListener("click", beginTypedSession);
 el.evaluateTyped?.addEventListener("click", () => {
   const typed = el.typedTranscript?.value.trim() || "";
@@ -3016,6 +4734,14 @@ el.stopRecording.addEventListener("click", () => stopRecording(true));
 el.evaluate.addEventListener("click", evaluateCurrentSpeech);
 el.coachChallenge.addEventListener("click", focusedPrompt);
 el.clearHistory.addEventListener("click", clearHistory);
+el.exportHistoryCsv.addEventListener("click", exportHistoryAsCsv);
+el.exportHistoryJson.addEventListener("click", exportHistoryAsJson);
+el.compareSelected?.addEventListener("click", openCompare);
+el.compareClear?.addEventListener("click", () => {
+  compareSelection.clear();
+  renderHistory();
+});
+el.compareBack?.addEventListener("click", () => showPage("history"));
 el.googleSignIn?.addEventListener("click", async () => {
   el.googleSignIn.disabled = true;
   markLoginAttempt();
@@ -3079,6 +4805,7 @@ function enterWebsite(page = "setup") {
   document.body.classList.remove("auth-check", "auth-gate", "splash-active");
   backgroundMusic.enter();
   showPage(page);
+  maybeShowOnboardingTour();
 }
 function enterAuthGate() {
   initialEntryResolved = true;
@@ -3294,6 +5021,9 @@ function applyPendingCloudUpdate() {
 }
 
 window.addEventListener("speakup:auth-state", (event) => {
+  // A shared report opens read-only with no sign-in; the auth flow
+  // must never pull the viewer into the auth gate or the app.
+  if (shareViewOpen) return;
   const { user, profile, history, cloudError, isolateLocal, pending, draft } = event.detail || {};
   signedInToCloud = Boolean(user);
   if (!user) {
@@ -3385,6 +5115,7 @@ window.addEventListener("speakup:cloud-sync-status", (event) => {
   else if (status === "synced") el.profileSaveStatus.textContent = "Cloud sync is up to date.";
 });
 window.addEventListener("speakup:firebase-load-error", (event) => {
+  if (shareViewOpen) return;
   const error = event.detail?.error;
   enterAuthGate();
   if (el.authFeedback) {
@@ -3407,9 +5138,26 @@ el.profileForm?.addEventListener("submit", (event) => {
   if (saved && el.profileSaveStatus) el.profileSaveStatus.textContent = "Saved on this device. Your next session counts toward your goal.";
   renderProfile();
 });
+el.streakNudgePractice?.addEventListener("click", () => showPage("setup"));
+el.streakNudgeDismiss?.addEventListener("click", dismissStreakNudge);
 el.themeToggle.addEventListener("click", toggleTheme);
 el.exportPdf.addEventListener("click", () => {
   if (state.activeResult) printReport(state.activeResult);
+});
+el.copyShareLink?.addEventListener("click", () => copyShareLinkFor(state.activeResult, el.shareStatus));
+el.copySummary?.addEventListener("click", async () => {
+  if (!state.activeResult) return;
+  const copied = await copyTextToClipboard(buildReportSummary(state.activeResult, buildShareUrl(state.activeResult)));
+  showShareStatus(copied
+    ? "Summary copied — paste it into any chat."
+    : "Couldn’t copy automatically — your browser blocked clipboard access.");
+});
+el.copyReplyText?.addEventListener("click", () => copyPeerReply(false));
+el.copyReplyLink?.addEventListener("click", () => copyPeerReply(true));
+el.openSpeakUp?.addEventListener("click", () => {
+  exitShareView();
+  history.replaceState(null, "", "#setup");
+  showPage("setup");
 });
 el.practiceAgain.addEventListener("click", () => showPage("setup"));
 el.viewHistory.addEventListener("click", () => showPage("history"));
@@ -3443,6 +5191,10 @@ restoreSetupPicks();
 syncStartButton();
 renderProgress();
 renderHistory();
+renderDailyPlan();
+// Recordings live in IndexedDB, so the history list is re-rendered once the
+// local recording index has loaded and the play buttons can be shown.
+refreshRecordingIndex().then(() => renderHistory());
 try {
   if (localStorage.getItem(INTERVIEW_DRAFT_KEY)) el.resumeInterviewDraft.hidden = false;
 } catch { /* ignore unavailable storage */ }
@@ -4125,6 +5877,10 @@ async function generateInterviewOpening() {
     interview.currentQuestion = question;
     interview.questionNumber = 1;
     interview.startedAt = Date.now();
+    // Fresh pause capture for the whole interview session; answers
+    // accumulate into state.pauseSamples until the session ends.
+    state.pauseSamples = [];
+    state.pauseSilenceSince = null;
     startInterviewElapsedTimer();
     showPage("interviewRoom");
     transitionInterview("asking_question");
@@ -4347,6 +6103,10 @@ async function submitInterviewTurn(options = {}) {
     duration: interview.recordedAnswerSeconds || 0,
     evaluation: null
   };
+  // Point the turn at its locally stored audio (if this answer was recorded
+  // on this device). The key is metadata only — the audio itself stays in
+  // IndexedDB and is never synced.
+  interview.pendingTurn.audioKey = skipped ? null : (interview.pendingAudioKey || null);
   if (!transitionInterview("evaluating")) return;
   interview.retryAction = "continue";
   renderInterviewRoom();
@@ -4391,6 +6151,7 @@ async function submitInterviewTurn(options = {}) {
     interview.turns.push(interview.pendingTurn);
     if (!interview.pendingTurn.skipped && interview.pendingTurn.question.topic) interview.topics.push(interview.pendingTurn.question.topic);
     interview.pendingTurn = null;
+    interview.pendingAudioKey = null;
     interview.provider = result.provider || interview.provider;
     interview.providerWarning = String(result.providerWarning || "");
     if (isComplete) {
@@ -4546,6 +6307,7 @@ async function finishInterview(reason) {
       advice: "No answers were evaluated. Skipped turns are recorded without a score.",
       provider: interview.provider || "local",
       metrics: { duration: speakingSeconds, words, wpm: speakingSeconds ? Math.round((words / speakingSeconds) * 60) : 0, fillerCount, fillerRate: words ? round1((fillerCount / words) * 100) : 0 },
+      deepAnalysis: buildDeepAnalysis(answerTranscript, state.pauseSamples),
       interview: { turns: interview.turns, config: interview.config, completionReason: reason }
     };
     saveAttempt(result);
@@ -4577,6 +6339,7 @@ async function finishInterview(reason) {
     advice: [...new Set(evaluated.flatMap((turn) => turn.evaluation.improvements || []))].slice(0, 3),
     provider: interview.provider || "api",
     metrics: { duration: speakingSeconds, words, wpm: Math.round((words / speakingSeconds) * 60), fillerCount, fillerRate: words ? round1((fillerCount / words) * 100) : 0 },
+    deepAnalysis: buildDeepAnalysis(answerTranscript, state.pauseSamples),
     interview: { turns: interview.turns, config: interview.config, completionReason: reason }
   };
   saveAttempt(result);
@@ -4669,3 +6432,113 @@ window.addEventListener("beforeunload", (event) => {
   );
 })();
 
+// A shared report link opens the read-only share view straight away,
+// with no sign-in. This runs before Firebase reports its auth state,
+// and the auth handlers above leave the share view alone.
+(function openSharedReportFromLink() {
+  const shared = parseShareHash(location.hash);
+  if (!shared) return;
+  if (shared.error) enterShareView(null, null);
+  else enterShareView(shared.payload, shared.reply);
+})();
+
+/* ---- PWA: service worker registration, install prompt, offline note ----
+ * Everything here is guarded: if service workers, the install event, or
+ * storage are unavailable the app simply carries on without PWA features.
+ * No window.alert is used; the install prompt is an in-app button.
+ */
+(function initPwa() {
+  "use strict";
+
+  var banner = document.getElementById("offlineBanner");
+  var installWrap = document.getElementById("installAppWrap");
+  var installButton = document.getElementById("installAppButton");
+  var installDismiss = document.getElementById("installAppDismiss");
+  var deferredPrompt = null;
+  var dismissed = false;
+
+  try {
+    dismissed = window.localStorage.getItem("speakup-install-dismissed") === "1";
+  } catch (error) {
+    dismissed = false;
+  }
+
+  function updateOfflineBanner() {
+    if (!banner) return;
+    var offline = false;
+    try {
+      offline = navigator.onLine === false;
+    } catch (error) {
+      offline = false;
+    }
+    banner.hidden = !offline;
+    document.body.classList.toggle("is-offline", offline);
+  }
+
+  function maybeShowInstall() {
+    if (!installWrap || !deferredPrompt || dismissed) return;
+    installWrap.hidden = false;
+  }
+
+  if (installButton) {
+    installButton.addEventListener("click", function () {
+      if (!deferredPrompt) return;
+      var promptEvent = deferredPrompt;
+      deferredPrompt = null;
+      installWrap.hidden = true;
+      try {
+        var result = promptEvent.prompt();
+        if (result && typeof result.catch === "function") result.catch(function () {});
+      } catch (error) {
+        /* The browser declined the prompt; nothing to do. */
+      }
+    });
+  }
+
+  if (installDismiss) {
+    installDismiss.addEventListener("click", function () {
+      dismissed = true;
+      if (installWrap) installWrap.hidden = true;
+      try {
+        window.localStorage.setItem("speakup-install-dismissed", "1");
+      } catch (error) {
+        /* Dismissal simply won't persist; the prompt can show again. */
+      }
+    });
+  }
+
+  window.addEventListener("beforeinstallprompt", function (event) {
+    event.preventDefault();
+    deferredPrompt = event;
+    maybeShowInstall();
+  });
+
+  window.addEventListener("appinstalled", function () {
+    deferredPrompt = null;
+    if (installWrap) installWrap.hidden = true;
+  });
+
+  window.addEventListener("online", updateOfflineBanner);
+  window.addEventListener("offline", updateOfflineBanner);
+  updateOfflineBanner();
+
+  // Service workers need a secure context (https or localhost). On plain
+  // http the registration is skipped silently — the app works as before.
+  if (!("serviceWorker" in navigator)) return;
+  var secure = false;
+  try {
+    secure = window.isSecureContext === true;
+  } catch (error) {
+    secure = false;
+  }
+  if (!secure) return;
+
+  window.addEventListener("load", function () {
+    navigator.serviceWorker
+      .register("./sw.js", { scope: "./" })
+      .catch(function () {
+        /* Offline support is best-effort; a failed registration must never
+           break the app, so the error is swallowed silently. */
+      });
+  });
+})();

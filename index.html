@@ -4,6 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SpeakUp AI - Impromptu Speaking Coach</title>
+    <meta name="theme-color" content="#ffe600">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="apple-touch-icon" href="./icons/icon-192.png">
     <link rel="icon" type="image/svg+xml" href="./speakup-logo-on-light.svg" id="siteIcon">
     <link rel="preload" href="./assets/fonts/Inter-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="./assets/fonts/BebasNeue-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -114,6 +117,7 @@
         </span>
         <nav class="top-nav" aria-label="Primary">
           <a href="#setup" class="active" data-page-link="setup">Practice</a>
+          <a href="#setup" data-page-link="drills" id="navDrills">Drills</a>
           <a href="#progress" data-page-link="progress">Progress</a>
           <a href="#history" data-page-link="history">History</a>
         </nav>
@@ -121,6 +125,10 @@
           <span class="theme-toggle-icon" aria-hidden="true">◐</span>
           <span class="theme-toggle-label">Dark</span>
         </button>
+        <span class="install-wrap" id="installAppWrap" hidden>
+          <button class="button install-button" id="installAppButton" type="button">Install app</button>
+          <button class="install-dismiss" id="installAppDismiss" type="button" aria-label="Dismiss install prompt">✕</button>
+        </span>
         <a class="profile-nav-link" href="#profile" data-page-link="profile" aria-label="Open your profile" title="Your profile">
           <span class="profile-nav-icon" id="profileNavAvatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5.5 20v-1.2a6.5 6.5 0 0 1 13 0V20z"/></svg></span><span>Profile</span>
         </a>
@@ -135,6 +143,10 @@
         </details>
       </div>
     </header>
+
+    <div class="offline-banner" id="offlineBanner" role="status" hidden>
+      <strong>You're offline.</strong> Saved pages and your history still work — AI coaching, transcription and cloud sync need a connection.
+    </div>
 
     <div class="site-ticker" aria-hidden="true">
       <div class="site-ticker-track">
@@ -246,6 +258,17 @@
             </div>
           </fieldset>
 
+          <fieldset class="choice-block" id="packGroup">
+            <legend>Question pack</legend>
+            <div class="chip-row" role="radiogroup" aria-label="Question pack">
+              <button type="button" class="choice-chip" role="radio" aria-checked="true" data-pack="">No pack — random</button>
+              <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="interview-ready">Interview Ready</button>
+              <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="debate-club">Debate Club</button>
+              <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="storytelling">Storytelling</button>
+            </div>
+            <p class="pack-hint" id="packHint">Pick a pack to practise a fixed set of questions, or stay random.</p>
+          </fieldset>
+
           <fieldset class="choice-block" id="durationGroup">
             <legend>Speaking duration</legend>
             <div class="card-row" role="radiogroup" aria-label="Duration">
@@ -255,7 +278,35 @@
             </div>
             <button class="button primary start-btn" id="startSession" type="button" disabled>Start</button>
             <p class="setup-status" id="setupStatus" role="status" aria-live="polite"></p>
+            <p class="setup-key-note" id="transcriptionKeyNote" role="status" hidden>Cloud scoring needs a key — local transcript preview still works.</p>
             <button class="button secondary start-without-mic" id="startWithoutMic" type="button" hidden>Continue without a mic — type your answer instead</button>
+          </fieldset>
+
+          <article class="daily-plan" id="dailyPlanCard" aria-label="Today's plan">
+            <div class="daily-plan-head">
+              <h3>Today&rsquo;s plan</h3>
+              <span class="daily-plan-date" id="dailyPlanDate"></span>
+            </div>
+            <p class="daily-plan-sub">Three quick rounds, picked fresh every day. Finish all three and today counts toward your streak.</p>
+            <div class="daily-plan-list" id="dailyPlanList"></div>
+            <p class="daily-plan-progress" id="dailyPlanProgress" role="status" aria-live="polite"></p>
+          </article>
+          <fieldset class="choice-block drills-block" id="drillsGroup">
+            <legend>Drills — one skill, one round</legend>
+            <div class="drill-row" role="group" aria-label="Focused drills">
+              <button type="button" class="drill-card" data-drill="filler">
+                <strong>Filler Buster</strong>
+                <span>Speak for 60 seconds and keep filler words (um, uh, like…) to a minimum.</span>
+              </button>
+              <button type="button" class="drill-card" data-drill="pace">
+                <strong>Pace Setter</strong>
+                <span>Stay inside 120–160 words per minute — not too slow, not too fast.</span>
+              </button>
+              <button type="button" class="drill-card" data-drill="structure">
+                <strong>Structure Builder</strong>
+                <span>Follow point → reason → example → wrap-up in a single 60-second answer.</span>
+              </button>
+            </div>
           </fieldset>
         </div>
 
@@ -281,6 +332,7 @@
           <option value="60">60 seconds</option>
           <option value="120">120 seconds</option>
         </select>
+        <footer class="app-footer"><span class="version-stamp" data-version-stamp>Version b5671a5 · built 2026-12-08</span></footer>
       </section>
 
       <section class="screen flow-screen" id="tumbler" data-page="tumbler" aria-live="polite">
@@ -300,6 +352,7 @@
         <div class="card center prep-card">
           <span class="tag">Prepare</span>
           <h2 class="topic" id="prepTopic"></h2>
+          <p class="prep-drill-goal" id="prepDrillGoal" hidden></p>
           <div class="big count" id="prepCount">10</div>
           <div class="bar" aria-hidden="true"><i id="prepBar"></i></div>
           <p class="note">Mic starts automatically when this hits zero.</p>
@@ -314,6 +367,11 @@
         <div class="waveform" id="waveform" aria-hidden="true">
           <span></span><span></span><span></span><span></span><span></span><span></span>
           <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div class="drill-live" id="drillLive" hidden>
+          <p class="drill-live-title" id="drillLiveTitle"></p>
+          <strong class="drill-live-metric" id="drillLiveMetric"></strong>
+          <p class="drill-live-detail" id="drillLiveDetail"></p>
         </div>
         <button class="button danger" id="stopRecording" type="button">Stop early</button>
         <div class="typed-answer" id="typedAnswer" hidden>
@@ -416,14 +474,26 @@
             <p id="scoreSummary"></p>
           </div>
 
+          <div class="report-playback" id="resultPlayback" hidden></div>
+
           <section class="report-section report-rubric">
             <h2>Rubric</h2>
             <div class="rubric-grid" id="rubricGrid"></div>
           </section>
 
+          <section class="report-section drill-result" id="drillResult" hidden>
+            <h2 id="drillResultTitle">Drill feedback</h2>
+            <div id="drillResultBody"></div>
+          </section>
+
           <section class="report-section report-transcript">
             <h2>Transcript</h2>
             <div class="transcript-block" id="resultTranscript"></div>
+          </section>
+
+          <section class="report-section deep-analysis" id="deepAnalysis" aria-labelledby="deepAnalysisTitle" hidden>
+            <h2 id="deepAnalysisTitle">Deeper signals</h2>
+            <div class="deep-analysis-body" id="deepAnalysisBody"></div>
           </section>
 
           <section class="report-section feedback-grid report-feedback">
@@ -455,8 +525,37 @@
 
         <div class="results-actions">
           <button class="button secondary" id="exportPdf" type="button">Download report</button>
+          <button class="button secondary" id="copyShareLink" type="button">Copy share link</button>
+          <button class="button secondary" id="copySummary" type="button">Copy summary</button>
           <button class="button primary" id="practiceAgain" type="button">Practice again</button>
           <button class="button ghost" id="viewHistory" type="button">View history</button>
+        </div>
+        <p class="share-status" id="shareStatus" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="share-view" id="shareView" hidden aria-labelledby="shareTitle">
+        <div class="share-shell">
+          <header class="share-topbar">
+            <span class="share-brand">SpeakUp AI · Shared report</span>
+            <button class="button ghost" id="openSpeakUp" type="button">Practice yourself</button>
+          </header>
+          <p class="share-privacy" id="shareTitle">Read-only shared report. This link carries only the report text — no audio, no account, no resume — and it does not touch your own SpeakUp history.</p>
+          <div id="sharePeerReceived" class="share-peer-received" hidden></div>
+          <div id="shareReport"></div>
+          <section class="share-feedback" id="shareFeedbackSection" aria-labelledby="shareFeedbackTitle">
+            <p class="kicker">Peer review</p>
+            <h2 id="shareFeedbackTitle">Leave quick feedback</h2>
+            <p>Pick a few reactions, add a short note, then send it back — as text to paste in a chat, or as a reply link that opens this same report with your note attached. Nothing is stored anywhere; the feedback travels inside the link you send.</p>
+            <div class="share-reactions" id="shareReactions" role="group" aria-label="Quick reactions"></div>
+            <label class="share-note-label" for="shareNote">Your note <span>(optional, up to 500 characters)</span></label>
+            <textarea class="share-note" id="shareNote" rows="3" maxlength="500" placeholder="e.g. Your opening was strong — slow down on the examples."></textarea>
+            <div class="share-feedback-actions">
+              <button class="button secondary" id="copyReplyText" type="button">Copy reply text</button>
+              <button class="button primary" id="copyReplyLink" type="button">Copy reply link</button>
+            </div>
+            <p class="share-status" id="shareReplyStatus" role="status" aria-live="polite"></p>
+          </section>
+          <p class="share-error" id="shareError" role="alert" hidden></p>
         </div>
       </section>
 
@@ -514,11 +613,35 @@
               <p class="kicker">Previous issues</p>
               <h2>Practice History</h2>
             </div>
-            <button class="button ghost" id="clearHistory" type="button">Delete History</button>
+            <div class="history-actions">
+              <button class="button secondary" id="exportHistoryCsv" type="button" disabled>Export history as CSV</button>
+              <button class="button secondary" id="exportHistoryJson" type="button" disabled>Export history as JSON</button>
+              <button class="button ghost" id="clearHistory" type="button">Delete History</button>
+            </div>
+          </div>
+          <p class="history-export-status" id="historyExportStatus" role="status" aria-live="polite" hidden></p>
+          <div class="compare-bar" id="compareBar" hidden>
+            <p id="compareBarText">Pick two attempts to compare.</p>
+            <button class="button primary" id="compareSelected" type="button" disabled>Compare attempts</button>
+            <button class="button ghost" id="compareClear" type="button">Clear</button>
           </div>
           <div id="historyList" class="history-list">
             <p>Empty archive — your first issue drops here after you speak.</p>
           </div>
+        </section>
+      </section>
+
+      <section class="screen page-screen" id="compare" data-page="compare">
+        <section class="compare">
+          <div class="section-heading">
+            <div>
+              <p class="kicker">Side by side</p>
+              <h2>Attempt comparison</h2>
+            </div>
+            <button class="button ghost" id="compareBack" type="button">Back to history</button>
+          </div>
+          <p class="compare-summary" id="compareSummary"></p>
+          <div class="compare-grid" id="compareGrid"></div>
         </section>
       </section>
 
@@ -594,11 +717,27 @@
               <input id="profileHandleInput" name="handle" maxlength="20" autocomplete="username" placeholder="e.g. speakwithsam">
               <div class="profile-form-row"><label for="weeklyGoal">Weekly practice goal</label><select id="weeklyGoal" name="weeklyGoal"><option value="1">1 session a week</option><option value="2">2 sessions a week</option><option value="3">3 sessions a week</option><option value="4">4 sessions a week</option><option value="5">5 sessions a week</option><option value="6">6 sessions a week</option><option value="7">7 sessions a week</option></select></div>
               <button class="button primary" type="submit">Save my profile</button>
-              <p class="profile-save-status" id="profileSaveStatus" role="status">Your profile and avatar are saved on this device. Google sign-in and cloud sync need an account service.</p>
+              <p class="profile-save-status" id="profileSaveStatus" role="status">Signed in with Google? Your profile and sessions sync across devices. As a guest, everything stays on this device.</p>
+              <button class="button secondary tour-replay" id="showTourAgain" type="button">Show the quick tour again</button>
+              <p class="version-stamp" data-version-stamp>Version b5671a5 · built 2026-12-08</p>
             </form>
           </section>
 
           <div class="profile-main-column">
+            <section class="profile-card streak-nudge" id="streakNudge" aria-labelledby="streakNudgeTitle" hidden>
+              <div class="streak-nudge-copy">
+                <p class="kicker">Don't break the chain</p>
+                <h2 id="streakNudgeTitle">Practise once today to keep your <span id="streakNudgeCount">0</span>-day streak</h2>
+                <p class="streak-nudge-message" id="streakNudgeMessage">Miss today and the streak resets. One short session is all it takes.</p>
+                <div class="streak-nudge-track" role="progressbar" id="streakNudgeProgress" aria-label="Today's practice" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><span id="streakNudgeFill"></span></div>
+                <p class="streak-nudge-today" id="streakNudgeToday">0 of 1 session today</p>
+              </div>
+              <div class="streak-nudge-actions">
+                <button class="button primary" type="button" id="streakNudgePractice">Practise now <span aria-hidden="true">→</span></button>
+                <button class="button ghost" type="button" id="streakNudgeDismiss" aria-label="Dismiss this reminder for today">Not today</button>
+              </div>
+            </section>
+
             <section class="profile-card goal-card" aria-labelledby="goalTitle">
               <div class="goal-card-top"><div><p class="kicker">Your weekly target</p><h2 id="goalTitle">Small reps. Big voice.</h2></div><div class="goal-score"><strong id="weeklyGoalCount">0</strong><span id="weeklyGoalTarget">of 3 sessions</span></div></div>
               <div class="goal-track" role="progressbar" id="weeklyGoalProgress" aria-label="Weekly practice goal" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0"><span id="weeklyGoalFill"></span></div>
@@ -654,7 +793,21 @@
     <div id="printSheet" aria-hidden="true"></div>
     <div id="atsPrintSheet" aria-hidden="true"></div>
 
+    <div class="tour-overlay" id="onboardingTour" role="dialog" aria-modal="true" aria-labelledby="tourTitle" hidden>
+      <div class="tour-card">
+        <p class="kicker">First time here?</p>
+        <h2 id="tourTitle">Two ways to practise</h2>
+        <ol class="tour-steps">
+          <li><strong>Practice</strong> — pick a word, topic, situation or debate, speak for 30–120 seconds, and get scored on the spot.</li>
+          <li><strong>Interview</strong> — upload a resume or build one, then answer AI interview questions for the role you want.</li>
+          <li><strong>Your progress</strong> — as a guest it stays on this device. Sign in with Google to sync it across devices.</li>
+        </ol>
+        <button class="button primary" id="tourDismiss" type="button">Got it — let’s speak</button>
+      </div>
+    </div>
+
     <script src="./mode-shift.js?v=comic-impact-20261121"></script>
+    <script src="./packs.js"></script>
     <script src="./app.js?v=interview-analysis-20261028"></script>
     <script src="./firebase-auth.bundle.js?v=firebase-standalone-20261020" onerror="window.dispatchEvent(new CustomEvent('speakup:firebase-load-error', { detail: { error: new Error('The local Firebase script could not be loaded.') } }))"></script>
     <script src="./coach/coach.bundle.js?v=curated-doodles-20261028" defer></script>
