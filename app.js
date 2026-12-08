@@ -311,6 +311,7 @@ const state = {
   waveformFrameId: null,
   isRecording: false,
   autoEvaluateAfterStop: false,
+  typedOnly: false,
   timerId: null,
   prepId: null,
   tumblerFrame: null,
@@ -330,6 +331,13 @@ const el = {
   difficulty: document.querySelector("#difficulty"),
   duration: document.querySelector("#duration"),
   startSession: document.querySelector("#startSession"),
+  setupStatus: document.querySelector("#setupStatus"),
+  startWithoutMic: document.querySelector("#startWithoutMic"),
+  typedAnswer: document.querySelector("#typedAnswer"),
+  typedTranscript: document.querySelector("#typedTranscript"),
+  typedAnswerError: document.querySelector("#typedAnswerError"),
+  evaluateTyped: document.querySelector("#evaluateTyped"),
+  cancelTyped: document.querySelector("#cancelTyped"),
   setup: document.querySelector("#setup"),
   interviewRoom: document.querySelector("#interviewRoom"),
   resumeFile: document.querySelector("#resumeFile"),
@@ -776,18 +784,49 @@ function setDifficulty(value) {
   el.difficulty.value = value;
   selectChoice("[data-difficulty]", "data-difficulty", value);
   syncStartButton();
+  saveSetupPicks();
 }
 
 function setMode(value) {
   el.mode.value = value;
   selectChoice("[data-mode]", "data-mode", value);
   syncStartButton();
+  saveSetupPicks();
 }
 
 function setDuration(value) {
   el.duration.value = String(value);
   selectChoice("[data-duration]", "data-duration", String(value));
   syncStartButton();
+  saveSetupPicks();
+}
+
+// Persist the setup picks (mode / difficulty / duration) so a reload restores
+// the round the user had chosen instead of resetting the form. Interview mode
+// is a transition state, not a setup pick, so it is never saved.
+const SETUP_PICKS_KEY = "speakup-setup-picks-v1";
+const SETUP_MODES = ["word", "topic", "situation", "debate", "followup"];
+const SETUP_DIFFICULTIES = ["Easy", "Medium", "Hard", "Expert"];
+const SETUP_DURATIONS = ["30", "60", "120"];
+
+function saveSetupPicks() {
+  if (!SETUP_MODES.includes(el.mode.value)) return;
+  try {
+    localStorage.setItem(SETUP_PICKS_KEY, JSON.stringify({
+      mode: el.mode.value,
+      difficulty: el.difficulty.value,
+      duration: el.duration.value
+    }));
+  } catch { /* Keep the picks for this session only. */ }
+}
+
+function restoreSetupPicks() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(SETUP_PICKS_KEY) || "null"); } catch { saved = null; }
+  if (!saved || typeof saved !== "object") return;
+  if (SETUP_MODES.includes(saved.mode)) setMode(saved.mode);
+  if (SETUP_DIFFICULTIES.includes(saved.difficulty)) setDifficulty(saved.difficulty);
+  if (SETUP_DURATIONS.includes(String(saved.duration))) setDuration(saved.duration);
 }
 
 function generateChallenge(forceMode, forceDifficulty) {
@@ -842,14 +881,52 @@ function releaseMicrophone() {
   }
 }
 
+// In-page setup feedback. START must always visibly do something: a missing
+// pick or a blocked mic shows a message on the Setup screen itself, never a
+// silent return and never a bare window.alert.
+function setSetupStatus(message, isError = false) {
+  if (el.setupStatus) {
+    el.setupStatus.textContent = message || "";
+    el.setupStatus.classList.toggle("is-error", Boolean(isError && message));
+  }
+  if (el.startWithoutMic) el.startWithoutMic.hidden = true;
+}
+
+function showMicFallback(message) {
+  setSetupStatus(message, true);
+  if (el.startWithoutMic) el.startWithoutMic.hidden = false;
+}
+
+function setStartBusy(busy) {
+  if (!el.startSession) return;
+  el.startSession.disabled = busy || !setupReady();
+  el.startSession.textContent = busy ? "Starting…" : "Start";
+}
+
+function clearTypedMode() {
+  state.typedOnly = false;
+  document.body.classList.remove("typed-mode");
+  if (el.typedAnswer) el.typedAnswer.hidden = true;
+  if (el.typedAnswerError) el.typedAnswerError.textContent = "";
+}
+
 async function beginSession() {
-  if (!setupReady()) return;
+  clearTypedMode();
+  if (!setupReady()) {
+    setSetupStatus("Pick a difficulty, a section, and a time first.", true);
+    return;
+  }
+  setSetupStatus("Checking your microphone…");
+  setStartBusy(true);
   generateChallenge();
   const micReady = await primeMicrophone();
   if (!micReady) {
-    window.alert("Microphone access is needed to practice. Allow the mic, then press Start again.");
+    setStartBusy(false);
+    showMicFallback("Microphone is unavailable or blocked. You can still practice by typing your answer — continue without a mic below, or allow the mic and press Start again.");
     return;
   }
+  setSetupStatus("");
+  setStartBusy(false);
 
   let started = false;
   const go = () => {
@@ -873,6 +950,40 @@ async function beginSession() {
   };
   el.setup.addEventListener("animationend", finish);
   window.setTimeout(finish, 500);
+}
+
+// Mic-free practice: reuse the existing manual-transcript evaluation path
+// (evaluateCurrentSpeech reads #transcript). The typed answer is shown on the
+// speaking screen and fed into #transcript only when the user evaluates it.
+function beginTypedSession() {
+  if (!setupReady()) {
+    setSetupStatus("Pick a difficulty, a section, and a time first.", true);
+    return;
+  }
+  // Always regenerate: the user may have changed picks after a failed mic
+  // attempt, and the challenge must match the current setup.
+  generateChallenge();
+  state.typedOnly = true;
+  state.startedAt = Date.now();
+  state.remaining = state.challenge.duration;
+  setSetupStatus("");
+  if (el.typedTranscript) el.typedTranscript.value = "";
+  if (el.transcript) el.transcript.value = "";
+  document.body.classList.add("typed-mode");
+  setTopicDisplays(state.challenge.text);
+  if (el.timer) el.timer.textContent = formatTime(state.challenge.duration);
+  if (el.recordingState) {
+    el.recordingState.textContent = "Typing mode";
+    el.recordingState.classList.remove("recording");
+  }
+  if (el.typedAnswer) el.typedAnswer.hidden = false;
+  showPage("speaking");
+  if (el.typedTranscript) el.typedTranscript.focus();
+}
+
+function exitTypedMode() {
+  clearTypedMode();
+  showPage("setup");
 }
 
 // ==========================================
@@ -1828,6 +1939,7 @@ function countFillerWords(transcript) {
 }
 
 async function evaluateCurrentSpeech() {
+  clearTypedMode();
   const transcript = sanitizeTranscript(el.transcript.value);
   if (!transcript) {
     if (el.scoreSummary) el.scoreSummary.textContent = "Add a transcript first so the coach has something to evaluate.";
@@ -2698,7 +2810,7 @@ async function focusedPrompt(targetResult = state.history[0]) {
   const micReady = await primeMicrophone();
   if (!micReady) {
     showPage("setup");
-    window.alert("Microphone access is needed to practice. Allow the mic, then press Start again.");
+    showMicFallback("Microphone is unavailable or blocked. You can still practice by typing your answer — continue without a mic below, or allow the mic and press Start again.");
     return;
   }
   showPage("tumbler");
@@ -2780,6 +2892,9 @@ function showPage(pageName) {
     page.classList.toggle("active", page.dataset.page === safePage);
   });
 
+  // A busy START label ("Starting…") never survives a return to Setup.
+  if (safePage === "setup" && el.startSession) el.startSession.textContent = "Start";
+
   el.pageLinks.forEach((link) => {
     const isActive = link.dataset.pageLink === "setup"
       ? safePage === "setup" || safePage === "results"
@@ -2837,6 +2952,18 @@ bindChoiceGroup("[data-mode]", (button) => setMode(button.dataset.mode));
 bindChoiceGroup("[data-duration]", (button) => setDuration(button.dataset.duration));
 
 el.startSession.addEventListener("click", beginSession);
+el.startWithoutMic?.addEventListener("click", beginTypedSession);
+el.evaluateTyped?.addEventListener("click", () => {
+  const typed = el.typedTranscript?.value.trim() || "";
+  if (!typed) {
+    if (el.typedAnswerError) el.typedAnswerError.textContent = "Type your answer first, then press Evaluate my answer.";
+    el.typedTranscript?.focus();
+    return;
+  }
+  if (el.transcript) el.transcript.value = typed;
+  evaluateCurrentSpeech();
+});
+el.cancelTyped?.addEventListener("click", exitTypedMode);
 el.stopRecording.addEventListener("click", () => stopRecording(true));
 el.evaluate.addEventListener("click", evaluateCurrentSpeech);
 el.coachChallenge.addEventListener("click", focusedPrompt);
@@ -2853,26 +2980,51 @@ el.googleSignIn?.addEventListener("click", async () => {
   finally { el.googleSignIn.disabled = false; }
 });
 el.googleSignOut?.addEventListener("click", async () => {
-  try { localStorage.removeItem("speakup-guest-access-v1"); } catch { /* ignore unavailable storage */ }
+  try { setGuestAccess(false); } catch { /* ignore unavailable storage */ }
   try { await window.SpeakUpFirebase?.signOut(); }
   catch (error) { if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Could not sign out: ${error.message}`; }
 });
 const GUEST_ACCESS_KEY = "speakup-guest-access-v1";
 let initialEntryResolved = false;
 let explicitLoginPending = false;
-let guestAccessGranted = false;
+// Guest access is persisted in localStorage so a reload restores the guest
+// session (and the setup picks) instead of dropping back to the auth gate.
+// It is only cleared on explicit sign-out or sign-in — never on load.
+function readGuestAccess() {
+  try { return localStorage.getItem(GUEST_ACCESS_KEY) === "1"; } catch { return false; }
+}
+function setGuestAccess(value) {
+  try {
+    if (value) localStorage.setItem(GUEST_ACCESS_KEY, "1");
+    else localStorage.removeItem(GUEST_ACCESS_KEY);
+  } catch { /* Keep guest access for this session only. */ }
+}
+let guestAccessGranted = readGuestAccess();
 let entryIntroStarted = false;
-try { localStorage.removeItem(GUEST_ACCESS_KEY); } catch { /* ignore unavailable storage */ }
 function markLoginAttempt() { explicitLoginPending = true; backgroundMusic.primeFromGesture(); }
 function cancelLoginAttempt() { explicitLoginPending = false; backgroundMusic.cancelPrimer(); }
+const SPLASH_SEEN_KEY = "speakup-splash-seen-v1";
+// First-time intro: short hold so the whole intro (hold + iris exit) lands
+// in ~2.8s instead of ~6.3s. The walk-in and speech bubbles are done by
+// ~2s; the exit starts before the stage empties out (walkers used to leave
+// at 3.1s and the logo only arrived at 3.6s, leaving a blank cream phase
+// followed by a solid yellow iris). Returning visitors skip it entirely.
+const SPLASH_MIN_HOLD_MS = 2200;
+const SPLASH_SAFETY_MS = 4500;
+
 function playEntryIntro() {
   if (entryIntroStarted) return;
   const splash = document.getElementById("splashScreen");
   if (!splash) return;
+  // Returning visitors have already seen the intro: skip it entirely.
+  let seenIntro = false;
+  try { seenIntro = localStorage.getItem(SPLASH_SEEN_KEY) === "1"; } catch { seenIntro = false; }
+  if (seenIntro) return;
   entryIntroStarted = true;
   document.body.classList.add("splash-active");
   splash.classList.add("is-visible");
   initSplashScreen();
+  try { localStorage.setItem(SPLASH_SEEN_KEY, "1"); } catch { /* Show the intro again next visit. */ }
 }
 function enterWebsite(page = "setup") {
   initialEntryResolved = true;
@@ -2890,12 +3042,14 @@ function enterAuthGate() {
 }
 function completeExplicitLogin() {
   explicitLoginPending = false;
+  setGuestAccess(false);
   if (document.body.classList.contains("auth-gate") || !initialEntryResolved) enterWebsite("setup");
   else backgroundMusic.enter();
   playEntryIntro();
 }
 document.querySelector("#authGuestEntry")?.addEventListener("click", () => {
   guestAccessGranted = true;
+  setGuestAccess(true);
   enterWebsite("setup");
   playEntryIntro();
 });
@@ -2980,13 +3134,19 @@ el.authForgotPassword?.addEventListener("click", async () => {
 window.addEventListener("speakup:auth-state", (event) => {
   const { user, profile, history, cloudError, isolateLocal, pending } = event.detail || {};
   const explicitLogin = Boolean(user && explicitLoginPending);
-  if (user) explicitLoginPending = false;
+  if (user) {
+    explicitLoginPending = false;
+    setGuestAccess(false);
+  }
   if (!initialEntryResolved || document.body.classList.contains("auth-check")) {
     if (explicitLogin) {
       const requested = location.hash.replace(/^#/, "");
       const initialPage = ["auth", "login", "signup"].includes(requested) ? "setup" : undefined;
       enterWebsite(initialPage || undefined);
       if (!initialPage && requested && requested !== "setup") showPageFromHash();
+    } else if (!user && guestAccessGranted) {
+      // Returning guest: straight back to Setup, no auth gate, no intro.
+      enterWebsite("setup");
     } else {
       enterAuthGate();
     }
@@ -3079,13 +3239,19 @@ applyTheme(getPreferredTheme());
 document.body.classList.remove("splash-active");
 setTimeout(() => {
   if (!initialEntryResolved) {
-    enterAuthGate();
-    if (!window.SpeakUpFirebase && el.authFeedback) {
-      el.authFeedback.textContent = "Firebase didn’t load. You can continue as a guest or check your connection and local Firebase config.";
+    if (guestAccessGranted) {
+      // Firebase hasn't resolved yet, but this is a returning guest.
+      enterWebsite("setup");
+    } else {
+      enterAuthGate();
+      if (!window.SpeakUpFirebase && el.authFeedback) {
+        el.authFeedback.textContent = "Firebase didn’t load. You can continue as a guest or check your connection and local Firebase config.";
+      }
     }
   }
 }, 4000);
 loadReportLogo();
+restoreSetupPicks();
 syncStartButton();
 renderProgress();
 renderHistory();
@@ -3101,7 +3267,7 @@ function initSplashScreen() {
   splash.classList.remove("exit");
   const motionReduced = reducedMotion();
   const startedAt = performance.now();
-  const minHold = motionReduced ? 120 : 5400;
+  const minHold = motionReduced ? 120 : SPLASH_MIN_HOLD_MS;
   let exited = false;
   const skipButton = document.getElementById("splashSkip");
   const onSkip = () => exitSplash();
@@ -3123,7 +3289,7 @@ function initSplashScreen() {
       hideSplash();
     };
     splash.addEventListener("animationend", hideOnExit);
-    setTimeout(hideSplash, 1200);
+    setTimeout(hideSplash, 700);
   };
 
   const scheduleExit = () => {
@@ -3142,7 +3308,7 @@ function initSplashScreen() {
 
   setTimeout(() => {
     if (!exited) exitSplash();
-  }, 9000);
+  }, SPLASH_SAFETY_MS);
 }
 
 // ---- Interview side: hold-to-enter button + story transition ----
