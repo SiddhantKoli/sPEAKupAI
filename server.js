@@ -72,9 +72,19 @@ async function startInterview(request, response) {
   try {
     const body = await readJsonRequest(request, 8 * 1024 * 1024);
     const config = validateInterviewConfig(body.config);
-    const resume = validateResume(body.resume);
-    const resumeBytes = Buffer.from(resume.data, "base64");
-    const resumeText = resume.name.toLowerCase().endsWith(".docx") ? extractDocxText(resumeBytes) : extractPdfText(resumeBytes);
+    // A resume built in-app has no file: the client sends its plain-text
+    // summary instead, and that is used as the resume text throughout.
+    const providedSummary = String(body.resumeSummary || "").trim().slice(0, 5000);
+    let resume;
+    let resumeText;
+    if (providedSummary) {
+      resume = { name: "Built resume", mimeType: "", data: "" };
+      resumeText = providedSummary;
+    } else {
+      resume = validateResume(body.resume);
+      const resumeBytes = Buffer.from(resume.data, "base64");
+      resumeText = resume.name.toLowerCase().endsWith(".docx") ? extractDocxText(resumeBytes) : extractPdfText(resumeBytes);
+    }
     const prompt = `Create the opening question for a live job interview. Return JSON only with {"question":{"question":"...","category":"...","topic":"...","difficulty":"...","is_follow_up":false,"follow_up_depth":0,"reason":"...","evaluation_focus":["..."]},"resume_summary":"..."}. Be concise, realistic, and do not invent experience or skills. Ask only one clear question.\n\nCandidate setup: ${JSON.stringify(config)}\nResume text extracted from DOCX (may be empty):\n${resumeText.slice(0, 20000)}`;
     const tasks = [];
     if (process.env.GEMINI_API_KEY) {
