@@ -11,6 +11,7 @@ const types = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".mp3": "audio/mpeg",
@@ -25,6 +26,15 @@ function handleRequest(request, response) {
 
   if (request.method === "POST" && pathname === "/api/transcribe") {
     transcribeAudio(request, response);
+    return;
+  }
+
+  // Lightweight capability check for the setup screen: reports only whether
+  // a transcription key is configured, never the key itself.
+  if (request.method === "GET" && pathname === "/api/status") {
+    sendJson(response, 200, {
+      transcriptionConfigured: Boolean(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY)
+    });
     return;
   }
 
