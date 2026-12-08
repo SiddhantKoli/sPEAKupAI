@@ -8,6 +8,13 @@ service cloud.firestore {
       match /sessions/{sessionId} {
         allow read, create, update, delete: if request.auth != null && request.auth.uid == userId;
       }
+
+      // One resumable interview draft per user (drafts/interview). The
+      // draft holds only the interview config, questions, turns and a
+      // resume summary — never the resume file itself.
+      match /drafts/{draftId} {
+        allow read, create, update, delete: if request.auth != null && request.auth.uid == userId;
+      }
     }
   }
 }
