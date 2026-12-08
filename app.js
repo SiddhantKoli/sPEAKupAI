@@ -262,6 +262,15 @@ const prompts = {
 const STORAGE_KEY = "speakup-history";
 const THEME_KEY = "speakup-theme";
 const INTERVIEW_DRAFT_KEY = "speakup-interview-draft";
+const BUILT_RESUME_KEY = "speakup-built-resume-v1";
+// ATS-friendly PDF paywall. Free during beta: this flag keeps the download
+// open for now. To start charging later, set ATS_PDF_FREE_FOR_NOW to false
+// and plug the payment/checkout flow into isAtsPdfUnlocked() — the locked
+// button state and paywall message are already implemented below.
+const ATS_PDF_FREE_FOR_NOW = true;
+function isAtsPdfUnlocked() {
+  return ATS_PDF_FREE_FOR_NOW;
+}
 const PROFILE_STORAGE_KEY = "speakup-profile-v1";
 const PROFILE_DEFAULTS = {
   name: "", handle: "", weeklyGoal: 3,
@@ -311,6 +320,7 @@ const state = {
   waveformFrameId: null,
   isRecording: false,
   autoEvaluateAfterStop: false,
+  typedOnly: false,
   timerId: null,
   prepId: null,
   tumblerFrame: null,
@@ -323,6 +333,14 @@ const state = {
   interview: null
 };
 
+// Cloud sync state (see firebase-auth.js). Realtime updates only ever merge
+// into local state and re-render; they never write back to Firestore.
+let signedInToCloud = false;
+let pendingCloudUpdate = null;
+let pendingCloudProfile = null;
+let lastAppliedCloudFingerprint = "";
+let lastCloudDraftSessionId = null;
+
 const el = {
   pages: document.querySelectorAll("[data-page]"),
   pageLinks: document.querySelectorAll("[data-page-link]"),
@@ -330,10 +348,45 @@ const el = {
   difficulty: document.querySelector("#difficulty"),
   duration: document.querySelector("#duration"),
   startSession: document.querySelector("#startSession"),
+  setupStatus: document.querySelector("#setupStatus"),
+  startWithoutMic: document.querySelector("#startWithoutMic"),
+  typedAnswer: document.querySelector("#typedAnswer"),
+  typedTranscript: document.querySelector("#typedTranscript"),
+  typedAnswerError: document.querySelector("#typedAnswerError"),
+  evaluateTyped: document.querySelector("#evaluateTyped"),
+  cancelTyped: document.querySelector("#cancelTyped"),
   setup: document.querySelector("#setup"),
   interviewRoom: document.querySelector("#interviewRoom"),
   resumeFile: document.querySelector("#resumeFile"),
   resumeFileName: document.querySelector("#resumeFileName"),
+  buildResumeBtn: document.querySelector("#buildResumeBtn"),
+  resumeBuilderPanel: document.querySelector("#resumeBuilderPanel"),
+  builderName: document.querySelector("#builderName"),
+  builderTargetRole: document.querySelector("#builderTargetRole"),
+  builderExperience: document.querySelector("#builderExperience"),
+  builderCurrentRole: document.querySelector("#builderCurrentRole"),
+  builderCompany: document.querySelector("#builderCompany"),
+  builderSkills: document.querySelector("#builderSkills"),
+  builderProjectTitle1: document.querySelector("#builderProjectTitle1"),
+  builderProjectDetail1: document.querySelector("#builderProjectDetail1"),
+  builderProjectTitle2: document.querySelector("#builderProjectTitle2"),
+  builderProjectDetail2: document.querySelector("#builderProjectDetail2"),
+  builderProjectTitle3: document.querySelector("#builderProjectTitle3"),
+  builderProjectDetail3: document.querySelector("#builderProjectDetail3"),
+  builderDegree: document.querySelector("#builderDegree"),
+  builderInstitution: document.querySelector("#builderInstitution"),
+  builderYear: document.querySelector("#builderYear"),
+  builderFormError: document.querySelector("#builderFormError"),
+  useBuiltResume: document.querySelector("#useBuiltResume"),
+  cancelResumeBuilder: document.querySelector("#cancelResumeBuilder"),
+  builtResumeCard: document.querySelector("#builtResumeCard"),
+  builtResumeSummaryText: document.querySelector("#builtResumeSummaryText"),
+  editBuiltResume: document.querySelector("#editBuiltResume"),
+  clearBuiltResume: document.querySelector("#clearBuiltResume"),
+  downloadAtsPdf: document.querySelector("#downloadAtsPdf"),
+  atsPdfNote: document.querySelector("#atsPdfNote"),
+  atsPaywallNote: document.querySelector("#atsPaywallNote"),
+  atsPrintSheet: document.querySelector("#atsPrintSheet"),
   interviewPosition: document.querySelector("#interviewPosition"),
   interviewType: document.querySelector("#interviewType"),
   interviewExperience: document.querySelector("#interviewExperience"),
@@ -776,18 +829,49 @@ function setDifficulty(value) {
   el.difficulty.value = value;
   selectChoice("[data-difficulty]", "data-difficulty", value);
   syncStartButton();
+  saveSetupPicks();
 }
 
 function setMode(value) {
   el.mode.value = value;
   selectChoice("[data-mode]", "data-mode", value);
   syncStartButton();
+  saveSetupPicks();
 }
 
 function setDuration(value) {
   el.duration.value = String(value);
   selectChoice("[data-duration]", "data-duration", String(value));
   syncStartButton();
+  saveSetupPicks();
+}
+
+// Persist the setup picks (mode / difficulty / duration) so a reload restores
+// the round the user had chosen instead of resetting the form. Interview mode
+// is a transition state, not a setup pick, so it is never saved.
+const SETUP_PICKS_KEY = "speakup-setup-picks-v1";
+const SETUP_MODES = ["word", "topic", "situation", "debate", "followup"];
+const SETUP_DIFFICULTIES = ["Easy", "Medium", "Hard", "Expert"];
+const SETUP_DURATIONS = ["30", "60", "120"];
+
+function saveSetupPicks() {
+  if (!SETUP_MODES.includes(el.mode.value)) return;
+  try {
+    localStorage.setItem(SETUP_PICKS_KEY, JSON.stringify({
+      mode: el.mode.value,
+      difficulty: el.difficulty.value,
+      duration: el.duration.value
+    }));
+  } catch { /* Keep the picks for this session only. */ }
+}
+
+function restoreSetupPicks() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(SETUP_PICKS_KEY) || "null"); } catch { saved = null; }
+  if (!saved || typeof saved !== "object") return;
+  if (SETUP_MODES.includes(saved.mode)) setMode(saved.mode);
+  if (SETUP_DIFFICULTIES.includes(saved.difficulty)) setDifficulty(saved.difficulty);
+  if (SETUP_DURATIONS.includes(String(saved.duration))) setDuration(saved.duration);
 }
 
 function generateChallenge(forceMode, forceDifficulty) {
@@ -842,14 +926,52 @@ function releaseMicrophone() {
   }
 }
 
+// In-page setup feedback. START must always visibly do something: a missing
+// pick or a blocked mic shows a message on the Setup screen itself, never a
+// silent return and never a bare window.alert.
+function setSetupStatus(message, isError = false) {
+  if (el.setupStatus) {
+    el.setupStatus.textContent = message || "";
+    el.setupStatus.classList.toggle("is-error", Boolean(isError && message));
+  }
+  if (el.startWithoutMic) el.startWithoutMic.hidden = true;
+}
+
+function showMicFallback(message) {
+  setSetupStatus(message, true);
+  if (el.startWithoutMic) el.startWithoutMic.hidden = false;
+}
+
+function setStartBusy(busy) {
+  if (!el.startSession) return;
+  el.startSession.disabled = busy || !setupReady();
+  el.startSession.textContent = busy ? "Starting…" : "Start";
+}
+
+function clearTypedMode() {
+  state.typedOnly = false;
+  document.body.classList.remove("typed-mode");
+  if (el.typedAnswer) el.typedAnswer.hidden = true;
+  if (el.typedAnswerError) el.typedAnswerError.textContent = "";
+}
+
 async function beginSession() {
-  if (!setupReady()) return;
+  clearTypedMode();
+  if (!setupReady()) {
+    setSetupStatus("Pick a difficulty, a section, and a time first.", true);
+    return;
+  }
+  setSetupStatus("Checking your microphone…");
+  setStartBusy(true);
   generateChallenge();
   const micReady = await primeMicrophone();
   if (!micReady) {
-    window.alert("Microphone access is needed to practice. Allow the mic, then press Start again.");
+    setStartBusy(false);
+    showMicFallback("Microphone is unavailable or blocked. You can still practice by typing your answer — continue without a mic below, or allow the mic and press Start again.");
     return;
   }
+  setSetupStatus("");
+  setStartBusy(false);
 
   let started = false;
   const go = () => {
@@ -873,6 +995,40 @@ async function beginSession() {
   };
   el.setup.addEventListener("animationend", finish);
   window.setTimeout(finish, 500);
+}
+
+// Mic-free practice: reuse the existing manual-transcript evaluation path
+// (evaluateCurrentSpeech reads #transcript). The typed answer is shown on the
+// speaking screen and fed into #transcript only when the user evaluates it.
+function beginTypedSession() {
+  if (!setupReady()) {
+    setSetupStatus("Pick a difficulty, a section, and a time first.", true);
+    return;
+  }
+  // Always regenerate: the user may have changed picks after a failed mic
+  // attempt, and the challenge must match the current setup.
+  generateChallenge();
+  state.typedOnly = true;
+  state.startedAt = Date.now();
+  state.remaining = state.challenge.duration;
+  setSetupStatus("");
+  if (el.typedTranscript) el.typedTranscript.value = "";
+  if (el.transcript) el.transcript.value = "";
+  document.body.classList.add("typed-mode");
+  setTopicDisplays(state.challenge.text);
+  if (el.timer) el.timer.textContent = formatTime(state.challenge.duration);
+  if (el.recordingState) {
+    el.recordingState.textContent = "Typing mode";
+    el.recordingState.classList.remove("recording");
+  }
+  if (el.typedAnswer) el.typedAnswer.hidden = false;
+  showPage("speaking");
+  if (el.typedTranscript) el.typedTranscript.focus();
+}
+
+function exitTypedMode() {
+  clearTypedMode();
+  showPage("setup");
 }
 
 // ==========================================
@@ -1828,6 +1984,7 @@ function countFillerWords(transcript) {
 }
 
 async function evaluateCurrentSpeech() {
+  clearTypedMode();
   const transcript = sanitizeTranscript(el.transcript.value);
   if (!transcript) {
     if (el.scoreSummary) el.scoreSummary.textContent = "Add a transcript first so the coach has something to evaluate.";
@@ -2698,7 +2855,7 @@ async function focusedPrompt(targetResult = state.history[0]) {
   const micReady = await primeMicrophone();
   if (!micReady) {
     showPage("setup");
-    window.alert("Microphone access is needed to practice. Allow the mic, then press Start again.");
+    showMicFallback("Microphone is unavailable or blocked. You can still practice by typing your answer — continue without a mic below, or allow the mic and press Start again.");
     return;
   }
   showPage("tumbler");
@@ -2780,6 +2937,9 @@ function showPage(pageName) {
     page.classList.toggle("active", page.dataset.page === safePage);
   });
 
+  // A busy START label ("Starting…") never survives a return to Setup.
+  if (safePage === "setup" && el.startSession) el.startSession.textContent = "Start";
+
   el.pageLinks.forEach((link) => {
     const isActive = link.dataset.pageLink === "setup"
       ? safePage === "setup" || safePage === "results"
@@ -2802,6 +2962,9 @@ function showPage(pageName) {
   if (safePage === "results" || safePage === "history" || safePage === "progress" || safePage === "profile" || safePage === "doodles" || safePage === "auth") {
     window.scrollTo(0, 0);
   }
+
+  // A realtime update that arrived mid-session is applied once it is safe.
+  if (!FLOW_PAGES.has(safePage)) applyPendingCloudUpdate();
 }
 
 function showPageFromHash() {
@@ -2837,6 +3000,18 @@ bindChoiceGroup("[data-mode]", (button) => setMode(button.dataset.mode));
 bindChoiceGroup("[data-duration]", (button) => setDuration(button.dataset.duration));
 
 el.startSession.addEventListener("click", beginSession);
+el.startWithoutMic?.addEventListener("click", beginTypedSession);
+el.evaluateTyped?.addEventListener("click", () => {
+  const typed = el.typedTranscript?.value.trim() || "";
+  if (!typed) {
+    if (el.typedAnswerError) el.typedAnswerError.textContent = "Type your answer first, then press Evaluate my answer.";
+    el.typedTranscript?.focus();
+    return;
+  }
+  if (el.transcript) el.transcript.value = typed;
+  evaluateCurrentSpeech();
+});
+el.cancelTyped?.addEventListener("click", exitTypedMode);
 el.stopRecording.addEventListener("click", () => stopRecording(true));
 el.evaluate.addEventListener("click", evaluateCurrentSpeech);
 el.coachChallenge.addEventListener("click", focusedPrompt);
@@ -2853,26 +3028,51 @@ el.googleSignIn?.addEventListener("click", async () => {
   finally { el.googleSignIn.disabled = false; }
 });
 el.googleSignOut?.addEventListener("click", async () => {
-  try { localStorage.removeItem("speakup-guest-access-v1"); } catch { /* ignore unavailable storage */ }
+  try { setGuestAccess(false); } catch { /* ignore unavailable storage */ }
   try { await window.SpeakUpFirebase?.signOut(); }
   catch (error) { if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Could not sign out: ${error.message}`; }
 });
 const GUEST_ACCESS_KEY = "speakup-guest-access-v1";
 let initialEntryResolved = false;
 let explicitLoginPending = false;
-let guestAccessGranted = false;
+// Guest access is persisted in localStorage so a reload restores the guest
+// session (and the setup picks) instead of dropping back to the auth gate.
+// It is only cleared on explicit sign-out or sign-in — never on load.
+function readGuestAccess() {
+  try { return localStorage.getItem(GUEST_ACCESS_KEY) === "1"; } catch { return false; }
+}
+function setGuestAccess(value) {
+  try {
+    if (value) localStorage.setItem(GUEST_ACCESS_KEY, "1");
+    else localStorage.removeItem(GUEST_ACCESS_KEY);
+  } catch { /* Keep guest access for this session only. */ }
+}
+let guestAccessGranted = readGuestAccess();
 let entryIntroStarted = false;
-try { localStorage.removeItem(GUEST_ACCESS_KEY); } catch { /* ignore unavailable storage */ }
 function markLoginAttempt() { explicitLoginPending = true; backgroundMusic.primeFromGesture(); }
 function cancelLoginAttempt() { explicitLoginPending = false; backgroundMusic.cancelPrimer(); }
+const SPLASH_SEEN_KEY = "speakup-splash-seen-v1";
+// First-time intro: short hold so the whole intro (hold + iris exit) lands
+// in ~2.8s instead of ~6.3s. The walk-in and speech bubbles are done by
+// ~2s; the exit starts before the stage empties out (walkers used to leave
+// at 3.1s and the logo only arrived at 3.6s, leaving a blank cream phase
+// followed by a solid yellow iris). Returning visitors skip it entirely.
+const SPLASH_MIN_HOLD_MS = 2200;
+const SPLASH_SAFETY_MS = 4500;
+
 function playEntryIntro() {
   if (entryIntroStarted) return;
   const splash = document.getElementById("splashScreen");
   if (!splash) return;
+  // Returning visitors have already seen the intro: skip it entirely.
+  let seenIntro = false;
+  try { seenIntro = localStorage.getItem(SPLASH_SEEN_KEY) === "1"; } catch { seenIntro = false; }
+  if (seenIntro) return;
   entryIntroStarted = true;
   document.body.classList.add("splash-active");
   splash.classList.add("is-visible");
   initSplashScreen();
+  try { localStorage.setItem(SPLASH_SEEN_KEY, "1"); } catch { /* Show the intro again next visit. */ }
 }
 function enterWebsite(page = "setup") {
   initialEntryResolved = true;
@@ -2890,12 +3090,14 @@ function enterAuthGate() {
 }
 function completeExplicitLogin() {
   explicitLoginPending = false;
+  setGuestAccess(false);
   if (document.body.classList.contains("auth-gate") || !initialEntryResolved) enterWebsite("setup");
   else backgroundMusic.enter();
   playEntryIntro();
 }
 document.querySelector("#authGuestEntry")?.addEventListener("click", () => {
   guestAccessGranted = true;
+  setGuestAccess(true);
   enterWebsite("setup");
   playEntryIntro();
 });
@@ -2977,16 +3179,142 @@ el.authForgotPassword?.addEventListener("click", async () => {
   try { await window.SpeakUpFirebase.resetPassword(email); if (el.authFeedback) el.authFeedback.textContent = "Password reset email sent. Check your inbox."; }
   catch (error) { if (el.authFeedback) el.authFeedback.textContent = authErrorMessage(error); }
 });
+// --- Cloud sync: realtime updates, interview drafts, retry status --------
+// These handlers only merge remote data into local state and re-render.
+// They never call saveProfile / syncHistory / saveSession, so a local write
+// echoing back through the onSnapshot listener cannot start a sync loop.
+
+function readLocalInterviewDraft() {
+  try { return JSON.parse(localStorage.getItem(INTERVIEW_DRAFT_KEY) || "null"); }
+  catch { return null; }
+}
+
+function isCloudUpdateSafe() {
+  if (state.isRecording) return false;
+  if (state.interview && state.interview.status !== "interview_complete") return false;
+  const visiblePage = document.querySelector("[data-page].active")?.dataset.page;
+  if (visiblePage && FLOW_PAGES.has(visiblePage)) return false;
+  return true;
+}
+
+function cloudHistoryFingerprint(history) {
+  return (Array.isArray(history) ? history : []).map((item) => `${item?.id}:${item?.date}`).join("|");
+}
+
+function isEditingProfileForm() {
+  return [el.profileName, el.profileHandleInput, el.weeklyGoal].includes(document.activeElement);
+}
+
+// Apply a cloud interview draft (from sign-in or a realtime update).
+// Rules: a draft for a different session that was started on this device
+// wins (it will be pushed on the next persist); the same session is
+// refreshed from the cloud; a draft deleted on another device clears the
+// matching local draft. Never touches an active interview.
+function applyCloudInterviewDraft(draft) {
+  if (draft === undefined) return;
+  if (state.interview && state.interview.status !== "interview_complete") return;
+  if (draft === null) {
+    const local = readLocalInterviewDraft();
+    if (lastCloudDraftSessionId && local?.sessionId === lastCloudDraftSessionId) {
+      try { localStorage.removeItem(INTERVIEW_DRAFT_KEY); } catch { /* ignore */ }
+      if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = true;
+      lastCloudDraftSessionId = null;
+    }
+    return;
+  }
+  if (!draft.config || !draft.currentQuestion || !Array.isArray(draft.turns)) return;
+  lastCloudDraftSessionId = String(draft.sessionId || "");
+  const local = readLocalInterviewDraft();
+  if (local?.sessionId && draft.sessionId && local.sessionId !== draft.sessionId) return;
+  const { updatedAt: _updatedAt, ...stored } = draft;
+  try {
+    localStorage.setItem(INTERVIEW_DRAFT_KEY, JSON.stringify(stored));
+    if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = false;
+  } catch { /* In-memory session remains available if storage is unavailable. */ }
+}
+
+function applyCloudUpdate(detail) {
+  if (!detail) return;
+  if (Array.isArray(detail.history)) {
+    const merged = new Map();
+    [...detail.history, ...state.history].forEach((item) => {
+      if (item?.id) merged.set(String(item.id), item);
+    });
+    const next = [...merged.values()]
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .slice(0, 25);
+    const fingerprint = cloudHistoryFingerprint(next);
+    if (fingerprint !== lastAppliedCloudFingerprint && fingerprint !== cloudHistoryFingerprint(state.history)) {
+      state.history = next;
+      lastAppliedCloudFingerprint = fingerprint;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.history)); } catch { /* Keep it in memory. */ }
+      renderProgress();
+      renderHistory();
+    }
+  }
+  if (detail.profile && typeof detail.profile === "object") {
+    if (isEditingProfileForm()) {
+      pendingCloudProfile = detail.profile;
+    } else {
+      // Drop the Firestore server timestamp; it is not part of the profile.
+      const { updatedAt: _updatedAt, ...cloudProfile } = detail.profile;
+      state.profile = { ...state.profile, ...cloudProfile, mascot: { ...MASCOT_DEFAULTS, ...(detail.profile.mascot || {}) } };
+      try { localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(state.profile)); } catch { /* Keep it in memory. */ }
+      renderProfile();
+    }
+  }
+  applyCloudInterviewDraft(detail.draft);
+}
+
+function deferOrApplyCloudUpdate(detail) {
+  if (isCloudUpdateSafe()) {
+    applyCloudUpdate(detail);
+    return;
+  }
+  // Merge partial updates: a field that is undefined in this event must
+  // not erase a newer pending value for the same field.
+  const pending = pendingCloudUpdate || {};
+  if (detail.history !== undefined) pending.history = detail.history;
+  if (detail.profile !== undefined) pending.profile = detail.profile;
+  if (detail.draft !== undefined) pending.draft = detail.draft;
+  pendingCloudUpdate = pending;
+}
+
+function applyPendingCloudUpdate() {
+  if (!pendingCloudUpdate && !pendingCloudProfile) return;
+  if (!isCloudUpdateSafe()) return;
+  const pending = pendingCloudUpdate;
+  pendingCloudUpdate = null;
+  applyCloudUpdate(pending || {});
+  if (pendingCloudProfile && !isEditingProfileForm()) {
+    const profile = pendingCloudProfile;
+    pendingCloudProfile = null;
+    applyCloudUpdate({ profile });
+  }
+}
+
 window.addEventListener("speakup:auth-state", (event) => {
-  const { user, profile, history, cloudError, isolateLocal, pending } = event.detail || {};
+  const { user, profile, history, cloudError, isolateLocal, pending, draft } = event.detail || {};
+  signedInToCloud = Boolean(user);
+  if (!user) {
+    pendingCloudUpdate = null;
+    pendingCloudProfile = null;
+    lastAppliedCloudFingerprint = "";
+  }
   const explicitLogin = Boolean(user && explicitLoginPending);
-  if (user) explicitLoginPending = false;
+  if (user) {
+    explicitLoginPending = false;
+    setGuestAccess(false);
+  }
   if (!initialEntryResolved || document.body.classList.contains("auth-check")) {
     if (explicitLogin) {
       const requested = location.hash.replace(/^#/, "");
       const initialPage = ["auth", "login", "signup"].includes(requested) ? "setup" : undefined;
       enterWebsite(initialPage || undefined);
       if (!initialPage && requested && requested !== "setup") showPageFromHash();
+    } else if (!user && guestAccessGranted) {
+      // Returning guest: straight back to Setup, no auth gate, no intro.
+      enterWebsite("setup");
     } else {
       enterAuthGate();
     }
@@ -3023,6 +3351,10 @@ window.addEventListener("speakup:auth-state", (event) => {
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(state.profile));
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.history));
     } catch { /* Keep the signed-in account data available in memory. */ }
+    lastAppliedCloudFingerprint = cloudHistoryFingerprint(state.history);
+    // A cloud interview draft makes the resume button available on this
+    // device too. A local draft for another session is left alone.
+    if (!state.interview) applyCloudInterviewDraft(draft);
     if (!profile) saveProfile();
     window.SpeakUpFirebase?.syncHistory(state.history).catch((error) => {
       if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Profile loaded, but history sync failed: ${error.message}`;
@@ -3035,6 +3367,22 @@ window.addEventListener("speakup:auth-state", (event) => {
   } else if (user && cloudError) {
     if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Google sign-in is active, but cloud profile sync failed. Enable Firestore and add its rules. ${cloudError}`;
   }
+});
+window.addEventListener("speakup:cloud-update", (event) => {
+  const detail = event.detail || {};
+  if (!signedInToCloud) return;
+  if (detail.cloudError) {
+    if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Live cloud updates paused: ${detail.cloudError}`;
+    return;
+  }
+  deferOrApplyCloudUpdate(detail);
+});
+window.addEventListener("speakup:cloud-sync-status", (event) => {
+  const { status, pendingCount } = event.detail || {};
+  if (!el.profileSaveStatus) return;
+  if (status === "syncing") el.profileSaveStatus.textContent = "Syncing to the cloud…";
+  else if (status === "failed") el.profileSaveStatus.textContent = `Cloud sync failed — will retry automatically. (${pendingCount} change${pendingCount === 1 ? "" : "s"} pending)`;
+  else if (status === "synced") el.profileSaveStatus.textContent = "Cloud sync is up to date.";
 });
 window.addEventListener("speakup:firebase-load-error", (event) => {
   const error = event.detail?.error;
@@ -3079,13 +3427,19 @@ applyTheme(getPreferredTheme());
 document.body.classList.remove("splash-active");
 setTimeout(() => {
   if (!initialEntryResolved) {
-    enterAuthGate();
-    if (!window.SpeakUpFirebase && el.authFeedback) {
-      el.authFeedback.textContent = "Firebase didn’t load. You can continue as a guest or check your connection and local Firebase config.";
+    if (guestAccessGranted) {
+      // Firebase hasn't resolved yet, but this is a returning guest.
+      enterWebsite("setup");
+    } else {
+      enterAuthGate();
+      if (!window.SpeakUpFirebase && el.authFeedback) {
+        el.authFeedback.textContent = "Firebase didn’t load. You can continue as a guest or check your connection and local Firebase config.";
+      }
     }
   }
 }, 4000);
 loadReportLogo();
+restoreSetupPicks();
 syncStartButton();
 renderProgress();
 renderHistory();
@@ -3101,7 +3455,7 @@ function initSplashScreen() {
   splash.classList.remove("exit");
   const motionReduced = reducedMotion();
   const startedAt = performance.now();
-  const minHold = motionReduced ? 120 : 5400;
+  const minHold = motionReduced ? 120 : SPLASH_MIN_HOLD_MS;
   let exited = false;
   const skipButton = document.getElementById("splashSkip");
   const onSkip = () => exitSplash();
@@ -3123,7 +3477,7 @@ function initSplashScreen() {
       hideSplash();
     };
     splash.addEventListener("animationend", hideOnExit);
-    setTimeout(hideSplash, 1200);
+    setTimeout(hideSplash, 700);
   };
 
   const scheduleExit = () => {
@@ -3142,7 +3496,7 @@ function initSplashScreen() {
 
   setTimeout(() => {
     if (!exited) exitSplash();
-  }, 9000);
+  }, SPLASH_SAFETY_MS);
 }
 
 // ---- Interview side: hold-to-enter button + story transition ----
@@ -3373,6 +3727,8 @@ function initSplashScreen() {
       input.value = "";
       return;
     }
+    // An uploaded resume replaces a built one as the active resume.
+    clearBuiltResume();
     name.textContent = file.name;
   }
 
@@ -3410,6 +3766,200 @@ function initSplashScreen() {
   el.interviewPosition?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") { event.preventDefault(); startInterviewSession(); }
   });
+})();
+
+// In-app resume builder for interview mode (no uploaded file needed).
+// A built resume produces a plain-text summary in the same shape as the
+// summary the server returns for an uploaded resume, so the interview flow
+// downstream is identical. It is stored under BUILT_RESUME_KEY and travels
+// with the interview draft (persistInterviewDraft / resumeInterviewDraft).
+const BUILDER_EXPERIENCE_LABELS = {
+  fresher: "Fresher",
+  "0-2": "0–2 years of experience",
+  "2-5": "2–5 years of experience",
+  "5+": "5+ years of experience"
+};
+const BUILDER_EXPERIENCE_TO_INTERVIEW = { fresher: "entry", "0-2": "entry", "2-5": "mid", "5+": "senior" };
+
+function loadBuiltResume() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(BUILT_RESUME_KEY) || "null");
+    if (!parsed || parsed.source !== "built" || typeof parsed.summary !== "string") return null;
+    return parsed;
+  } catch { return null; }
+}
+
+function saveBuiltResume(built) {
+  try { localStorage.setItem(BUILT_RESUME_KEY, JSON.stringify(built)); } catch { /* Builder still works in-memory for this session. */ }
+}
+
+function clearBuiltResume() {
+  try { localStorage.removeItem(BUILT_RESUME_KEY); } catch { /* ignore unavailable storage */ }
+  renderBuiltResumeCard();
+}
+
+function readBuilderForm() {
+  const skills = (el.builderSkills?.value || "").split(",").map((skill) => skill.trim()).filter(Boolean);
+  const projects = [1, 2, 3].map((index) => ({
+    title: (el[`builderProjectTitle${index}`]?.value || "").trim(),
+    detail: (el[`builderProjectDetail${index}`]?.value || "").trim()
+  })).filter((project) => project.title || project.detail);
+  return {
+    source: "built",
+    name: (el.builderName?.value || "").trim(),
+    targetRole: (el.builderTargetRole?.value || "").trim(),
+    experience: BUILDER_EXPERIENCE_LABELS[el.builderExperience?.value] ? el.builderExperience.value : "2-5",
+    currentRole: (el.builderCurrentRole?.value || "").trim(),
+    company: (el.builderCompany?.value || "").trim(),
+    skills,
+    projects,
+    education: {
+      degree: (el.builderDegree?.value || "").trim(),
+      institution: (el.builderInstitution?.value || "").trim(),
+      year: (el.builderYear?.value || "").trim()
+    },
+    summary: ""
+  };
+}
+
+function buildResumeSummary(data) {
+  const lines = [data.name, `Target role: ${data.targetRole}`, `Experience: ${BUILDER_EXPERIENCE_LABELS[data.experience] || data.experience}`];
+  if (data.currentRole || data.company) lines.push(`Current role: ${[data.currentRole, data.company].filter(Boolean).join(" at ")}`);
+  lines.push(`Skills: ${data.skills.join(", ")}`);
+  if (data.projects.length) {
+    lines.push("Projects:");
+    data.projects.forEach((project) => lines.push(`- ${[project.title, project.detail].filter(Boolean).join(": ")}`));
+  }
+  const education = [data.education.degree, data.education.institution, data.education.year].filter(Boolean).join(", ");
+  if (education) lines.push(`Education: ${education}`);
+  return lines.join("\n").slice(0, 5000);
+}
+
+function fillBuilderForm(built) {
+  if (!built) return;
+  if (el.builderName) el.builderName.value = built.name || "";
+  if (el.builderTargetRole) el.builderTargetRole.value = built.targetRole || "";
+  if (el.builderExperience) el.builderExperience.value = built.experience || "2-5";
+  if (el.builderCurrentRole) el.builderCurrentRole.value = built.currentRole || "";
+  if (el.builderCompany) el.builderCompany.value = built.company || "";
+  if (el.builderSkills) el.builderSkills.value = (built.skills || []).join(", ");
+  [1, 2, 3].forEach((index) => {
+    const project = (built.projects || [])[index - 1] || {};
+    if (el[`builderProjectTitle${index}`]) el[`builderProjectTitle${index}`].value = project.title || "";
+    if (el[`builderProjectDetail${index}`]) el[`builderProjectDetail${index}`].value = project.detail || "";
+  });
+  if (el.builderDegree) el.builderDegree.value = built.education?.degree || "";
+  if (el.builderInstitution) el.builderInstitution.value = built.education?.institution || "";
+  if (el.builderYear) el.builderYear.value = built.education?.year || "";
+}
+
+function renderAtsPdfButton() {
+  if (!el.downloadAtsPdf) return;
+  if (isAtsPdfUnlocked()) {
+    el.downloadAtsPdf.textContent = "DOWNLOAD ATS-FRIENDLY PDF — FREE FOR NOW";
+    if (el.atsPdfNote) el.atsPdfNote.hidden = false;
+    if (el.atsPaywallNote) el.atsPaywallNote.hidden = true;
+  } else {
+    el.downloadAtsPdf.textContent = "DOWNLOAD ATS-FRIENDLY PDF — LOCKED";
+    if (el.atsPdfNote) el.atsPdfNote.hidden = true;
+    if (el.atsPaywallNote) el.atsPaywallNote.hidden = false;
+  }
+}
+
+function renderBuiltResumeCard() {
+  const built = loadBuiltResume();
+  if (el.builtResumeCard) el.builtResumeCard.hidden = !built;
+  if (!built) return;
+  if (el.builtResumeSummaryText) {
+    el.builtResumeSummaryText.textContent = `${built.name} — ${built.targetRole} · ${(built.skills || []).slice(0, 4).join(", ")}`;
+  }
+  renderAtsPdfButton();
+}
+
+function openResumeBuilder() {
+  fillBuilderForm(loadBuiltResume());
+  if (el.builderFormError) el.builderFormError.hidden = true;
+  if (el.resumeBuilderPanel) el.resumeBuilderPanel.hidden = false;
+  el.builderName?.focus();
+}
+
+function closeResumeBuilder() {
+  if (el.resumeBuilderPanel) el.resumeBuilderPanel.hidden = true;
+  if (el.builderFormError) el.builderFormError.hidden = true;
+}
+
+function useBuiltResume() {
+  const data = readBuilderForm();
+  const fail = (message) => {
+    if (el.builderFormError) {
+      el.builderFormError.textContent = message;
+      el.builderFormError.hidden = false;
+    }
+  };
+  if (el.builderFormError) el.builderFormError.hidden = true;
+  if (!data.name) return fail("Enter your full name.");
+  if (!data.targetRole) return fail("Enter the role you’re interviewing for.");
+  if (!data.skills.length) return fail("Add at least one key skill, separated by commas.");
+  data.summary = buildResumeSummary(data);
+  saveBuiltResume(data);
+  // A built resume replaces an uploaded file as the active resume.
+  if (el.resumeFile) el.resumeFile.value = "";
+  if (el.resumeFileName) el.resumeFileName.textContent = "Click to upload or drag and drop";
+  // Carry the builder's role and level into the interview setup.
+  if (el.interviewPosition && !el.interviewPosition.value.trim()) el.interviewPosition.value = data.targetRole;
+  if (el.interviewExperience) el.interviewExperience.value = BUILDER_EXPERIENCE_TO_INTERVIEW[data.experience] || "mid";
+  closeResumeBuilder();
+  renderBuiltResumeCard();
+}
+
+function buildAtsResumeMarkup(built) {
+  const education = [built.education?.degree, built.education?.institution, built.education?.year].filter(Boolean).join(", ");
+  const sections = [];
+  sections.push(`<h1>${escapeHtml(built.name)}</h1>`);
+  sections.push(`<p class="ats-role">${escapeHtml(built.targetRole)}</p>`);
+  sections.push(`<section class="ats-section"><h2>Summary</h2><p>${escapeHtml(`${built.name} is applying for a ${built.targetRole} role with ${BUILDER_EXPERIENCE_LABELS[built.experience] || built.experience}.`)}${built.currentRole ? ` ${escapeHtml(`Most recent role: ${[built.currentRole, built.company].filter(Boolean).join(" at ")}.`)}` : ""}</p></section>`);
+  if (built.currentRole || built.company) {
+    sections.push(`<section class="ats-section"><h2>Experience</h2><p>${escapeHtml([built.currentRole, built.company].filter(Boolean).join(" — "))}</p></section>`);
+  }
+  sections.push(`<section class="ats-section"><h2>Skills</h2><p>${escapeHtml((built.skills || []).join(", "))}</p></section>`);
+  if ((built.projects || []).length) {
+    sections.push(`<section class="ats-section"><h2>Projects</h2><ul>${(built.projects || []).map((project) => `<li><strong>${escapeHtml(project.title)}</strong>${project.detail ? ` — ${escapeHtml(project.detail)}` : ""}</li>`).join("")}</ul></section>`);
+  }
+  if (education) sections.push(`<section class="ats-section"><h2>Education</h2><p>${escapeHtml(education)}</p></section>`);
+  sections.push(`<footer class="ats-footer">Built with SpeakUp AI</footer>`);
+  return `<article class="ats-resume">${sections.join("")}</article>`;
+}
+
+function printAtsResume() {
+  const built = loadBuiltResume();
+  if (!built) return;
+  if (!isAtsPdfUnlocked()) {
+    // Paywall is active: show the locked state instead of downloading.
+    if (el.atsPaywallNote) el.atsPaywallNote.hidden = false;
+    renderAtsPdfButton();
+    return;
+  }
+  if (!el.atsPrintSheet) return;
+  el.atsPrintSheet.innerHTML = buildAtsResumeMarkup(built);
+  document.body.classList.add("print-ats-resume");
+  const cleanup = () => document.body.classList.remove("print-ats-resume");
+  window.addEventListener("afterprint", cleanup, { once: true });
+  setTimeout(cleanup, 5000);
+  window.print();
+}
+
+(function initResumeBuilder() {
+  el.buildResumeBtn?.addEventListener("click", openResumeBuilder);
+  el.useBuiltResume?.addEventListener("click", useBuiltResume);
+  el.cancelResumeBuilder?.addEventListener("click", closeResumeBuilder);
+  el.editBuiltResume?.addEventListener("click", openResumeBuilder);
+  el.clearBuiltResume?.addEventListener("click", () => {
+    clearBuiltResume();
+    if (el.resumeFile) el.resumeFile.value = "";
+    if (el.resumeFileName) el.resumeFileName.textContent = "Click to upload or drag and drop";
+  });
+  el.downloadAtsPdf?.addEventListener("click", printAtsResume);
+  renderBuiltResumeCard();
 })();
 
 const INTERVIEW_TRANSITIONS = {
@@ -3450,15 +4000,18 @@ function arrayBufferToBase64(buffer) {
 async function startInterviewSession() {
   if (el.startInterview?.disabled) return;
   const file = el.resumeFile?.files?.[0];
+  const built = file ? null : loadBuiltResume();
   const position = el.interviewPosition?.value.trim();
   const fail = (message) => {
     el.interviewFormError.textContent = message;
     el.interviewFormError.hidden = false;
   };
   el.interviewFormError.hidden = true;
-  if (!file) return fail("Choose a PDF or DOC/DOCX resume to personalize your interview.");
-  if (file.size > 3 * 1024 * 1024) return fail("Your resume must be 3 MB or smaller so it fits the interview upload limit.");
-  if (!/\.(pdf|docx)$/i.test(file.name)) return fail("Choose a PDF or DOCX resume.");
+  if (!file && !built) return fail("Upload a PDF or DOCX resume, or build one, to personalize your interview.");
+  if (file) {
+    if (file.size > 3 * 1024 * 1024) return fail("Your resume must be 3 MB or smaller so it fits the interview upload limit.");
+    if (!/\.(pdf|docx)$/i.test(file.name)) return fail("Choose a PDF or DOCX resume.");
+  }
   if (!position || position.length > 120) return fail("Enter the position you’re interviewing for (up to 120 characters).");
 
   el.startInterview.disabled = true;
@@ -3467,7 +4020,7 @@ async function startInterviewSession() {
   showPage("interviewAnalyzing");
   let interviewCreated = false;
   try {
-    const resumeData = arrayBufferToBase64(await file.arrayBuffer());
+    const resumeData = file ? arrayBufferToBase64(await file.arrayBuffer()) : "";
     const durationMinutes = Number(el.interviewDuration.value) || 20;
     state.interview = {
       sessionId: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
@@ -3481,8 +4034,12 @@ async function startInterviewSession() {
         durationSeconds: durationMinutes * 60,
         maxQuestions: durationMinutes === 10 ? 5 : durationMinutes === 30 ? 10 : 8
       },
-      resume: { name: file.name, mimeType: file.type || "application/octet-stream", data: resumeData },
-      resumeSummary: "",
+      resume: file
+        ? { name: file.name, mimeType: file.type || "application/octet-stream", data: resumeData }
+        : { name: "Built resume", mimeType: "", data: "" },
+      resumeSource: built ? "built" : "uploaded",
+      builtResume: built,
+      resumeSummary: built ? built.summary : "",
       turns: [],
       currentQuestion: null,
       questionNumber: 0,
@@ -3553,7 +4110,8 @@ async function generateInterviewOpening() {
   showPage("interviewAnalyzing");
   const promise = interviewRequest("/api/interview/start", {
     config: interview.config,
-    resume: interview.resume
+    resume: interview.resume,
+    resumeSummary: interview.resumeSummary
   });
   interview.requestPromise = promise;
   try {
@@ -3561,7 +4119,7 @@ async function generateInterviewOpening() {
     if (state.interview !== interview || interview.status !== "generating_question") return;
     const question = validateInterviewQuestion(result.question);
     if (!question) throw new Error("The interviewer returned an invalid first question. Please retry.");
-    interview.resumeSummary = String(result.resume_summary || "").slice(0, 5000);
+    interview.resumeSummary = String(result.resume_summary || interview.resumeSummary || "").slice(0, 5000);
     interview.provider = result.provider || "api";
     interview.providerWarning = String(result.providerWarning || "");
     interview.currentQuestion = question;
@@ -3618,20 +4176,26 @@ function startInterviewElapsedTimer() {
 function persistInterviewDraft() {
   const interview = state.interview;
   if (!interview || !interview.currentQuestion || interview.status === "interview_complete") return;
+  const draft = {
+    sessionId: interview.sessionId,
+    config: interview.config,
+    resumeSummary: interview.resumeSummary,
+    resumeSource: interview.resumeSource || "uploaded",
+    builtResume: interview.builtResume || null,
+    turns: interview.turns,
+    currentQuestion: interview.currentQuestion,
+    questionNumber: interview.questionNumber,
+    topics: interview.topics,
+    elapsedSeconds: Math.floor((Date.now() - interview.startedAt) / 1000),
+    provider: interview.provider
+  };
   try {
-    localStorage.setItem(INTERVIEW_DRAFT_KEY, JSON.stringify({
-      sessionId: interview.sessionId,
-      config: interview.config,
-      resumeSummary: interview.resumeSummary,
-      turns: interview.turns,
-      currentQuestion: interview.currentQuestion,
-      questionNumber: interview.questionNumber,
-      topics: interview.topics,
-      elapsedSeconds: Math.floor((Date.now() - interview.startedAt) / 1000),
-      provider: interview.provider
-    }));
+    localStorage.setItem(INTERVIEW_DRAFT_KEY, JSON.stringify(draft));
     if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = false;
   } catch { /* In-memory session remains available if storage is unavailable. */ }
+  // Signed in: the same draft is saved to Firestore so the interview can
+  // be resumed on another device. A failure is queued for retry there.
+  window.SpeakUpFirebase?.saveInterviewDraft(draft)?.catch(() => { /* Queued for retry inside firebase-auth.js. */ });
 }
 
 function resumeInterviewDraft() {
@@ -3647,7 +4211,9 @@ function resumeInterviewDraft() {
     sessionId: draft.sessionId || String(Date.now()),
     status: "ready",
     config: draft.config,
-    resume: { name: "Resume", mimeType: "", data: "" },
+    resume: { name: draft.resumeSource === "built" ? "Built resume" : "Resume", mimeType: "", data: "" },
+    resumeSource: draft.resumeSource || "uploaded",
+    builtResume: draft.builtResume || null,
     resumeSummary: String(draft.resumeSummary || "").slice(0, 5000),
     turns: draft.turns,
     currentQuestion: validateInterviewQuestion(draft.currentQuestion),
@@ -3666,6 +4232,10 @@ function resumeInterviewDraft() {
     provider: draft.provider || "local",
     retryAction: "record"
   };
+  if (draft.builtResume) {
+    saveBuiltResume(draft.builtResume);
+    renderBuiltResumeCard();
+  }
   transitionInterview("generating_question");
   startInterviewElapsedTimer();
   transitionInterview("asking_question");
@@ -3953,6 +4523,7 @@ async function finishInterview(reason) {
   if (!transitionInterview("interview_complete")) return;
   stopWaveform();
   try { localStorage.removeItem(INTERVIEW_DRAFT_KEY); } catch { /* ignore unavailable storage */ }
+  window.SpeakUpFirebase?.clearInterviewDraft()?.catch(() => { /* Queued for retry inside firebase-auth.js. */ });
   if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = true;
   interview.resume.data = "";
   if (!interview.turns.length) {
