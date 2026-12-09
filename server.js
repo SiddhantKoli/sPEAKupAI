@@ -48,6 +48,11 @@ function handleRequest(request, response) {
     return;
   }
 
+  if (request.method === "POST" && pathname === "/api/interview/probe") {
+    probeInterview(request, response);
+    return;
+  }
+
   if (request.method === "POST" && pathname === "/api/interview/continue") {
     continueInterview(request, response);
     return;
@@ -179,6 +184,80 @@ async function continueInterview(request, response) {
   } catch (error) {
     sendJson(response, 400, { error: error.message || "Unable to process this interview answer." });
   }
+}
+
+// Mid-answer interviewer probe: one short question grounded in the partial
+// answer so far. Same provider chain as the other interview calls (Gemini,
+// then OpenAI, then the local rule-based probe). The client races this
+// against a short timer and falls back to its own rule probe if the call
+// is slow, so a probe never stalls the answer.
+async function probeInterview(request, response) {
+  try {
+    const body = await readJsonRequest(request, 64 * 1024);
+    const question = String(body.question || "").trim().slice(0, 500);
+    const partial = String(body.partialTranscript || "").trim().slice(0, 4000);
+    const trigger = ["pause", "vague", "ramble"].includes(body.trigger) ? body.trigger : "pause";
+    const position = String(body.position || "").trim().slice(0, 120);
+    if (!question) throw new Error("The current interview question is missing.");
+    if (partial.split(/\s+/).filter(Boolean).length < 5) throw new Error("Not enough of the answer yet to probe.");
+    const prompt = `Write ONE short interviewer probe question for a live job interview. The candidate is mid-answer to: "${question}"${position ? ` (role: ${position})` : ""}. What they have said so far: "${partial}". The probe was triggered because ${trigger === "pause" ? "they paused for a while mid-answer" : trigger === "vague" ? "they made a vague claim without a specific example" : "the answer is getting long and rambling"}. Return JSON only with {"probe":"..."}. Rules: one question only, at most 20 words, grounded in the words just spoken. Ask for a specific example, a number, or a detail — or, for a long answer, ask them to wrap up with the result. Never open a new topic, never repeat the interview question, never evaluate the answer, never reveal reasoning.`;
+    const tasks = [];
+    if (process.env.GEMINI_API_KEY) {
+      tasks.push({
+        provider: "gemini",
+        run: () => interviewWithGemini([{ text: `${interviewSystemInstruction()}\n\n${prompt}` }])
+      });
+    }
+    if (process.env.OPENAI_API_KEY) {
+      tasks.push({
+        provider: "openai",
+        run: () => interviewWithOpenAI(interviewSystemInstruction(), prompt)
+      });
+    }
+    const { output, provider } = await runInterviewProviders(
+      tasks,
+      () => ({ probe: localProbe(trigger, partial) }),
+      "probe generation"
+    );
+    let probe = validateProbeText(String(output?.probe || ""));
+    if (!probe) probe = localProbe(trigger, partial);
+    sendJson(response, 200, { probe, provider });
+  } catch (error) {
+    sendJson(response, 400, { error: error.message || "Unable to prepare a probe." });
+  }
+}
+
+// Rule-based probe used when no interview API key is configured, when the
+// AI providers fail, or when the model returns an unusable probe. The same
+// vague phrases are mirrored in the client for detection.
+const PROBE_VAGUE_PHRASES = [
+  "improved things", "made things better", "led the team", "handled it",
+  "took care of", "managed the project", "worked on", "helped with",
+  "was responsible for", "did a lot", "drove results", "made an impact",
+  "streamlined", "improved"
+];
+
+function localProbe(trigger, partial) {
+  if (trigger === "pause") return "Take your time — could you add an example to that?";
+  if (trigger === "ramble") return "Great detail — can you wrap this one up with the result?";
+  const lower = ` ${String(partial || "").toLowerCase()} `;
+  let hit = null;
+  let hitIndex = Infinity;
+  PROBE_VAGUE_PHRASES.forEach((phrase) => {
+    const index = lower.indexOf(` ${phrase} `);
+    if (index !== -1 && index < hitIndex) { hit = phrase; hitIndex = index; }
+  });
+  if (hit) return `You mentioned "${hit}" — could you give a concrete example?`;
+  return "Could you give a specific example of that?";
+}
+
+function validateProbeText(text) {
+  if (typeof text !== "string") return null;
+  const cleaned = text.trim().replace(/^["“]+|["”]+$/g, "").trim();
+  if (cleaned.length < 8 || cleaned.length > 160) return null;
+  if (/[{}]/.test(cleaned) || /json/i.test(cleaned)) return null;
+  if (!cleaned.includes("?")) return null;
+  return cleaned;
 }
 
 async function runInterviewProviders(tasks, localFallback, taskDescription) {
@@ -592,17 +671,15 @@ function extensionForContentType(contentType) {
 async function analyzeSpeech(request, response) {
   try {
     const bodyBuffer = await readRequestBody(request, 1024 * 1024);
-    const { transcript, challenge, duration } = JSON.parse(bodyBuffer.toString());
+    const { transcript, challenge, duration, typed } = JSON.parse(bodyBuffer.toString());
 
     if (!transcript) {
       sendJson(response, 400, { error: "Transcript is required for evaluation." });
       return;
     }
 
-    const systemInstruction = buildEvaluationSystemInstruction(challenge);
-    const userPrompt = `Speech Transcript to evaluate: "${transcript}"
-Speech Duration: ${duration} seconds.
-Challenge difficulty: ${challenge?.difficulty || "Medium"}.`;
+    const systemInstruction = buildEvaluationSystemInstruction(challenge, typed);
+    const userPrompt = buildAnalyzeUserPrompt(transcript, challenge, duration, typed);
 
     if (process.env.GEMINI_API_KEY) {
       const analysis = await analyzeWithGemini(systemInstruction, userPrompt);
@@ -624,7 +701,21 @@ Challenge difficulty: ${challenge?.difficulty || "Medium"}.`;
   }
 }
 
-function buildEvaluationSystemInstruction(challenge) {
+// Typed answers are writing, not speech: there is no speech duration and
+// no speaking pace to judge. The prompt says so plainly, so the model
+// does not invent a pace verdict from a meaningless duration.
+function buildAnalyzeUserPrompt(transcript, challenge, duration, isTyped) {
+  const header = isTyped ? "Typed answer to evaluate" : "Speech Transcript to evaluate";
+  const durationLine = isTyped
+    ? "This answer was typed, not spoken — there is no speech duration and no speaking pace to judge. Do not comment on pace, speed, or delivery."
+    : `Speech Duration: ${duration} seconds.`;
+  return `${header}: "${transcript}"\n${durationLine}\nChallenge difficulty: ${challenge?.difficulty || "Medium"}.`;
+}
+
+function buildEvaluationSystemInstruction(challenge, isTyped) {
+  const typedNote = isTyped
+    ? "\n\nThis answer was typed, not spoken. Judge the writing on content, structure, and clarity; do not assess speaking pace, pronunciation, or delivery speed."
+    : "";
   return `You are a strict, expert impromptu speaking coach. You are evaluating a REAL speech a student just gave, word-for-word, in the challenge mode: "${challenge?.mode || "word"}" on the prompt: "${challenge?.text || ""}".
 
 Rules:
@@ -653,7 +744,7 @@ Respond ONLY in JSON with exactly this structure:
   "improvements": [0-4 concise evidence-based strings],
   "advice": string (one or two direct sentences; may say no major issue needs correction)
 }
-IMPORTANT: Use only standard clean ASCII characters (avoid curly quotes, em-dashes, or special symbols that might generate encoding issues).`;
+IMPORTANT: Use only standard clean ASCII characters (avoid curly quotes, em-dashes, or special symbols that might generate encoding issues).${typedNote}`;
 }
 
 async function analyzeWithOpenAI(systemInstruction, userPrompt) {
@@ -802,3 +893,7 @@ if (require.main === module) {
 }
 
 module.exports = handleRequest;
+// Exported for tests: the analyze prompt builder is pure and must keep
+// typed answers free of any speech-duration claim.
+handleRequest.buildAnalyzeUserPrompt = buildAnalyzeUserPrompt;
+handleRequest.buildEvaluationSystemInstruction = buildEvaluationSystemInstruction;
