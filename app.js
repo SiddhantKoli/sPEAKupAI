@@ -332,6 +332,10 @@ const state = {
   autoEvaluateAfterStop: false,
   typedOnly: false,
   drill: null,
+  // Live coach run for the current practice round (null when inactive).
+  // Created by showLiveCoach at the start of a round, consumed by
+  // attachLiveCoachFeedback when the round is evaluated.
+  liveCoach: null,
   timerId: null,
   prepId: null,
   tumblerFrame: null,
@@ -463,6 +467,14 @@ const el = {
   drillResult: document.querySelector("#drillResult"),
   drillResultTitle: document.querySelector("#drillResultTitle"),
   drillResultBody: document.querySelector("#drillResultBody"),
+  liveCoach: document.querySelector("#liveCoach"),
+  liveCoachText: document.querySelector("#liveCoachText"),
+  liveCoachMute: document.querySelector("#liveCoachMute"),
+  liveCoachToggle: document.querySelector("#liveCoachToggle"),
+  liveCoachVoice: document.querySelector("#liveCoachVoice"),
+  liveCoachQuiet: document.querySelector("#liveCoachQuiet"),
+  liveCoachResult: document.querySelector("#liveCoachResult"),
+  liveCoachResultBody: document.querySelector("#liveCoachResultBody"),
   navDrills: document.querySelector("#navDrills"),
   transcript: document.querySelector("#transcript"),
   evaluate: document.querySelector("#evaluate"),
@@ -873,6 +885,16 @@ const DRILL_DURATION = 60;
 const DRILL_PACE_MIN = 120;
 const DRILL_PACE_MAX = 160;
 
+// Live coach: nudges while speaking, reusing the drills' live filler/WPM
+// math and the waveform analyser's silence detection. All client-side;
+// no new network calls. Thresholds are reasoned heuristics, not calibrated
+// against a real mic yet.
+const LIVE_COACH_SETTINGS_KEY = "speakup-live-coach-v1";
+const LIVE_COACH_PACE_MIN = 120;
+const LIVE_COACH_PACE_MAX = 160;
+const LIVE_COACH_WPM_WINDOW_MS = 15000;
+const LIVE_COACH_MAX_LOGGED = 12;
+
 const DRILL_STRUCTURE_STEPS = [
   { id: "point", label: "Point", hint: "State your main point up front", pattern: /(my point is|i think|i believe|in my opinion|in my view|the way i see it)/i },
   { id: "reason", label: "Reason", hint: "Give a reason — “because…”", pattern: /(because|since|the reason is|that is why|so that)/i },
@@ -1076,6 +1098,223 @@ function attachDrillFeedback(result, transcript, duration) {
   }
 }
 
+// ==========================================
+// Live coach: nudges while speaking.
+// Runs only in normal practice rounds (not drills — they already have
+// their own live panel — and not interview answers). Detectors feed
+// candidates into a queue; flushLiveCoachNudges shows at most one per
+// flush, highest priority first (pace, then fillers, then pauses), and
+// every candidate is logged to the timeline whether it was shown or not
+// (muted, quiet mode, or past the per-round shown cap).
+// ==========================================
+const LIVE_COACH_DEFAULTS = { enabled: true, intensity: "gentle", voice: false, quiet: false };
+
+function loadLiveCoachSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LIVE_COACH_SETTINGS_KEY) || "null");
+    if (!saved || typeof saved !== "object") return { ...LIVE_COACH_DEFAULTS };
+    return {
+      enabled: saved.enabled !== false,
+      intensity: saved.intensity === "standard" ? "standard" : "gentle",
+      voice: saved.voice === true,
+      quiet: saved.quiet === true
+    };
+  } catch {
+    return { ...LIVE_COACH_DEFAULTS };
+  }
+}
+
+function saveLiveCoachSettings(settings) {
+  try { localStorage.setItem(LIVE_COACH_SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Keep for this session only. */ }
+}
+
+function syncLiveCoachSettingsUI() {
+  const settings = loadLiveCoachSettings();
+  if (el.liveCoachToggle) {
+    el.liveCoachToggle.setAttribute("aria-pressed", String(settings.enabled));
+    el.liveCoachToggle.textContent = settings.enabled ? "Live coach on" : "Live coach off";
+  }
+  document.querySelectorAll("[data-live-coach-intensity]").forEach((button) => {
+    button.setAttribute("aria-checked", String(button.dataset.liveCoachIntensity === settings.intensity));
+  });
+  if (el.liveCoachVoice) el.liveCoachVoice.checked = settings.voice;
+  if (el.liveCoachQuiet) el.liveCoachQuiet.checked = settings.quiet;
+}
+
+function setLiveCoachEnabled(enabled) {
+  const settings = loadLiveCoachSettings();
+  settings.enabled = enabled;
+  saveLiveCoachSettings(settings);
+  syncLiveCoachSettingsUI();
+}
+
+function setLiveCoachIntensity(intensity) {
+  const settings = loadLiveCoachSettings();
+  settings.intensity = intensity === "standard" ? "standard" : "gentle";
+  saveLiveCoachSettings(settings);
+  syncLiveCoachSettingsUI();
+}
+
+// Fresh live-coach run for this round. Called from beginSpeaking, after
+// the drill panel is shown; drills and interviews never start it.
+function showLiveCoach() {
+  state.liveCoach = null;
+  hideLiveCoachChip();
+  const settings = loadLiveCoachSettings();
+  if (state.interview || state.drill || !settings.enabled) return;
+  state.liveCoach = {
+    active: true,
+    intensity: settings.intensity,
+    voice: settings.voice,
+    quiet: settings.quiet,
+    transcriptSupported: Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
+    startedAt: Date.now(),
+    nudges: [],
+    pending: { pace: null, filler: null, pause: null },
+    lastShownAt: 0,
+    lastFillerTotal: 0,
+    pauseNotified: false,
+    wordSamples: [],
+    muted: false
+  };
+}
+
+function stopLiveCoach() {
+  if (state.liveCoach) state.liveCoach.active = false;
+  hideLiveCoachChip();
+  try { window.speechSynthesis?.cancel(); } catch { /* Spoken nudges are optional. */ }
+}
+
+function showLiveCoachChip(text) {
+  if (!el.liveCoach || !el.liveCoachText) return;
+  el.liveCoachText.textContent = text;
+  el.liveCoach.hidden = false;
+}
+
+function hideLiveCoachChip() {
+  if (el.liveCoach) el.liveCoach.hidden = true;
+}
+
+function noteLiveCoachCandidate(type, text, detail, voiceText) {
+  const coach = state.liveCoach;
+  if (!coach || !coach.active) return;
+  coach.pending[type] = { at: Date.now(), text, detail, voiceText: voiceText || text };
+}
+
+function speakLiveCoachNudge(text) {
+  try {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    synth.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1.1;
+    synth.speak(utterance);
+  } catch { /* Spoken nudges are optional. */ }
+}
+
+function flushLiveCoachNudges() {
+  const coach = state.liveCoach;
+  if (!coach || !coach.active) return;
+  const now = Date.now();
+  for (const type of ["pace", "filler", "pause"]) {
+    const candidate = coach.pending[type];
+    if (!candidate) continue;
+    coach.pending[type] = null;
+    // A candidate that waited too long is stale — drop it; the next
+    // detector pass raises a fresh one if the problem persists.
+    if (now - candidate.at > 10000) continue;
+    const shownCount = coach.nudges.filter((nudge) => nudge.shown).length;
+    const cooldownMs = coach.intensity === "standard" ? 8000 : 12000;
+    const maxShown = coach.intensity === "standard" ? 6 : 4;
+    const canShow = !coach.muted && !coach.quiet && shownCount < maxShown && now - coach.lastShownAt >= cooldownMs;
+    if (coach.nudges.length < LIVE_COACH_MAX_LOGGED) {
+      coach.nudges.push({
+        t: Math.max(0, Math.round((now - coach.startedAt) / 1000)),
+        type,
+        text: candidate.text,
+        detail: candidate.detail,
+        shown: canShow
+      });
+    }
+    if (canShow) {
+      coach.lastShownAt = now;
+      showLiveCoachChip(candidate.text);
+      if (coach.voice) speakLiveCoachNudge(candidate.voiceText);
+    }
+    break; // One nudge per flush; the rest wait for the next pass.
+  }
+}
+
+// Live detectors, fed by the interim transcript (onresult + the 1s timer
+// tick) and by the waveform silence tracker. Without live transcription
+// only the pause detector can fire — pace and fillers need words.
+function updateLiveCoach(text) {
+  const coach = state.liveCoach;
+  if (!coach || !coach.active) return;
+  if (!coach.transcriptSupported) return;
+  const liveText = text ?? transcriptTarget().value ?? "";
+
+  // Pace: rolling words-per-minute over the last ~15 seconds.
+  const words = (String(liveText).match(wordRegex) || []).length;
+  const now = Date.now();
+  const samples = coach.wordSamples;
+  if (!samples.length || now - samples[samples.length - 1].t >= 800 || words - samples[samples.length - 1].words >= 3) {
+    samples.push({ t: now, words });
+  }
+  while (samples.length > 1 && now - samples[0].t > LIVE_COACH_WPM_WINDOW_MS) samples.shift();
+  if (samples.length >= 2) {
+    const first = samples[0];
+    const last = samples[samples.length - 1];
+    const windowSeconds = (last.t - first.t) / 1000;
+    const windowWords = last.words - first.words;
+    if (windowSeconds >= 5 && windowWords >= 10) {
+      const wpm = Math.round((windowWords / windowSeconds) * 60);
+      if (wpm > LIVE_COACH_PACE_MAX) {
+        noteLiveCoachCandidate("pace", `Slow down — ${wpm} WPM`, `Target ${LIVE_COACH_PACE_MIN}–${LIVE_COACH_PACE_MAX} WPM. Breathe between ideas.`, "Slow down");
+      } else if (wpm < LIVE_COACH_PACE_MIN) {
+        noteLiveCoachCandidate("pace", `Pick up the pace — ${wpm} WPM`, `Target ${LIVE_COACH_PACE_MIN}–${LIVE_COACH_PACE_MAX} WPM.`, "Pick up the pace");
+      }
+    }
+  }
+
+  // Fillers: fire when the count jumps since the last filler nudge.
+  const breakdown = countFillerBreakdown(liveText);
+  const total = breakdown.reduce((sum, item) => sum + item.count, 0);
+  const fillerThreshold = coach.intensity === "standard" ? 2 : 3;
+  if (total - coach.lastFillerTotal >= fillerThreshold && breakdown.length) {
+    const top = breakdown.slice().sort((a, b) => b.count - a.count)[0];
+    noteLiveCoachCandidate("filler", `${total} fillers — mostly “${top.filler}”`, `Try a silent pause instead of “${top.filler}”.`, "Pause instead");
+    coach.lastFillerTotal = total;
+  }
+
+  flushLiveCoachNudges();
+}
+
+// Attach the round's nudge timeline to the saved result and clear the
+// run state, so a stale timeline can never attach to a later attempt.
+function attachLiveCoachFeedback(result) {
+  const coach = state.liveCoach;
+  state.liveCoach = null;
+  if (!coach) return;
+  const shown = coach.nudges.filter((nudge) => nudge.shown);
+  const quiet = coach.nudges.length - shown.length;
+  result.liveCoach = {
+    enabled: true,
+    intensity: coach.intensity,
+    nudges: coach.nudges,
+    summary: coach.nudges.length === 0
+      ? "Live coach was on — no nudges needed."
+      : `${shown.length} nudge${shown.length === 1 ? "" : "s"} shown${quiet ? `, ${quiet} logged quietly` : ""}.`
+  };
+}
+
+function liveCoachSummaryLine(liveCoach) {
+  if (!liveCoach) return "";
+  if (!liveCoach.nudges?.length) return "live coach: clean round";
+  const shown = liveCoach.nudges.filter((nudge) => nudge.shown).length;
+  return `live coach: ${shown} nudge${shown === 1 ? "" : "s"}`;
+}
+
 function renderDrillResult(result) {
   if (!el.drillResult) return;
   const drill = result.drill;
@@ -1098,6 +1337,7 @@ function beginDrill(drillId) {
   if (!drill) return;
   clearTypedMode();
   clearDrill();
+  state.liveCoach = null;
   state.drill = drill;
   state.challenge = {
     mode: "drill",
@@ -1482,6 +1722,7 @@ function clearTypedMode() {
 async function beginSession() {
   clearTypedMode();
   clearDrill();
+  state.liveCoach = null;
   if (!setupReady()) {
     setSetupStatus("Pick a difficulty, a section, and a time first.", true);
     return;
@@ -1530,6 +1771,9 @@ function beginTypedSession() {
     setSetupStatus("Pick a difficulty, a section, and a time first.", true);
     return;
   }
+  // Typed rounds have no live mic signals, so no live-coach run exists
+  // for them; clear any stale timeline from an abandoned mic round.
+  state.liveCoach = null;
   // A drill keeps its own prompt: the typed fallback must not regenerate a
   // practice challenge and lose the drill.
   if (state.drill) {
@@ -2085,6 +2329,7 @@ async function beginSpeaking() {
   showPage("speaking");
   setTopicDisplays(state.challenge.text);
   showDrillLive();
+  showLiveCoach();
   await startRecording();
 }
 
@@ -2260,11 +2505,24 @@ function trackPauseSample(meanLevel) {
   const now = performance.now();
   if (meanLevel < PAUSE_SILENCE_LEVEL) {
     if (state.pauseSilenceSince === null) state.pauseSilenceSince = now;
+    // Live coach: a silence that stretches on gets one "keep going" nudge
+    // per quiet stretch. The pause itself is still recorded for the
+    // post-round analysis by the resume branch below.
+    const coach = state.liveCoach;
+    if (coach?.active && !coach.pauseNotified) {
+      const thresholdMs = (coach.intensity === "standard" ? 2 : 3) * 1000;
+      if (now - state.pauseSilenceSince >= thresholdMs) {
+        coach.pauseNotified = true;
+        noteLiveCoachCandidate("pause", "Long pause — keep going", "Pick up where you left off, or wrap up the point.", "Keep going");
+        flushLiveCoachNudges();
+      }
+    }
     return;
   }
   if (state.pauseSilenceSince === null) return;
   const seconds = (now - state.pauseSilenceSince) / 1000;
   state.pauseSilenceSince = null;
+  if (state.liveCoach) state.liveCoach.pauseNotified = false;
   if (seconds >= PAUSE_MIN_SECONDS) state.pauseSamples.push(round1(seconds));
 }
 
@@ -2320,6 +2578,7 @@ function startSpeechRecognition() {
     if (live) {
       transcriptTarget().value = live;
       updateDrillLive(live);
+      updateLiveCoach(live);
     }
   };
 
@@ -2355,6 +2614,7 @@ function startTimer() {
     state.remaining -= 1;
     if (timerTarget) timerTarget.textContent = formatTime(Math.max(state.remaining, 0));
     if (state.drill) updateDrillLive();
+    if (state.liveCoach?.active) updateLiveCoach();
     if (interviewRecording && state.remaining <= 10 && el.roomRecordingLabel) {
       el.roomRecordingLabel.textContent = `${Math.max(0, state.remaining)} SECONDS LEFT · RECORDING`;
       el.roomRecordingLabel.classList.add("is-warning");
@@ -2375,6 +2635,7 @@ function stopRecording(autoEvaluate) {
     if (el.roomRecordingLabel) el.roomRecordingLabel.textContent = "TRANSCRIBING";
   }
   state.isRecording = false;
+  stopLiveCoach();
 
   if (state.recognition) {
     const recognition = state.recognition;
@@ -2812,6 +3073,7 @@ async function evaluateCurrentSpeech() {
     };
 
     attachDrillFeedback(finalResult, transcript, duration);
+    attachLiveCoachFeedback(finalResult);
     saveAttempt(finalResult);
     renderProgress();
     renderHistory();
@@ -2831,6 +3093,7 @@ function completeLocalEvaluation(transcript, duration, message) {
   const localResult = evaluateTranscript(transcript, duration, state.challenge, state.pauseSamples);
   localResult.provider = "local";
   attachDrillFeedback(localResult, transcript, duration);
+  attachLiveCoachFeedback(localResult);
   saveAttempt(localResult);
   renderProgress();
   renderHistory();
@@ -3050,6 +3313,7 @@ function renderResult(result) {
     : "I could not assess this attempt because the transcript contained no usable speech. Check your microphone and record a short test before trying again.";
   renderDrillResult(result);
   renderDeepAnalysis(result);
+  renderLiveCoachResult(result);
   renderNextRep(result, hasSpeech && hasScore);
   if (el.resultKind) el.resultKind.textContent = result.interview ? "Interview report" : challenge.label || "Report";
   if (el.resultTopic) el.resultTopic.textContent = result.interview?.config?.position || challenge.text || "—";
@@ -3073,6 +3337,22 @@ function renderDeepAnalysis(result) {
     ? deepAnalysisSectionHtml(result.deepAnalysis)
     : "";
   el.deepAnalysis.hidden = !el.deepAnalysisBody.innerHTML;
+}
+
+function renderLiveCoachResult(result) {
+  if (!el.liveCoachResult || !el.liveCoachResultBody) return;
+  const coach = result.liveCoach;
+  if (!coach) {
+    el.liveCoachResult.hidden = true;
+    return;
+  }
+  el.liveCoachResult.hidden = false;
+  const nudges = Array.isArray(coach.nudges) ? coach.nudges : [];
+  el.liveCoachResultBody.innerHTML = `
+    <p class="live-coach-summary">${escapeHtml(coach.summary || "Live coach was on for this round.")}</p>
+    ${nudges.length
+      ? `<ol class="live-coach-timeline">${nudges.map((nudge) => `<li><span class="live-coach-time">${formatTime(Math.max(0, Math.round(nudge.t || 0)))}</span> — <strong>${escapeHtml(nudge.text || "")}</strong>${nudge.detail ? ` — ${escapeHtml(nudge.detail)}` : ""}${nudge.shown === false ? ` <em>(logged quietly)</em>` : ""}</li>`).join("")}</ol>`
+      : `<p class="live-coach-empty">No nudges needed — a clean round.</p>`}`;
 }
 
 function renderNextRep(result, hasAssessment) {
@@ -3581,6 +3861,9 @@ function buildPrintMarkup(result) {
   const deepAnalysis = hasSpeech && result.deepAnalysis
     ? `<section class="print-section"><h3>Deeper signals</h3>${deepAnalysisSectionHtml(result.deepAnalysis)}</section>`
     : "";
+  const liveCoach = result.liveCoach && Array.isArray(result.liveCoach.nudges) && result.liveCoach.nudges.length
+    ? `<section class="print-section"><h3>Live coach</h3><p>${escapeHtml(result.liveCoach.summary || "")}</p><ul>${result.liveCoach.nudges.map((nudge) => `<li>${formatTime(Math.max(0, Math.round(nudge.t || 0)))} — ${escapeHtml(nudge.text || "")}</li>`).join("")}</ul></section>`
+    : "";
 
   return `
     <header class="print-header">
@@ -3611,6 +3894,7 @@ function buildPrintMarkup(result) {
     </section>
     <section class="print-section"><h3>Rubric</h3><div class="print-rubric">${rubric}</div></section>
     ${deepAnalysis}
+    ${liveCoach}
     ${feedbackColumns ? `<section class="print-columns">${feedbackColumns}</section>` : ""}
     <section class="print-section print-advice"><h3>Coach's advice</h3><p>${escapeHtml(advice)}</p></section>
     ${transcript}
@@ -4345,7 +4629,7 @@ function renderHistory() {
       </label>
       <div class="history-main">
         <strong>${escapeHtml(item.challenge.label)}: ${escapeHtml(item.challenge.text)}</strong>
-        <span>${new Date(item.date).toLocaleString()} - ${item.metrics.words} words - ${labelForProvider(item.provider || "local")}${deepAnalysisSummaryLine(item.deepAnalysis) ? ` - ${escapeHtml(deepAnalysisSummaryLine(item.deepAnalysis))}` : ""}</span>
+        <span>${new Date(item.date).toLocaleString()} - ${item.metrics.words} words - ${labelForProvider(item.provider || "local")}${deepAnalysisSummaryLine(item.deepAnalysis) ? ` - ${escapeHtml(deepAnalysisSummaryLine(item.deepAnalysis))}` : ""}${liveCoachSummaryLine(item.liveCoach) ? ` - ${escapeHtml(liveCoachSummaryLine(item.liveCoach))}` : ""}</span>
         ${playButton}
       </div>
       <strong class="history-score">${Number.isFinite(item.overall) && item.overall > 0 ? `${item.overall.toFixed(1)}/10` : "Not scored"}</strong>
@@ -4708,6 +4992,22 @@ bindChoiceGroup("[data-difficulty]", (button) => setDifficulty(button.dataset.di
 bindChoiceGroup("[data-mode]", (button) => { if (state.activePackId) setPack(null); setMode(button.dataset.mode); });
 bindChoiceGroup("[data-duration]", (button) => setDuration(button.dataset.duration));
 bindChoiceGroup("[data-pack]", (button) => setPack(button.dataset.pack));
+bindChoiceGroup("[data-live-coach-intensity]", (button) => setLiveCoachIntensity(button.dataset.liveCoachIntensity));
+el.liveCoachToggle?.addEventListener("click", () => setLiveCoachEnabled(!loadLiveCoachSettings().enabled));
+el.liveCoachVoice?.addEventListener("change", () => {
+  const settings = loadLiveCoachSettings();
+  settings.voice = Boolean(el.liveCoachVoice.checked);
+  saveLiveCoachSettings(settings);
+});
+el.liveCoachQuiet?.addEventListener("change", () => {
+  const settings = loadLiveCoachSettings();
+  settings.quiet = Boolean(el.liveCoachQuiet.checked);
+  saveLiveCoachSettings(settings);
+});
+el.liveCoachMute?.addEventListener("click", () => {
+  if (state.liveCoach) state.liveCoach.muted = true;
+  hideLiveCoachChip();
+});
 
 el.startSession.addEventListener("click", beginSession);
 document.querySelectorAll("[data-drill]").forEach((button) => {
@@ -5188,6 +5488,7 @@ setTimeout(() => {
 }, 4000);
 loadReportLogo();
 restoreSetupPicks();
+syncLiveCoachSettingsUI();
 syncStartButton();
 renderProgress();
 renderHistory();
