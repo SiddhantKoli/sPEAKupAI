@@ -592,17 +592,15 @@ function extensionForContentType(contentType) {
 async function analyzeSpeech(request, response) {
   try {
     const bodyBuffer = await readRequestBody(request, 1024 * 1024);
-    const { transcript, challenge, duration } = JSON.parse(bodyBuffer.toString());
+    const { transcript, challenge, duration, typed } = JSON.parse(bodyBuffer.toString());
 
     if (!transcript) {
       sendJson(response, 400, { error: "Transcript is required for evaluation." });
       return;
     }
 
-    const systemInstruction = buildEvaluationSystemInstruction(challenge);
-    const userPrompt = `Speech Transcript to evaluate: "${transcript}"
-Speech Duration: ${duration} seconds.
-Challenge difficulty: ${challenge?.difficulty || "Medium"}.`;
+    const systemInstruction = buildEvaluationSystemInstruction(challenge, typed);
+    const userPrompt = buildAnalyzeUserPrompt(transcript, challenge, duration, typed);
 
     if (process.env.GEMINI_API_KEY) {
       const analysis = await analyzeWithGemini(systemInstruction, userPrompt);
@@ -624,7 +622,21 @@ Challenge difficulty: ${challenge?.difficulty || "Medium"}.`;
   }
 }
 
-function buildEvaluationSystemInstruction(challenge) {
+// Typed answers are writing, not speech: there is no speech duration and
+// no speaking pace to judge. The prompt says so plainly, so the model
+// does not invent a pace verdict from a meaningless duration.
+function buildAnalyzeUserPrompt(transcript, challenge, duration, isTyped) {
+  const header = isTyped ? "Typed answer to evaluate" : "Speech Transcript to evaluate";
+  const durationLine = isTyped
+    ? "This answer was typed, not spoken — there is no speech duration and no speaking pace to judge. Do not comment on pace, speed, or delivery."
+    : `Speech Duration: ${duration} seconds.`;
+  return `${header}: "${transcript}"\n${durationLine}\nChallenge difficulty: ${challenge?.difficulty || "Medium"}.`;
+}
+
+function buildEvaluationSystemInstruction(challenge, isTyped) {
+  const typedNote = isTyped
+    ? "\n\nThis answer was typed, not spoken. Judge the writing on content, structure, and clarity; do not assess speaking pace, pronunciation, or delivery speed."
+    : "";
   return `You are a strict, expert impromptu speaking coach. You are evaluating a REAL speech a student just gave, word-for-word, in the challenge mode: "${challenge?.mode || "word"}" on the prompt: "${challenge?.text || ""}".
 
 Rules:
@@ -653,7 +665,7 @@ Respond ONLY in JSON with exactly this structure:
   "improvements": [0-4 concise evidence-based strings],
   "advice": string (one or two direct sentences; may say no major issue needs correction)
 }
-IMPORTANT: Use only standard clean ASCII characters (avoid curly quotes, em-dashes, or special symbols that might generate encoding issues).`;
+IMPORTANT: Use only standard clean ASCII characters (avoid curly quotes, em-dashes, or special symbols that might generate encoding issues).${typedNote}`;
 }
 
 async function analyzeWithOpenAI(systemInstruction, userPrompt) {
@@ -802,3 +814,7 @@ if (require.main === module) {
 }
 
 module.exports = handleRequest;
+// Exported for tests: the analyze prompt builder is pure and must keep
+// typed answers free of any speech-duration claim.
+handleRequest.buildAnalyzeUserPrompt = buildAnalyzeUserPrompt;
+handleRequest.buildEvaluationSystemInstruction = buildEvaluationSystemInstruction;
