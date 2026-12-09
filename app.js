@@ -328,6 +328,9 @@ const state = {
   // interview session) and read when the attempt is evaluated.
   pauseSamples: [],
   pauseSilenceSince: null,
+  // Mid-answer interviewer probes: runtime only, reset at the start of
+  // each recorded answer. The logged probes move onto the submitted turn.
+  probe: null,
   isRecording: false,
   autoEvaluateAfterStop: false,
   typedOnly: false,
@@ -417,6 +420,7 @@ const el = {
   interviewExperience: document.querySelector("#interviewExperience"),
   interviewDifficulty: document.querySelector("#interviewDifficulty"),
   interviewDuration: document.querySelector("#interviewDuration"),
+  interviewProbes: document.querySelector("#interviewProbes"),
   startInterview: document.querySelector("#startInterview"),
   resumeInterviewDraft: document.querySelector("#resumeInterviewDraft"),
   interviewFormError: document.querySelector("#interviewFormError"),
@@ -447,6 +451,9 @@ const el = {
   roomTurnCount: document.querySelector("#roomTurnCount"),
   roomTurnHistory: document.querySelector("#roomTurnHistory"),
   roomToast: document.querySelector("#roomToast"),
+  probeChip: document.querySelector("#probeChip"),
+  probeChipText: document.querySelector("#probeChipText"),
+  probeChipDismiss: document.querySelector("#probeChipDismiss"),
   tumblerTrack: document.querySelector("#tumblerTrack"),
   tumblerHint: document.querySelector("#tumblerHint"),
   prepTopic: document.querySelector("#prepTopic"),
@@ -1459,6 +1466,7 @@ async function loadVersionStamp() {
   } catch { /* Keep the static fallback stamp. */ }
 }
 checkTranscriptionKey();
+restoreProbeSetting();
 loadVersionStamp();
 el.tourDismiss?.addEventListener("click", dismissOnboardingTour);
 el.showTourAgain?.addEventListener("click", showOnboardingTour);
@@ -2160,6 +2168,7 @@ async function startRecording() {
     if (interviewRecording) {
       state.interview.answerStartedAt = Date.now();
       transitionInterview("recording");
+      resetInterviewProbes();
       state.isRecording = true;
       startWaveform(state.mediaStream);
       startSpeechRecognition();
@@ -2320,6 +2329,7 @@ function startSpeechRecognition() {
     if (live) {
       transcriptTarget().value = live;
       updateDrillLive(live);
+      if (state.interview?.status === "recording") noteInterviewTranscript(live);
     }
   };
 
@@ -2359,6 +2369,7 @@ function startTimer() {
       el.roomRecordingLabel.textContent = `${Math.max(0, state.remaining)} SECONDS LEFT · RECORDING`;
       el.roomRecordingLabel.classList.add("is-warning");
     }
+    if (interviewRecording) checkInterviewProbes();
     if (state.remaining <= 0) stopRecording(true);
   }, 1000);
 }
@@ -2369,6 +2380,8 @@ function stopRecording(autoEvaluate) {
   const interviewRecording = Boolean(state.interview && state.interview.status === "recording");
   if (interviewRecording) {
     state.interview.recordedAnswerSeconds = Math.max(1, Math.round((Date.now() - state.interview.answerStartedAt) / 1000));
+    cancelProbeSpeech();
+    hideProbeChip();
     transitionInterview("transcribing");
     if (el.roomStateLabel) el.roomStateLabel.textContent = "Transcribing your answer…";
     if (el.transcriptState) el.transcriptState.textContent = "Finalizing transcript…";
@@ -3581,6 +3594,12 @@ function buildPrintMarkup(result) {
   const deepAnalysis = hasSpeech && result.deepAnalysis
     ? `<section class="print-section"><h3>Deeper signals</h3>${deepAnalysisSectionHtml(result.deepAnalysis)}</section>`
     : "";
+  const probeTurns = result.interview
+    ? (result.interview.turns || []).map((turn, index) => ({ turn, index })).filter(({ turn }) => Array.isArray(turn.probes) && turn.probes.length)
+    : [];
+  const printProbes = probeTurns.length
+    ? `<section class="print-section"><h3>Interviewer probes</h3>${probeTurns.map(({ turn, index }) => `<p><strong>Question ${index + 1}:</strong> ${turn.probes.map((probe) => `${escapeHtml(probe.text)} (${Math.round(Number(probe.at) || 0)}s, ${escapeHtml(probe.trigger)})`).join("; ")}</p>`).join("")}</section>`
+    : "";
 
   return `
     <header class="print-header">
@@ -3614,6 +3633,7 @@ function buildPrintMarkup(result) {
     ${feedbackColumns ? `<section class="print-columns">${feedbackColumns}</section>` : ""}
     <section class="print-section print-advice"><h3>Coach's advice</h3><p>${escapeHtml(advice)}</p></section>
     ${transcript}
+    ${printProbes}
     <footer class="print-footer">Generated with SpeakUp AI</footer>
   `;
 }
@@ -4345,7 +4365,7 @@ function renderHistory() {
       </label>
       <div class="history-main">
         <strong>${escapeHtml(item.challenge.label)}: ${escapeHtml(item.challenge.text)}</strong>
-        <span>${new Date(item.date).toLocaleString()} - ${item.metrics.words} words - ${labelForProvider(item.provider || "local")}${deepAnalysisSummaryLine(item.deepAnalysis) ? ` - ${escapeHtml(deepAnalysisSummaryLine(item.deepAnalysis))}` : ""}</span>
+        <span>${new Date(item.date).toLocaleString()} - ${item.metrics.words} words - ${labelForProvider(item.provider || "local")}${deepAnalysisSummaryLine(item.deepAnalysis) ? ` - ${escapeHtml(deepAnalysisSummaryLine(item.deepAnalysis))}` : ""}${escapeHtml(interviewProbeSummary(item))}</span>
         ${playButton}
       </div>
       <strong class="history-score">${Number.isFinite(item.overall) && item.overall > 0 ? `${item.overall.toFixed(1)}/10` : "Not scored"}</strong>
@@ -5502,6 +5522,7 @@ function initSplashScreen() {
 
   el.startInterview?.addEventListener("click", startInterviewSession);
   document.getElementById("startAnswer")?.addEventListener("click", beginInterviewAnswer);
+  el.probeChipDismiss?.addEventListener("click", () => { cancelProbeSpeech(); hideProbeChip(); });
   document.getElementById("endAnswer")?.addEventListener("click", () => stopRecording(true));
   document.getElementById("retryAnswer")?.addEventListener("click", beginInterviewAnswer);
   document.getElementById("submitAnswer")?.addEventListener("click", () => submitInterviewTurn());
@@ -5727,6 +5748,290 @@ const INTERVIEW_TRANSITIONS = {
   error: ["generating_question", "asking_question", "evaluating", "preparing_follow_up", "ready", "interview_complete"]
 };
 
+// ==========================================
+// Mid-answer interviewer probes
+// ==========================================
+// The interviewer interjects DURING a spoken answer — like a real
+// interviewer — instead of only asking the next question after the answer
+// ends. Probes fire from the live interim transcript and the mic analyser,
+// never from typed or mic-free answers, and never while the answer is
+// being evaluated. Everything here is client-side except one short
+// generation call to POST /api/interview/probe, raced against a 3s timer:
+// if the AI text is slow, the built-in rule probe is used instead, so a
+// probe never stalls the answer.
+const INTERVIEW_PROBES_KEY = "speakup-interview-probes-v1";
+const PROBE_FETCH_TIMEOUT_MS = 3000;
+
+// Per-answer limits. The brief's hard limits are max 2 probes per answer,
+// never in the first 10 seconds, at least 15 seconds between probes.
+// Gentle is stricter than that on every axis and skips vague-claim probes.
+const PROBE_LIMITS = {
+  gentle: { maxProbes: 1, minGapSeconds: 20, minStartSeconds: 15, pauseSeconds: 4, rambleSeconds: 75, vague: false },
+  standard: { maxProbes: 2, minGapSeconds: 15, minStartSeconds: 10, pauseSeconds: 3, rambleSeconds: 60, vague: true }
+};
+
+// Vague claims without a specific example behind them. Mirrored in
+// server.js (localProbe) so the server fallback can name the same phrase.
+const PROBE_VAGUE_PHRASES = [
+  "improved things", "made things better", "led the team", "handled it",
+  "took care of", "managed the project", "worked on", "helped with",
+  "was responsible for", "did a lot", "drove results", "made an impact",
+  "streamlined", "improved"
+];
+
+function loadProbeSetting() {
+  try {
+    const saved = localStorage.getItem(INTERVIEW_PROBES_KEY);
+    if (["gentle", "standard", "off"].includes(saved)) return saved;
+  } catch { /* Gentle default below. */ }
+  return "gentle";
+}
+
+function restoreProbeSetting() {
+  if (!el.interviewProbes) return;
+  el.interviewProbes.value = loadProbeSetting();
+}
+
+function probeLimitsFor(setting) {
+  return PROBE_LIMITS[setting] || PROBE_LIMITS.gentle;
+}
+
+// Pure: does this text contain a vague claim? Returns the phrase that
+// appears first in the text, or null.
+function findVaguePhrase(text) {
+  const lower = ` ${String(text || "").toLowerCase().replace(/[^a-z0-9' ]+/g, " ")} `;
+  let best = null;
+  let bestIndex = Infinity;
+  PROBE_VAGUE_PHRASES.forEach((phrase) => {
+    const index = lower.indexOf(` ${phrase} `);
+    if (index !== -1 && index < bestIndex) { best = phrase; bestIndex = index; }
+  });
+  return best;
+}
+
+// Pure: the built-in probe for a trigger. Used when no API key is
+// configured, when the AI call is slow, or when it returns nothing usable.
+function ruleProbeText(trigger, detail) {
+  if (trigger === "pause") return "Take your time — could you add an example to that?";
+  if (trigger === "ramble") return "Great detail — can you wrap this one up with the result?";
+  if (detail?.phrase) return `You mentioned "${detail.phrase}" — could you give a concrete example?`;
+  return "Could you give a specific example of that?";
+}
+
+// Pure: validate AI probe text. Rejects anything that is not a short
+// question, and anything that mostly repeats the question being answered
+// (a probe must never be the upcoming follow-up in disguise).
+function cleanProbeText(text, currentQuestion) {
+  if (typeof text !== "string") return null;
+  const cleaned = text.trim().replace(/^["“]+|["”]+$/g, "").trim();
+  if (cleaned.length < 8 || cleaned.length > 160) return null;
+  if (/[{}]/.test(cleaned) || /json/i.test(cleaned)) return null;
+  if (!cleaned.includes("?")) return null;
+  if (currentQuestion && probeWordOverlap(cleaned, currentQuestion) > 0.7) return null;
+  return cleaned;
+}
+
+function probeWordOverlap(a, b) {
+  const wordsA = new Set(String(a).toLowerCase().match(/\b[a-z]{3,}\b/g) || []);
+  const wordsB = new Set(String(b).toLowerCase().match(/\b[a-z]{3,}\b/g) || []);
+  if (!wordsA.size || !wordsB.size) return 0;
+  let shared = 0;
+  wordsA.forEach((word) => { if (wordsB.has(word)) shared += 1; });
+  return shared / Math.min(wordsA.size, wordsB.size);
+}
+
+// Pure: are the hard limits satisfied for one more probe right now?
+function probeAllowed(runtime, limits, elapsedSeconds) {
+  if (!runtime || !limits) return false;
+  if (runtime.probes.length >= limits.maxProbes) return false;
+  if (elapsedSeconds < limits.minStartSeconds) return false;
+  if (runtime.probes.length && performance.now() - runtime.lastProbeAtMs < limits.minGapSeconds * 1000) return false;
+  return true;
+}
+
+// Pure: a small, safe copy of the probes for storage on a turn (at most 4,
+// text capped, partial transcript trimmed). The partial is the user's own
+// answer text, already stored on the turn itself.
+function cleanProbeList(probes) {
+  if (!Array.isArray(probes)) return [];
+  return probes.slice(0, 4).map((probe) => ({
+    at: Math.max(0, Number(probe.at) || 0),
+    trigger: ["pause", "vague", "ramble"].includes(probe.trigger) ? probe.trigger : "pause",
+    text: String(probe.text || "").slice(0, 160),
+    partial: String(probe.partial || "").slice(0, 300),
+    source: probe.source === "ai" ? "ai" : "rule"
+  }));
+}
+
+// Pure: one-line history summary for interview sessions with probes.
+function interviewProbeSummary(item) {
+  if (!item?.interview) return "";
+  const count = (item.interview.turns || []).reduce(
+    (sum, turn) => sum + (Array.isArray(turn.probes) ? turn.probes.length : 0), 0);
+  return count ? ` - ${count} interviewer probe${count === 1 ? "" : "s"}` : "";
+}
+
+function resetInterviewProbes() {
+  state.probe = {
+    probes: [],
+    lastProbeAtMs: 0,
+    silenceStretchId: null,
+    rambleFired: false,
+    vagueFired: [],
+    lastCheckedLength: 0,
+    chipTimerId: null
+  };
+  hideProbeChip();
+}
+
+// Called on every live-transcript update while recording an interview
+// answer. Only the vague-claim trigger lives here — pause and ramble are
+// checked on the 1s timer tick, where silence and elapsed time are known.
+function noteInterviewTranscript(live) {
+  const interview = state.interview;
+  const runtime = state.probe;
+  if (!interview || interview.status !== "recording" || !runtime) return;
+  if (probeLimitsFor(interview.probeSetting || "gentle").vague === false) {
+    runtime.lastCheckedLength = live.length;
+    return;
+  }
+  const scanFrom = Math.max(0, runtime.lastCheckedLength - 40);
+  const tail = live.slice(scanFrom);
+  runtime.lastCheckedLength = live.length;
+  const phrase = findVaguePhrase(tail);
+  if (!phrase || runtime.vagueFired.includes(phrase)) return;
+  const words = (live.match(wordRegex) || []).length;
+  if (words < 25) return;
+  runtime.vagueFired.push(phrase);
+  fireInterviewProbe("vague", { phrase });
+}
+
+// Called on the 1s timer tick while recording an interview answer.
+function checkInterviewProbes() {
+  const interview = state.interview;
+  const runtime = state.probe;
+  if (!interview || interview.status !== "recording" || !state.isRecording || !runtime) return;
+  if ((interview.probeSetting || "gentle") === "off") return;
+  if (!state.recognition) return; // No live transcript, no probes.
+  const limits = probeLimitsFor(interview.probeSetting || "gentle");
+  const elapsed = interview.answerStartedAt
+    ? Math.max(0, Math.round((Date.now() - interview.answerStartedAt) / 1000))
+    : 0;
+  if (!runtime.rambleFired && elapsed >= limits.rambleSeconds) {
+    runtime.rambleFired = true;
+    fireInterviewProbe("ramble", {});
+    return;
+  }
+  if (state.pauseSilenceSince !== null) {
+    const silenceSeconds = (performance.now() - state.pauseSilenceSince) / 1000;
+    const words = (el.interviewTranscript?.value.match(wordRegex) || []).length;
+    if (silenceSeconds >= limits.pauseSeconds && words >= 10
+      && runtime.silenceStretchId !== state.pauseSilenceSince) {
+      runtime.silenceStretchId = state.pauseSilenceSince;
+      fireInterviewProbe("pause", {});
+    }
+  }
+}
+
+async function fireInterviewProbe(trigger, detail) {
+  const interview = state.interview;
+  if (!interview || interview.status !== "recording" || !state.isRecording) return;
+  const setting = interview.probeSetting || "gentle";
+  if (setting === "off") return;
+  if (!state.recognition) return;
+  const limits = probeLimitsFor(setting);
+  const runtime = state.probe;
+  if (!runtime) return;
+  const elapsed = interview.answerStartedAt
+    ? Math.max(0, Math.round((Date.now() - interview.answerStartedAt) / 1000))
+    : 0;
+  if (!probeAllowed(runtime, limits, elapsed)) return;
+  const partial = String(el.interviewTranscript?.value || "").trim().slice(-1500);
+  const probe = {
+    at: elapsed,
+    trigger,
+    text: ruleProbeText(trigger, detail),
+    partial: partial.slice(0, 300),
+    source: "rule"
+  };
+  runtime.probes.push(probe);
+  runtime.lastProbeAtMs = performance.now();
+  showProbeChip(probe.text);
+  speakProbe(probe.text);
+  // Try to upgrade the wording with the AI probe service. The rule probe
+  // is already shown and spoken, so a slow or failed call changes nothing;
+  // a fast one swaps the chip text (not the spoken words) and the log.
+  const better = await requestProbeText(trigger, partial);
+  if (better && state.interview === interview && interview.status === "recording"
+    && runtime.probes[runtime.probes.length - 1] === probe
+    && el.probeChip && !el.probeChip.hidden) {
+    probe.text = better;
+    probe.source = "ai";
+    el.probeChipText.textContent = better;
+  }
+}
+
+// One probe-generation attempt, raced against a short timer. Returns the
+// cleaned AI text, or null when the call is slow, fails, or unusable.
+async function requestProbeText(trigger, partial) {
+  const interview = state.interview;
+  if (!interview?.currentQuestion) return null;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), PROBE_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch("/api/interview/probe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        question: interview.currentQuestion.question,
+        partialTranscript: partial,
+        trigger,
+        position: interview.config?.position || ""
+      }),
+      signal: controller.signal
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) return null;
+    return cleanProbeText(data.probe, interview.currentQuestion.question);
+  } catch { return null; }
+  finally { clearTimeout(timeoutId); }
+}
+
+function showProbeChip(text) {
+  if (!el.probeChip || !el.probeChipText) return;
+  el.probeChipText.textContent = text;
+  el.probeChip.hidden = false;
+  const runtime = state.probe;
+  if (runtime) {
+    if (runtime.chipTimerId) clearTimeout(runtime.chipTimerId);
+    runtime.chipTimerId = setTimeout(() => hideProbeChip(), 7000);
+  }
+}
+
+function hideProbeChip() {
+  if (el.probeChip) el.probeChip.hidden = true;
+  const runtime = state.probe;
+  if (runtime?.chipTimerId) {
+    clearTimeout(runtime.chipTimerId);
+    runtime.chipTimerId = null;
+  }
+}
+
+function speakProbe(text) {
+  if (!("speechSynthesis" in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1;
+    utterance.pitch = 1;
+    window.speechSynthesis.speak(utterance);
+  } catch { /* Spoken probes are optional. */ }
+}
+
+function cancelProbeSpeech() {
+  try { window.speechSynthesis?.cancel(); } catch { /* Nothing to stop. */ }
+}
+
 function transitionInterview(next) {
   const interview = state.interview;
   if (!interview || interview.status === next) return Boolean(interview);
@@ -5774,6 +6079,10 @@ async function startInterviewSession() {
   try {
     const resumeData = file ? arrayBufferToBase64(await file.arrayBuffer()) : "";
     const durationMinutes = Number(el.interviewDuration.value) || 20;
+    const probeSetting = ["gentle", "standard", "off"].includes(el.interviewProbes?.value)
+      ? el.interviewProbes.value
+      : loadProbeSetting();
+    try { localStorage.setItem(INTERVIEW_PROBES_KEY, probeSetting); } catch { /* Setting stays in memory. */ }
     state.interview = {
       sessionId: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
       status: "ready",
@@ -5806,7 +6115,8 @@ async function startInterviewSession() {
       transcriptionController: null,
       requestPromise: null,
       transcriptionPromise: null,
-      retryAction: "start"
+      retryAction: "start",
+      probeSetting
     };
     interviewCreated = true;
     await generateInterviewOpening();
@@ -6107,6 +6417,9 @@ async function submitInterviewTurn(options = {}) {
   // on this device). The key is metadata only — the audio itself stays in
   // IndexedDB and is never synced.
   interview.pendingTurn.audioKey = skipped ? null : (interview.pendingAudioKey || null);
+  // Attach this answer's mid-answer probes (already capped and cleaned).
+  // A skipped answer keeps none; a retried submit re-reads the same list.
+  interview.pendingTurn.probes = skipped ? [] : cleanProbeList(state.probe?.probes);
   if (!transitionInterview("evaluating")) return;
   interview.retryAction = "continue";
   renderInterviewRoom();
@@ -6234,7 +6547,7 @@ function renderInterviewRoom() {
   }).join("");
   el.roomTurnCount.textContent = `${interview.turns.length} ${interview.turns.length === 1 ? "turn" : "turns"}`;
   el.roomTurnHistory.innerHTML = interview.turns.length ? interview.turns.slice().reverse().map((turn, index) => `
-    <article class="room-turn"><strong>${escapeHtml(turn.question.question)}</strong><p>${escapeHtml(turn.skipped ? "Skipped" : turn.transcript || "No transcript saved.")}</p></article>
+    <article class="room-turn"><strong>${escapeHtml(turn.question.question)}</strong><p>${escapeHtml(turn.skipped ? "Skipped" : turn.transcript || "No transcript saved.")}</p>${Array.isArray(turn.probes) && turn.probes.length ? `<p class="room-turn-probes">${turn.probes.length} interviewer probe${turn.probes.length === 1 ? "" : "s"} — ${escapeHtml(turn.probes.map((probe) => probe.text).join(" · "))}</p>` : ""}</article>
   `).join("") : '<p class="room-empty">Your completed answers will appear here.</p>';
   el.startAnswer.hidden = !(status === "asking_question" && !reviewReady) && !(status === "error" && interview.retryAction === "record");
   el.startAnswer.textContent = status === "error" && interview.retryAction === "record" ? "Try again" : "Start answer";
@@ -6278,6 +6591,8 @@ async function finishInterview(reason) {
   if (state.isRecording) stopRecording(false);
   clearInterval(interview.elapsedTimer);
   interview.elapsedTimer = null;
+  cancelProbeSpeech();
+  hideProbeChip();
   if (interview.requestController) interview.requestController.abort();
   if (interview.transcriptionController) interview.transcriptionController.abort();
   releaseMicrophone();
@@ -6374,6 +6689,7 @@ function renderInterviewReportTurns(turns) {
         <section class="turn-report-question"><h3>Question</h3><p>${escapeHtml(question.question || "Question unavailable.")}</p></section>
         <section class="turn-report-answer"><h3>Your answer</h3><p>${escapeHtml(turn.skipped ? "This question was skipped." : turn.transcript || "No answer transcript was saved.")}</p></section>
         ${turn.evaluation?.feedback ? `<section class="turn-report-feedback"><h3>Interviewer feedback</h3><p>${escapeHtml(turn.evaluation.feedback)}</p></section>` : ""}
+        ${Array.isArray(turn.probes) && turn.probes.length ? `<section class="turn-report-probes"><h3>Interviewer probes · ${turn.probes.length}</h3><ul>${turn.probes.map((probe) => `<li>${escapeHtml(probe.text)} <span>— ${Math.round(Number(probe.at) || 0)}s into your answer · ${escapeHtml(probe.trigger)}${probe.partial ? ` · after: “${escapeHtml(String(probe.partial).slice(0, 120))}”` : ""}</span></li>`).join("")}</ul></section>` : ""}
       </div>
     </article>`;
   }).join("");
