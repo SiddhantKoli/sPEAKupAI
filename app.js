@@ -987,6 +987,14 @@ function updateDrillLive(text) {
   }
 
   if (drill.id === "pace") {
+    // Typed answers have no speaking pace: typing speed is not talking
+    // speed, so the live meter shows a dash instead of a nonsense WPM.
+    if (state.typedOnly) {
+      if (el.drillLiveMetric) el.drillLiveMetric.textContent = "—";
+      if (el.drillLiveDetail) el.drillLiveDetail.textContent = "Pace isn't measured for typed answers — typing speed isn't speaking pace.";
+      setDrillLiveStatus("");
+      return;
+    }
     const { words, wpm } = liveWpm(liveText);
     if (el.drillLiveMetric) el.drillLiveMetric.textContent = `${wpm} WPM`;
     if (el.drillLiveDetail) {
@@ -1017,7 +1025,7 @@ function updateDrillLive(text) {
 // standard rubric and metrics, so history, progress and the 25-session cap
 // treat a drill exactly like a practice session; result.drill only adds the
 // drill block shown on the results page.
-function attachDrillFeedback(result, transcript, duration) {
+function attachDrillFeedback(result, transcript, duration, isTyped) {
   const drill = state.drill;
   if (!drill) return;
   const words = (String(transcript || "").match(wordRegex) || []).length;
@@ -1041,6 +1049,18 @@ function attachDrillFeedback(result, transcript, duration) {
   }
 
   if (drill.id === "pace") {
+    // A typed answer has no speaking pace to judge — typing speed is not
+    // talking speed, so Pace Setter never condemns a typed round for it.
+    if (isTyped) {
+      result.drill = {
+        id: "pace",
+        title: "Pace Setter",
+        headline: "Pace isn't scored for typed answers.",
+        lines: ["Typing speed isn't speaking pace, so this round has no pace verdict — use the microphone to practise your pace."],
+        footer: `${words} words typed.`
+      };
+      return;
+    }
     const wpm = Number.isFinite(result.metrics?.wpm)
       ? result.metrics.wpm
       : Math.round((words / Math.max(duration, 1)) * 60);
@@ -1185,6 +1205,15 @@ function getActivePack() {
 }
 
 function setPack(id) {
+  // If packs.js failed to load (e.g. the file was not deployed), say so
+  // instead of silently dropping the pick: with no pack module there is no
+  // pack to draw from, and the user should know why.
+  if (id && !window.SpeakUpPacks) {
+    state.activePackId = null;
+    selectChoice("[data-pack]", "data-pack", "");
+    if (el.packHint) el.packHint.textContent = "Question packs couldn't load — reload the page and try again.";
+    return;
+  }
   const pack = id ? window.SpeakUpPacks?.getPack(id) || null : null;
   state.activePackId = pack ? pack.id : null;
   selectChoice("[data-pack]", "data-pack", state.activePackId || "");
@@ -1230,6 +1259,18 @@ function isPlanItemDone(item, todayKey) {
 function renderDailyPlan() {
   if (!el.dailyPlanList) return;
   const todayKey = localDayKey(new Date());
+  // If packs.js failed to load, say so plainly instead of rendering an
+  // empty plan ("0 of 0 done") that looks like there is nothing to do.
+  if (!window.SpeakUpPacks) {
+    if (el.dailyPlanDate) {
+      el.dailyPlanDate.textContent = new Intl.DateTimeFormat(undefined, {
+        weekday: "short", month: "short", day: "numeric"
+      }).format(new Date());
+    }
+    el.dailyPlanList.innerHTML = `<p class="plan-load-error">Today's plan couldn't load — reload the page and try again.</p>`;
+    if (el.dailyPlanProgress) el.dailyPlanProgress.textContent = "Today's plan couldn't load.";
+    return;
+  }
   const plan = getDailyPlan();
   if (el.dailyPlanDate) {
     el.dailyPlanDate.textContent = new Intl.DateTimeFormat(undefined, {
@@ -1477,6 +1518,10 @@ function clearTypedMode() {
   document.body.classList.remove("typed-mode");
   if (el.typedAnswer) el.typedAnswer.hidden = true;
   if (el.typedAnswerError) el.typedAnswerError.textContent = "";
+  // The drill panel is shown again by showDrillLive() when a drill round
+  // starts; hiding it here keeps a finished typed drill from leaking its
+  // panel into the next round.
+  if (el.drillLive) el.drillLive.hidden = true;
 }
 
 async function beginSession() {
@@ -1560,6 +1605,16 @@ function beginTypedSession() {
   }
   if (el.typedAnswer) el.typedAnswer.hidden = false;
   showPage("speaking");
+  // A drill keeps its live panel while typing, too: the filler count and
+  // structure steps are read from the typed text as it is written. The
+  // pace meter is replaced by a typed note (see updateDrillLive).
+  if (state.drill) {
+    showDrillLive();
+    if (el.typedTranscript) {
+      el.typedTranscript.oninput = () => updateDrillLive(el.typedTranscript.value);
+      updateDrillLive(el.typedTranscript.value);
+    }
+  }
   if (el.typedTranscript) el.typedTranscript.focus();
 }
 
@@ -2748,6 +2803,12 @@ function deepAnalysisSectionHtml(deepAnalysis) {
 // ==== end deeper speech analysis ====
 
 async function evaluateCurrentSpeech() {
+  // Snapshot this before clearTypedMode() drops it: a typed answer is
+  // writing, not speech, so it must never be scored on speaking pace.
+  // Typing speed (or a paste) says nothing about how fast someone talks —
+  // the live site scored an 84-word typed answer as a 6-second speech,
+  // 840 WPM. Typed rounds get wpm: null everywhere below instead.
+  const wasTyped = state.typedOnly;
   clearTypedMode();
   const transcript = sanitizeTranscript(el.transcript.value);
   if (!transcript) {
@@ -2780,7 +2841,8 @@ async function evaluateCurrentSpeech() {
       body: JSON.stringify({
         transcript,
         challenge: state.challenge,
-        duration
+        duration,
+        typed: wasTyped
       }),
       signal: controller.signal
     });
@@ -2788,7 +2850,7 @@ async function evaluateCurrentSpeech() {
     const result = await response.json();
 
     if (!response.ok) {
-      completeLocalEvaluation(transcript, duration, result.error || "API analysis unavailable. Used local scoring instead.");
+      completeLocalEvaluation(transcript, duration, result.error || "API analysis unavailable. Used local scoring instead.", wasTyped);
       return;
     }
 
@@ -2797,6 +2859,7 @@ async function evaluateCurrentSpeech() {
       date: new Date().toISOString(),
       challenge: state.challenge,
       transcript,
+      typed: wasTyped,
       overall: result.overall,
       scores: result.scores,
       strengths: result.strengths,
@@ -2806,12 +2869,13 @@ async function evaluateCurrentSpeech() {
       metrics: {
         duration,
         words: (transcript.match(wordRegex) || []).length,
-        wpm: Math.round(((transcript.match(wordRegex) || []).length / duration) * 60)
+        // Typed answers have no speaking pace to measure.
+        wpm: wasTyped ? null : Math.round(((transcript.match(wordRegex) || []).length / duration) * 60)
       },
       deepAnalysis: buildDeepAnalysis(transcript, state.pauseSamples)
     };
 
-    attachDrillFeedback(finalResult, transcript, duration);
+    attachDrillFeedback(finalResult, transcript, duration, wasTyped);
     saveAttempt(finalResult);
     renderProgress();
     renderHistory();
@@ -2821,16 +2885,16 @@ async function evaluateCurrentSpeech() {
     const message = error.name === "AbortError"
       ? "API analysis timed out. Used local scoring instead."
       : "API analysis unavailable. Used local scoring instead.";
-    completeLocalEvaluation(transcript, duration, message);
+    completeLocalEvaluation(transcript, duration, message, wasTyped);
   } finally {
     if (el.evaluate) el.evaluate.disabled = false;
   }
 }
 
-function completeLocalEvaluation(transcript, duration, message) {
-  const localResult = evaluateTranscript(transcript, duration, state.challenge, state.pauseSamples);
+function completeLocalEvaluation(transcript, duration, message, isTyped) {
+  const localResult = evaluateTranscript(transcript, duration, state.challenge, state.pauseSamples, isTyped);
   localResult.provider = "local";
-  attachDrillFeedback(localResult, transcript, duration);
+  attachDrillFeedback(localResult, transcript, duration, isTyped);
   saveAttempt(localResult);
   renderProgress();
   renderHistory();
@@ -2851,7 +2915,7 @@ function labelForProvider(provider) {
   return labels[provider] || "the configured API";
 }
 
-function evaluateTranscript(transcript, duration, challenge, pauseDurations) {
+function evaluateTranscript(transcript, duration, challenge, pauseDurations, isTyped) {
   const spokenText = removeTranscriptMarkers(transcript);
   const words = spokenText.match(wordRegex) || [];
   const lower = spokenText.toLowerCase();
@@ -2861,7 +2925,10 @@ function evaluateTranscript(transcript, duration, challenge, pauseDurations) {
     const matches = lower.match(regexp);
     return count + (matches ? matches.length : 0);
   }, 0);
-  const wpm = Math.round((words.length / Math.max(duration, 1)) * 60);
+  // Typed answers have no speaking pace: typing (or pasting) speed is not
+  // how fast someone talks, so WPM stays null and fluency is not penalised
+  // for pace. duration is still recorded — it is the typing time.
+  const wpm = isTyped ? null : Math.round((words.length / Math.max(duration, 1)) * 60);
   const promptTerms = new Set((challenge?.text.toLowerCase().match(promptTermRegex) || []).map((term) => term.trim()));
   const relevanceHits = [...promptTerms].reduce((count, term) => count + (lower.includes(term) ? 1 : 0), 0);
   const transitionHits = transitionTerms.reduce((count, term) => count + (lower.includes(term) ? 1 : 0), 0);
@@ -2872,7 +2939,9 @@ function evaluateTranscript(transcript, duration, challenge, pauseDurations) {
   const relevance = clampScore(5 + Math.min(3, relevanceHits * 1.4) + (words.length > 35 ? 0.8 : 0));
   const coherence = clampScore(4.5 + transitionHits * 0.8 + (sentences.length >= 3 ? 0.8 : 0));
   const vocabulary = clampScore(4.6 + (uniqueWords.size / Math.max(words.length, 1)) * 4.2 + (words.length > 80 ? 0.5 : 0));
-  const fluency = clampScore(8.2 - fillerCount * 0.28 - pacePenalty(wpm));
+  const fluency = isTyped
+    ? clampScore(8.2 - fillerCount * 0.28)
+    : clampScore(8.2 - fillerCount * 0.28 - pacePenalty(wpm));
   const structure = clampScore(4.8 + (sentences.length >= 3 ? 1 : 0) + (conclusionHit ? 1.2 : 0) + transitionHits * 0.45);
   const argument = challenge?.mode === "debate"
     ? clampScore(4.5 + transitionHits * 0.55 + (exampleHit ? 1 : 0) + (/counter|although|while|opponent/i.test(transcript) ? 1 : 0))
@@ -2906,6 +2975,7 @@ function evaluateTranscript(transcript, duration, challenge, pauseDurations) {
     date: new Date().toISOString(),
     challenge,
     transcript,
+    typed: Boolean(isTyped),
     scores,
     overall,
     metrics: {
@@ -3023,7 +3093,9 @@ function renderResult(result) {
       : "No answers evaluated; no score was added to Progress.";
   } else {
     el.scoreSummary.textContent = hasSpeech
-      ? `${wordsCount} words, ${wpmValue} WPM, ${fillersValue} filler words.${source}`
+      ? wpmValue == null
+        ? `${wordsCount} words, pace not measured (typed answer), ${fillersValue} filler words.${source}`
+        : `${wordsCount} words, ${wpmValue} WPM, ${fillersValue} filler words.${source}`
       : "No usable speech was transcribed. Check your microphone before trying again.";
   }
   el.rubricGrid.innerHTML = Object.entries(result.scores || {}).map(([key, value]) => `
@@ -4259,7 +4331,7 @@ function compareCard(item, position) {
       <div class="compare-metrics">
         ${compareMetricRow("Duration", metrics.duration !== undefined ? `${metrics.duration}s` : null)}
         ${compareMetricRow("Words", metrics.words)}
-        ${compareMetricRow("Pace", metrics.wpm !== undefined ? `${metrics.wpm} WPM` : null)}
+        ${compareMetricRow("Pace", metrics.wpm != null ? `${metrics.wpm} WPM` : null)}
         ${compareMetricRow("Fillers", metrics.fillerCount)}
       </div>
       <div class="rubric-grid">${rubric}</div>
