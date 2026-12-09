@@ -328,10 +328,17 @@ const state = {
   // interview session) and read when the attempt is evaluated.
   pauseSamples: [],
   pauseSilenceSince: null,
+  // Mid-answer interviewer probes: runtime only, reset at the start of
+  // each recorded answer. The logged probes move onto the submitted turn.
+  probe: null,
   isRecording: false,
   autoEvaluateAfterStop: false,
   typedOnly: false,
   drill: null,
+  // Live coach run for the current practice round (null when inactive).
+  // Created by showLiveCoach at the start of a round, consumed by
+  // attachLiveCoachFeedback when the round is evaluated.
+  liveCoach: null,
   timerId: null,
   prepId: null,
   tumblerFrame: null,
@@ -417,6 +424,7 @@ const el = {
   interviewExperience: document.querySelector("#interviewExperience"),
   interviewDifficulty: document.querySelector("#interviewDifficulty"),
   interviewDuration: document.querySelector("#interviewDuration"),
+  interviewProbes: document.querySelector("#interviewProbes"),
   startInterview: document.querySelector("#startInterview"),
   resumeInterviewDraft: document.querySelector("#resumeInterviewDraft"),
   interviewFormError: document.querySelector("#interviewFormError"),
@@ -447,6 +455,9 @@ const el = {
   roomTurnCount: document.querySelector("#roomTurnCount"),
   roomTurnHistory: document.querySelector("#roomTurnHistory"),
   roomToast: document.querySelector("#roomToast"),
+  probeChip: document.querySelector("#probeChip"),
+  probeChipText: document.querySelector("#probeChipText"),
+  probeChipDismiss: document.querySelector("#probeChipDismiss"),
   tumblerTrack: document.querySelector("#tumblerTrack"),
   tumblerHint: document.querySelector("#tumblerHint"),
   prepTopic: document.querySelector("#prepTopic"),
@@ -463,6 +474,14 @@ const el = {
   drillResult: document.querySelector("#drillResult"),
   drillResultTitle: document.querySelector("#drillResultTitle"),
   drillResultBody: document.querySelector("#drillResultBody"),
+  liveCoach: document.querySelector("#liveCoach"),
+  liveCoachText: document.querySelector("#liveCoachText"),
+  liveCoachMute: document.querySelector("#liveCoachMute"),
+  liveCoachToggle: document.querySelector("#liveCoachToggle"),
+  liveCoachVoice: document.querySelector("#liveCoachVoice"),
+  liveCoachQuiet: document.querySelector("#liveCoachQuiet"),
+  liveCoachResult: document.querySelector("#liveCoachResult"),
+  liveCoachResultBody: document.querySelector("#liveCoachResultBody"),
   navDrills: document.querySelector("#navDrills"),
   transcript: document.querySelector("#transcript"),
   evaluate: document.querySelector("#evaluate"),
@@ -873,6 +892,16 @@ const DRILL_DURATION = 60;
 const DRILL_PACE_MIN = 120;
 const DRILL_PACE_MAX = 160;
 
+// Live coach: nudges while speaking, reusing the drills' live filler/WPM
+// math and the waveform analyser's silence detection. All client-side;
+// no new network calls. Thresholds are reasoned heuristics, not calibrated
+// against a real mic yet.
+const LIVE_COACH_SETTINGS_KEY = "speakup-live-coach-v1";
+const LIVE_COACH_PACE_MIN = 120;
+const LIVE_COACH_PACE_MAX = 160;
+const LIVE_COACH_WPM_WINDOW_MS = 15000;
+const LIVE_COACH_MAX_LOGGED = 12;
+
 const DRILL_STRUCTURE_STEPS = [
   { id: "point", label: "Point", hint: "State your main point up front", pattern: /(my point is|i think|i believe|in my opinion|in my view|the way i see it)/i },
   { id: "reason", label: "Reason", hint: "Give a reason — “because…”", pattern: /(because|since|the reason is|that is why|so that)/i },
@@ -987,6 +1016,14 @@ function updateDrillLive(text) {
   }
 
   if (drill.id === "pace") {
+    // Typed answers have no speaking pace: typing speed is not talking
+    // speed, so the live meter shows a dash instead of a nonsense WPM.
+    if (state.typedOnly) {
+      if (el.drillLiveMetric) el.drillLiveMetric.textContent = "—";
+      if (el.drillLiveDetail) el.drillLiveDetail.textContent = "Pace isn't measured for typed answers — typing speed isn't speaking pace.";
+      setDrillLiveStatus("");
+      return;
+    }
     const { words, wpm } = liveWpm(liveText);
     if (el.drillLiveMetric) el.drillLiveMetric.textContent = `${wpm} WPM`;
     if (el.drillLiveDetail) {
@@ -1017,7 +1054,7 @@ function updateDrillLive(text) {
 // standard rubric and metrics, so history, progress and the 25-session cap
 // treat a drill exactly like a practice session; result.drill only adds the
 // drill block shown on the results page.
-function attachDrillFeedback(result, transcript, duration) {
+function attachDrillFeedback(result, transcript, duration, isTyped) {
   const drill = state.drill;
   if (!drill) return;
   const words = (String(transcript || "").match(wordRegex) || []).length;
@@ -1041,6 +1078,18 @@ function attachDrillFeedback(result, transcript, duration) {
   }
 
   if (drill.id === "pace") {
+    // A typed answer has no speaking pace to judge — typing speed is not
+    // talking speed, so Pace Setter never condemns a typed round for it.
+    if (isTyped) {
+      result.drill = {
+        id: "pace",
+        title: "Pace Setter",
+        headline: "Pace isn't scored for typed answers.",
+        lines: ["Typing speed isn't speaking pace, so this round has no pace verdict — use the microphone to practise your pace."],
+        footer: `${words} words typed.`
+      };
+      return;
+    }
     const wpm = Number.isFinite(result.metrics?.wpm)
       ? result.metrics.wpm
       : Math.round((words / Math.max(duration, 1)) * 60);
@@ -1076,6 +1125,223 @@ function attachDrillFeedback(result, transcript, duration) {
   }
 }
 
+// ==========================================
+// Live coach: nudges while speaking.
+// Runs only in normal practice rounds (not drills — they already have
+// their own live panel — and not interview answers). Detectors feed
+// candidates into a queue; flushLiveCoachNudges shows at most one per
+// flush, highest priority first (pace, then fillers, then pauses), and
+// every candidate is logged to the timeline whether it was shown or not
+// (muted, quiet mode, or past the per-round shown cap).
+// ==========================================
+const LIVE_COACH_DEFAULTS = { enabled: true, intensity: "gentle", voice: false, quiet: false };
+
+function loadLiveCoachSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LIVE_COACH_SETTINGS_KEY) || "null");
+    if (!saved || typeof saved !== "object") return { ...LIVE_COACH_DEFAULTS };
+    return {
+      enabled: saved.enabled !== false,
+      intensity: saved.intensity === "standard" ? "standard" : "gentle",
+      voice: saved.voice === true,
+      quiet: saved.quiet === true
+    };
+  } catch {
+    return { ...LIVE_COACH_DEFAULTS };
+  }
+}
+
+function saveLiveCoachSettings(settings) {
+  try { localStorage.setItem(LIVE_COACH_SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Keep for this session only. */ }
+}
+
+function syncLiveCoachSettingsUI() {
+  const settings = loadLiveCoachSettings();
+  if (el.liveCoachToggle) {
+    el.liveCoachToggle.setAttribute("aria-pressed", String(settings.enabled));
+    el.liveCoachToggle.textContent = settings.enabled ? "Live coach on" : "Live coach off";
+  }
+  document.querySelectorAll("[data-live-coach-intensity]").forEach((button) => {
+    button.setAttribute("aria-checked", String(button.dataset.liveCoachIntensity === settings.intensity));
+  });
+  if (el.liveCoachVoice) el.liveCoachVoice.checked = settings.voice;
+  if (el.liveCoachQuiet) el.liveCoachQuiet.checked = settings.quiet;
+}
+
+function setLiveCoachEnabled(enabled) {
+  const settings = loadLiveCoachSettings();
+  settings.enabled = enabled;
+  saveLiveCoachSettings(settings);
+  syncLiveCoachSettingsUI();
+}
+
+function setLiveCoachIntensity(intensity) {
+  const settings = loadLiveCoachSettings();
+  settings.intensity = intensity === "standard" ? "standard" : "gentle";
+  saveLiveCoachSettings(settings);
+  syncLiveCoachSettingsUI();
+}
+
+// Fresh live-coach run for this round. Called from beginSpeaking, after
+// the drill panel is shown; drills and interviews never start it.
+function showLiveCoach() {
+  state.liveCoach = null;
+  hideLiveCoachChip();
+  const settings = loadLiveCoachSettings();
+  if (state.interview || state.drill || !settings.enabled) return;
+  state.liveCoach = {
+    active: true,
+    intensity: settings.intensity,
+    voice: settings.voice,
+    quiet: settings.quiet,
+    transcriptSupported: Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
+    startedAt: Date.now(),
+    nudges: [],
+    pending: { pace: null, filler: null, pause: null },
+    lastShownAt: 0,
+    lastFillerTotal: 0,
+    pauseNotified: false,
+    wordSamples: [],
+    muted: false
+  };
+}
+
+function stopLiveCoach() {
+  if (state.liveCoach) state.liveCoach.active = false;
+  hideLiveCoachChip();
+  try { window.speechSynthesis?.cancel(); } catch { /* Spoken nudges are optional. */ }
+}
+
+function showLiveCoachChip(text) {
+  if (!el.liveCoach || !el.liveCoachText) return;
+  el.liveCoachText.textContent = text;
+  el.liveCoach.hidden = false;
+}
+
+function hideLiveCoachChip() {
+  if (el.liveCoach) el.liveCoach.hidden = true;
+}
+
+function noteLiveCoachCandidate(type, text, detail, voiceText) {
+  const coach = state.liveCoach;
+  if (!coach || !coach.active) return;
+  coach.pending[type] = { at: Date.now(), text, detail, voiceText: voiceText || text };
+}
+
+function speakLiveCoachNudge(text) {
+  try {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    synth.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1.1;
+    synth.speak(utterance);
+  } catch { /* Spoken nudges are optional. */ }
+}
+
+function flushLiveCoachNudges() {
+  const coach = state.liveCoach;
+  if (!coach || !coach.active) return;
+  const now = Date.now();
+  for (const type of ["pace", "filler", "pause"]) {
+    const candidate = coach.pending[type];
+    if (!candidate) continue;
+    coach.pending[type] = null;
+    // A candidate that waited too long is stale — drop it; the next
+    // detector pass raises a fresh one if the problem persists.
+    if (now - candidate.at > 10000) continue;
+    const shownCount = coach.nudges.filter((nudge) => nudge.shown).length;
+    const cooldownMs = coach.intensity === "standard" ? 8000 : 12000;
+    const maxShown = coach.intensity === "standard" ? 6 : 4;
+    const canShow = !coach.muted && !coach.quiet && shownCount < maxShown && now - coach.lastShownAt >= cooldownMs;
+    if (coach.nudges.length < LIVE_COACH_MAX_LOGGED) {
+      coach.nudges.push({
+        t: Math.max(0, Math.round((now - coach.startedAt) / 1000)),
+        type,
+        text: candidate.text,
+        detail: candidate.detail,
+        shown: canShow
+      });
+    }
+    if (canShow) {
+      coach.lastShownAt = now;
+      showLiveCoachChip(candidate.text);
+      if (coach.voice) speakLiveCoachNudge(candidate.voiceText);
+    }
+    break; // One nudge per flush; the rest wait for the next pass.
+  }
+}
+
+// Live detectors, fed by the interim transcript (onresult + the 1s timer
+// tick) and by the waveform silence tracker. Without live transcription
+// only the pause detector can fire — pace and fillers need words.
+function updateLiveCoach(text) {
+  const coach = state.liveCoach;
+  if (!coach || !coach.active) return;
+  if (!coach.transcriptSupported) return;
+  const liveText = text ?? transcriptTarget().value ?? "";
+
+  // Pace: rolling words-per-minute over the last ~15 seconds.
+  const words = (String(liveText).match(wordRegex) || []).length;
+  const now = Date.now();
+  const samples = coach.wordSamples;
+  if (!samples.length || now - samples[samples.length - 1].t >= 800 || words - samples[samples.length - 1].words >= 3) {
+    samples.push({ t: now, words });
+  }
+  while (samples.length > 1 && now - samples[0].t > LIVE_COACH_WPM_WINDOW_MS) samples.shift();
+  if (samples.length >= 2) {
+    const first = samples[0];
+    const last = samples[samples.length - 1];
+    const windowSeconds = (last.t - first.t) / 1000;
+    const windowWords = last.words - first.words;
+    if (windowSeconds >= 5 && windowWords >= 10) {
+      const wpm = Math.round((windowWords / windowSeconds) * 60);
+      if (wpm > LIVE_COACH_PACE_MAX) {
+        noteLiveCoachCandidate("pace", `Slow down — ${wpm} WPM`, `Target ${LIVE_COACH_PACE_MIN}–${LIVE_COACH_PACE_MAX} WPM. Breathe between ideas.`, "Slow down");
+      } else if (wpm < LIVE_COACH_PACE_MIN) {
+        noteLiveCoachCandidate("pace", `Pick up the pace — ${wpm} WPM`, `Target ${LIVE_COACH_PACE_MIN}–${LIVE_COACH_PACE_MAX} WPM.`, "Pick up the pace");
+      }
+    }
+  }
+
+  // Fillers: fire when the count jumps since the last filler nudge.
+  const breakdown = countFillerBreakdown(liveText);
+  const total = breakdown.reduce((sum, item) => sum + item.count, 0);
+  const fillerThreshold = coach.intensity === "standard" ? 2 : 3;
+  if (total - coach.lastFillerTotal >= fillerThreshold && breakdown.length) {
+    const top = breakdown.slice().sort((a, b) => b.count - a.count)[0];
+    noteLiveCoachCandidate("filler", `${total} fillers — mostly “${top.filler}”`, `Try a silent pause instead of “${top.filler}”.`, "Pause instead");
+    coach.lastFillerTotal = total;
+  }
+
+  flushLiveCoachNudges();
+}
+
+// Attach the round's nudge timeline to the saved result and clear the
+// run state, so a stale timeline can never attach to a later attempt.
+function attachLiveCoachFeedback(result) {
+  const coach = state.liveCoach;
+  state.liveCoach = null;
+  if (!coach) return;
+  const shown = coach.nudges.filter((nudge) => nudge.shown);
+  const quiet = coach.nudges.length - shown.length;
+  result.liveCoach = {
+    enabled: true,
+    intensity: coach.intensity,
+    nudges: coach.nudges,
+    summary: coach.nudges.length === 0
+      ? "Live coach was on — no nudges needed."
+      : `${shown.length} nudge${shown.length === 1 ? "" : "s"} shown${quiet ? `, ${quiet} logged quietly` : ""}.`
+  };
+}
+
+function liveCoachSummaryLine(liveCoach) {
+  if (!liveCoach) return "";
+  if (!liveCoach.nudges?.length) return "live coach: clean round";
+  const shown = liveCoach.nudges.filter((nudge) => nudge.shown).length;
+  return `live coach: ${shown} nudge${shown === 1 ? "" : "s"}`;
+}
+
 function renderDrillResult(result) {
   if (!el.drillResult) return;
   const drill = result.drill;
@@ -1098,6 +1364,7 @@ function beginDrill(drillId) {
   if (!drill) return;
   clearTypedMode();
   clearDrill();
+  state.liveCoach = null;
   state.drill = drill;
   state.challenge = {
     mode: "drill",
@@ -1185,6 +1452,15 @@ function getActivePack() {
 }
 
 function setPack(id) {
+  // If packs.js failed to load (e.g. the file was not deployed), say so
+  // instead of silently dropping the pick: with no pack module there is no
+  // pack to draw from, and the user should know why.
+  if (id && !window.SpeakUpPacks) {
+    state.activePackId = null;
+    selectChoice("[data-pack]", "data-pack", "");
+    if (el.packHint) el.packHint.textContent = "Question packs couldn't load — reload the page and try again.";
+    return;
+  }
   const pack = id ? window.SpeakUpPacks?.getPack(id) || null : null;
   state.activePackId = pack ? pack.id : null;
   selectChoice("[data-pack]", "data-pack", state.activePackId || "");
@@ -1230,6 +1506,18 @@ function isPlanItemDone(item, todayKey) {
 function renderDailyPlan() {
   if (!el.dailyPlanList) return;
   const todayKey = localDayKey(new Date());
+  // If packs.js failed to load, say so plainly instead of rendering an
+  // empty plan ("0 of 0 done") that looks like there is nothing to do.
+  if (!window.SpeakUpPacks) {
+    if (el.dailyPlanDate) {
+      el.dailyPlanDate.textContent = new Intl.DateTimeFormat(undefined, {
+        weekday: "short", month: "short", day: "numeric"
+      }).format(new Date());
+    }
+    el.dailyPlanList.innerHTML = `<p class="plan-load-error">Today's plan couldn't load — reload the page and try again.</p>`;
+    if (el.dailyPlanProgress) el.dailyPlanProgress.textContent = "Today's plan couldn't load.";
+    return;
+  }
   const plan = getDailyPlan();
   if (el.dailyPlanDate) {
     el.dailyPlanDate.textContent = new Intl.DateTimeFormat(undefined, {
@@ -1459,6 +1747,7 @@ async function loadVersionStamp() {
   } catch { /* Keep the static fallback stamp. */ }
 }
 checkTranscriptionKey();
+restoreProbeSetting();
 loadVersionStamp();
 el.tourDismiss?.addEventListener("click", dismissOnboardingTour);
 el.showTourAgain?.addEventListener("click", showOnboardingTour);
@@ -1477,11 +1766,16 @@ function clearTypedMode() {
   document.body.classList.remove("typed-mode");
   if (el.typedAnswer) el.typedAnswer.hidden = true;
   if (el.typedAnswerError) el.typedAnswerError.textContent = "";
+  // The drill panel is shown again by showDrillLive() when a drill round
+  // starts; hiding it here keeps a finished typed drill from leaking its
+  // panel into the next round.
+  if (el.drillLive) el.drillLive.hidden = true;
 }
 
 async function beginSession() {
   clearTypedMode();
   clearDrill();
+  state.liveCoach = null;
   if (!setupReady()) {
     setSetupStatus("Pick a difficulty, a section, and a time first.", true);
     return;
@@ -1530,6 +1824,9 @@ function beginTypedSession() {
     setSetupStatus("Pick a difficulty, a section, and a time first.", true);
     return;
   }
+  // Typed rounds have no live mic signals, so no live-coach run exists
+  // for them; clear any stale timeline from an abandoned mic round.
+  state.liveCoach = null;
   // A drill keeps its own prompt: the typed fallback must not regenerate a
   // practice challenge and lose the drill.
   if (state.drill) {
@@ -1560,6 +1857,16 @@ function beginTypedSession() {
   }
   if (el.typedAnswer) el.typedAnswer.hidden = false;
   showPage("speaking");
+  // A drill keeps its live panel while typing, too: the filler count and
+  // structure steps are read from the typed text as it is written. The
+  // pace meter is replaced by a typed note (see updateDrillLive).
+  if (state.drill) {
+    showDrillLive();
+    if (el.typedTranscript) {
+      el.typedTranscript.oninput = () => updateDrillLive(el.typedTranscript.value);
+      updateDrillLive(el.typedTranscript.value);
+    }
+  }
   if (el.typedTranscript) el.typedTranscript.focus();
 }
 
@@ -2085,6 +2392,7 @@ async function beginSpeaking() {
   showPage("speaking");
   setTopicDisplays(state.challenge.text);
   showDrillLive();
+  showLiveCoach();
   await startRecording();
 }
 
@@ -2160,6 +2468,7 @@ async function startRecording() {
     if (interviewRecording) {
       state.interview.answerStartedAt = Date.now();
       transitionInterview("recording");
+      resetInterviewProbes();
       state.isRecording = true;
       startWaveform(state.mediaStream);
       startSpeechRecognition();
@@ -2260,11 +2569,24 @@ function trackPauseSample(meanLevel) {
   const now = performance.now();
   if (meanLevel < PAUSE_SILENCE_LEVEL) {
     if (state.pauseSilenceSince === null) state.pauseSilenceSince = now;
+    // Live coach: a silence that stretches on gets one "keep going" nudge
+    // per quiet stretch. The pause itself is still recorded for the
+    // post-round analysis by the resume branch below.
+    const coach = state.liveCoach;
+    if (coach?.active && !coach.pauseNotified) {
+      const thresholdMs = (coach.intensity === "standard" ? 2 : 3) * 1000;
+      if (now - state.pauseSilenceSince >= thresholdMs) {
+        coach.pauseNotified = true;
+        noteLiveCoachCandidate("pause", "Long pause — keep going", "Pick up where you left off, or wrap up the point.", "Keep going");
+        flushLiveCoachNudges();
+      }
+    }
     return;
   }
   if (state.pauseSilenceSince === null) return;
   const seconds = (now - state.pauseSilenceSince) / 1000;
   state.pauseSilenceSince = null;
+  if (state.liveCoach) state.liveCoach.pauseNotified = false;
   if (seconds >= PAUSE_MIN_SECONDS) state.pauseSamples.push(round1(seconds));
 }
 
@@ -2320,6 +2642,8 @@ function startSpeechRecognition() {
     if (live) {
       transcriptTarget().value = live;
       updateDrillLive(live);
+      if (state.interview?.status === "recording") noteInterviewTranscript(live);
+      updateLiveCoach(live);
     }
   };
 
@@ -2355,10 +2679,12 @@ function startTimer() {
     state.remaining -= 1;
     if (timerTarget) timerTarget.textContent = formatTime(Math.max(state.remaining, 0));
     if (state.drill) updateDrillLive();
+    if (state.liveCoach?.active) updateLiveCoach();
     if (interviewRecording && state.remaining <= 10 && el.roomRecordingLabel) {
       el.roomRecordingLabel.textContent = `${Math.max(0, state.remaining)} SECONDS LEFT · RECORDING`;
       el.roomRecordingLabel.classList.add("is-warning");
     }
+    if (interviewRecording) checkInterviewProbes();
     if (state.remaining <= 0) stopRecording(true);
   }, 1000);
 }
@@ -2369,12 +2695,15 @@ function stopRecording(autoEvaluate) {
   const interviewRecording = Boolean(state.interview && state.interview.status === "recording");
   if (interviewRecording) {
     state.interview.recordedAnswerSeconds = Math.max(1, Math.round((Date.now() - state.interview.answerStartedAt) / 1000));
+    cancelProbeSpeech();
+    hideProbeChip();
     transitionInterview("transcribing");
     if (el.roomStateLabel) el.roomStateLabel.textContent = "Transcribing your answer…";
     if (el.transcriptState) el.transcriptState.textContent = "Finalizing transcript…";
     if (el.roomRecordingLabel) el.roomRecordingLabel.textContent = "TRANSCRIBING";
   }
   state.isRecording = false;
+  stopLiveCoach();
 
   if (state.recognition) {
     const recognition = state.recognition;
@@ -2748,6 +3077,12 @@ function deepAnalysisSectionHtml(deepAnalysis) {
 // ==== end deeper speech analysis ====
 
 async function evaluateCurrentSpeech() {
+  // Snapshot this before clearTypedMode() drops it: a typed answer is
+  // writing, not speech, so it must never be scored on speaking pace.
+  // Typing speed (or a paste) says nothing about how fast someone talks —
+  // the live site scored an 84-word typed answer as a 6-second speech,
+  // 840 WPM. Typed rounds get wpm: null everywhere below instead.
+  const wasTyped = state.typedOnly;
   clearTypedMode();
   const transcript = sanitizeTranscript(el.transcript.value);
   if (!transcript) {
@@ -2780,7 +3115,8 @@ async function evaluateCurrentSpeech() {
       body: JSON.stringify({
         transcript,
         challenge: state.challenge,
-        duration
+        duration,
+        typed: wasTyped
       }),
       signal: controller.signal
     });
@@ -2788,7 +3124,7 @@ async function evaluateCurrentSpeech() {
     const result = await response.json();
 
     if (!response.ok) {
-      completeLocalEvaluation(transcript, duration, result.error || "API analysis unavailable. Used local scoring instead.");
+      completeLocalEvaluation(transcript, duration, result.error || "API analysis unavailable. Used local scoring instead.", wasTyped);
       return;
     }
 
@@ -2797,6 +3133,7 @@ async function evaluateCurrentSpeech() {
       date: new Date().toISOString(),
       challenge: state.challenge,
       transcript,
+      typed: wasTyped,
       overall: result.overall,
       scores: result.scores,
       strengths: result.strengths,
@@ -2806,12 +3143,14 @@ async function evaluateCurrentSpeech() {
       metrics: {
         duration,
         words: (transcript.match(wordRegex) || []).length,
-        wpm: Math.round(((transcript.match(wordRegex) || []).length / duration) * 60)
+        // Typed answers have no speaking pace to measure.
+        wpm: wasTyped ? null : Math.round(((transcript.match(wordRegex) || []).length / duration) * 60)
       },
       deepAnalysis: buildDeepAnalysis(transcript, state.pauseSamples)
     };
 
-    attachDrillFeedback(finalResult, transcript, duration);
+    attachDrillFeedback(finalResult, transcript, duration, wasTyped);
+    attachLiveCoachFeedback(finalResult);
     saveAttempt(finalResult);
     renderProgress();
     renderHistory();
@@ -2821,16 +3160,17 @@ async function evaluateCurrentSpeech() {
     const message = error.name === "AbortError"
       ? "API analysis timed out. Used local scoring instead."
       : "API analysis unavailable. Used local scoring instead.";
-    completeLocalEvaluation(transcript, duration, message);
+    completeLocalEvaluation(transcript, duration, message, wasTyped);
   } finally {
     if (el.evaluate) el.evaluate.disabled = false;
   }
 }
 
-function completeLocalEvaluation(transcript, duration, message) {
-  const localResult = evaluateTranscript(transcript, duration, state.challenge, state.pauseSamples);
+function completeLocalEvaluation(transcript, duration, message, isTyped) {
+  const localResult = evaluateTranscript(transcript, duration, state.challenge, state.pauseSamples, isTyped);
   localResult.provider = "local";
-  attachDrillFeedback(localResult, transcript, duration);
+  attachDrillFeedback(localResult, transcript, duration, isTyped);
+  attachLiveCoachFeedback(localResult);
   saveAttempt(localResult);
   renderProgress();
   renderHistory();
@@ -2851,7 +3191,7 @@ function labelForProvider(provider) {
   return labels[provider] || "the configured API";
 }
 
-function evaluateTranscript(transcript, duration, challenge, pauseDurations) {
+function evaluateTranscript(transcript, duration, challenge, pauseDurations, isTyped) {
   const spokenText = removeTranscriptMarkers(transcript);
   const words = spokenText.match(wordRegex) || [];
   const lower = spokenText.toLowerCase();
@@ -2861,7 +3201,10 @@ function evaluateTranscript(transcript, duration, challenge, pauseDurations) {
     const matches = lower.match(regexp);
     return count + (matches ? matches.length : 0);
   }, 0);
-  const wpm = Math.round((words.length / Math.max(duration, 1)) * 60);
+  // Typed answers have no speaking pace: typing (or pasting) speed is not
+  // how fast someone talks, so WPM stays null and fluency is not penalised
+  // for pace. duration is still recorded — it is the typing time.
+  const wpm = isTyped ? null : Math.round((words.length / Math.max(duration, 1)) * 60);
   const promptTerms = new Set((challenge?.text.toLowerCase().match(promptTermRegex) || []).map((term) => term.trim()));
   const relevanceHits = [...promptTerms].reduce((count, term) => count + (lower.includes(term) ? 1 : 0), 0);
   const transitionHits = transitionTerms.reduce((count, term) => count + (lower.includes(term) ? 1 : 0), 0);
@@ -2872,7 +3215,9 @@ function evaluateTranscript(transcript, duration, challenge, pauseDurations) {
   const relevance = clampScore(5 + Math.min(3, relevanceHits * 1.4) + (words.length > 35 ? 0.8 : 0));
   const coherence = clampScore(4.5 + transitionHits * 0.8 + (sentences.length >= 3 ? 0.8 : 0));
   const vocabulary = clampScore(4.6 + (uniqueWords.size / Math.max(words.length, 1)) * 4.2 + (words.length > 80 ? 0.5 : 0));
-  const fluency = clampScore(8.2 - fillerCount * 0.28 - pacePenalty(wpm));
+  const fluency = isTyped
+    ? clampScore(8.2 - fillerCount * 0.28)
+    : clampScore(8.2 - fillerCount * 0.28 - pacePenalty(wpm));
   const structure = clampScore(4.8 + (sentences.length >= 3 ? 1 : 0) + (conclusionHit ? 1.2 : 0) + transitionHits * 0.45);
   const argument = challenge?.mode === "debate"
     ? clampScore(4.5 + transitionHits * 0.55 + (exampleHit ? 1 : 0) + (/counter|although|while|opponent/i.test(transcript) ? 1 : 0))
@@ -2906,6 +3251,7 @@ function evaluateTranscript(transcript, duration, challenge, pauseDurations) {
     date: new Date().toISOString(),
     challenge,
     transcript,
+    typed: Boolean(isTyped),
     scores,
     overall,
     metrics: {
@@ -3023,7 +3369,9 @@ function renderResult(result) {
       : "No answers evaluated; no score was added to Progress.";
   } else {
     el.scoreSummary.textContent = hasSpeech
-      ? `${wordsCount} words, ${wpmValue} WPM, ${fillersValue} filler words.${source}`
+      ? wpmValue == null
+        ? `${wordsCount} words, pace not measured (typed answer), ${fillersValue} filler words.${source}`
+        : `${wordsCount} words, ${wpmValue} WPM, ${fillersValue} filler words.${source}`
       : "No usable speech was transcribed. Check your microphone before trying again.";
   }
   el.rubricGrid.innerHTML = Object.entries(result.scores || {}).map(([key, value]) => `
@@ -3050,6 +3398,7 @@ function renderResult(result) {
     : "I could not assess this attempt because the transcript contained no usable speech. Check your microphone and record a short test before trying again.";
   renderDrillResult(result);
   renderDeepAnalysis(result);
+  renderLiveCoachResult(result);
   renderNextRep(result, hasSpeech && hasScore);
   if (el.resultKind) el.resultKind.textContent = result.interview ? "Interview report" : challenge.label || "Report";
   if (el.resultTopic) el.resultTopic.textContent = result.interview?.config?.position || challenge.text || "—";
@@ -3073,6 +3422,22 @@ function renderDeepAnalysis(result) {
     ? deepAnalysisSectionHtml(result.deepAnalysis)
     : "";
   el.deepAnalysis.hidden = !el.deepAnalysisBody.innerHTML;
+}
+
+function renderLiveCoachResult(result) {
+  if (!el.liveCoachResult || !el.liveCoachResultBody) return;
+  const coach = result.liveCoach;
+  if (!coach) {
+    el.liveCoachResult.hidden = true;
+    return;
+  }
+  el.liveCoachResult.hidden = false;
+  const nudges = Array.isArray(coach.nudges) ? coach.nudges : [];
+  el.liveCoachResultBody.innerHTML = `
+    <p class="live-coach-summary">${escapeHtml(coach.summary || "Live coach was on for this round.")}</p>
+    ${nudges.length
+      ? `<ol class="live-coach-timeline">${nudges.map((nudge) => `<li><span class="live-coach-time">${formatTime(Math.max(0, Math.round(nudge.t || 0)))}</span> — <strong>${escapeHtml(nudge.text || "")}</strong>${nudge.detail ? ` — ${escapeHtml(nudge.detail)}` : ""}${nudge.shown === false ? ` <em>(logged quietly)</em>` : ""}</li>`).join("")}</ol>`
+      : `<p class="live-coach-empty">No nudges needed — a clean round.</p>`}`;
 }
 
 function renderNextRep(result, hasAssessment) {
@@ -3581,6 +3946,15 @@ function buildPrintMarkup(result) {
   const deepAnalysis = hasSpeech && result.deepAnalysis
     ? `<section class="print-section"><h3>Deeper signals</h3>${deepAnalysisSectionHtml(result.deepAnalysis)}</section>`
     : "";
+  const probeTurns = result.interview
+    ? (result.interview.turns || []).map((turn, index) => ({ turn, index })).filter(({ turn }) => Array.isArray(turn.probes) && turn.probes.length)
+    : [];
+  const printProbes = probeTurns.length
+    ? `<section class="print-section"><h3>Interviewer probes</h3>${probeTurns.map(({ turn, index }) => `<p><strong>Question ${index + 1}:</strong> ${turn.probes.map((probe) => `${escapeHtml(probe.text)} (${Math.round(Number(probe.at) || 0)}s, ${escapeHtml(probe.trigger)})`).join("; ")}</p>`).join("")}</section>`
+    : "";
+  const liveCoach = result.liveCoach && Array.isArray(result.liveCoach.nudges) && result.liveCoach.nudges.length
+    ? `<section class="print-section"><h3>Live coach</h3><p>${escapeHtml(result.liveCoach.summary || "")}</p><ul>${result.liveCoach.nudges.map((nudge) => `<li>${formatTime(Math.max(0, Math.round(nudge.t || 0)))} — ${escapeHtml(nudge.text || "")}</li>`).join("")}</ul></section>`
+    : "";
 
   return `
     <header class="print-header">
@@ -3611,9 +3985,11 @@ function buildPrintMarkup(result) {
     </section>
     <section class="print-section"><h3>Rubric</h3><div class="print-rubric">${rubric}</div></section>
     ${deepAnalysis}
+    ${liveCoach}
     ${feedbackColumns ? `<section class="print-columns">${feedbackColumns}</section>` : ""}
     <section class="print-section print-advice"><h3>Coach's advice</h3><p>${escapeHtml(advice)}</p></section>
     ${transcript}
+    ${printProbes}
     <footer class="print-footer">Generated with SpeakUp AI</footer>
   `;
 }
@@ -4259,7 +4635,7 @@ function compareCard(item, position) {
       <div class="compare-metrics">
         ${compareMetricRow("Duration", metrics.duration !== undefined ? `${metrics.duration}s` : null)}
         ${compareMetricRow("Words", metrics.words)}
-        ${compareMetricRow("Pace", metrics.wpm !== undefined ? `${metrics.wpm} WPM` : null)}
+        ${compareMetricRow("Pace", metrics.wpm != null ? `${metrics.wpm} WPM` : null)}
         ${compareMetricRow("Fillers", metrics.fillerCount)}
       </div>
       <div class="rubric-grid">${rubric}</div>
@@ -4345,7 +4721,7 @@ function renderHistory() {
       </label>
       <div class="history-main">
         <strong>${escapeHtml(item.challenge.label)}: ${escapeHtml(item.challenge.text)}</strong>
-        <span>${new Date(item.date).toLocaleString()} - ${item.metrics.words} words - ${labelForProvider(item.provider || "local")}${deepAnalysisSummaryLine(item.deepAnalysis) ? ` - ${escapeHtml(deepAnalysisSummaryLine(item.deepAnalysis))}` : ""}</span>
+        <span>${new Date(item.date).toLocaleString()} - ${item.metrics.words} words - ${labelForProvider(item.provider || "local")}${deepAnalysisSummaryLine(item.deepAnalysis) ? ` - ${escapeHtml(deepAnalysisSummaryLine(item.deepAnalysis))}` : ""}${escapeHtml(interviewProbeSummary(item))}${liveCoachSummaryLine(item.liveCoach) ? ` - ${escapeHtml(liveCoachSummaryLine(item.liveCoach))}` : ""}</span>
         ${playButton}
       </div>
       <strong class="history-score">${Number.isFinite(item.overall) && item.overall > 0 ? `${item.overall.toFixed(1)}/10` : "Not scored"}</strong>
@@ -4708,6 +5084,22 @@ bindChoiceGroup("[data-difficulty]", (button) => setDifficulty(button.dataset.di
 bindChoiceGroup("[data-mode]", (button) => { if (state.activePackId) setPack(null); setMode(button.dataset.mode); });
 bindChoiceGroup("[data-duration]", (button) => setDuration(button.dataset.duration));
 bindChoiceGroup("[data-pack]", (button) => setPack(button.dataset.pack));
+bindChoiceGroup("[data-live-coach-intensity]", (button) => setLiveCoachIntensity(button.dataset.liveCoachIntensity));
+el.liveCoachToggle?.addEventListener("click", () => setLiveCoachEnabled(!loadLiveCoachSettings().enabled));
+el.liveCoachVoice?.addEventListener("change", () => {
+  const settings = loadLiveCoachSettings();
+  settings.voice = Boolean(el.liveCoachVoice.checked);
+  saveLiveCoachSettings(settings);
+});
+el.liveCoachQuiet?.addEventListener("change", () => {
+  const settings = loadLiveCoachSettings();
+  settings.quiet = Boolean(el.liveCoachQuiet.checked);
+  saveLiveCoachSettings(settings);
+});
+el.liveCoachMute?.addEventListener("click", () => {
+  if (state.liveCoach) state.liveCoach.muted = true;
+  hideLiveCoachChip();
+});
 
 el.startSession.addEventListener("click", beginSession);
 document.querySelectorAll("[data-drill]").forEach((button) => {
@@ -5188,6 +5580,7 @@ setTimeout(() => {
 }, 4000);
 loadReportLogo();
 restoreSetupPicks();
+syncLiveCoachSettingsUI();
 syncStartButton();
 renderProgress();
 renderHistory();
@@ -5502,6 +5895,7 @@ function initSplashScreen() {
 
   el.startInterview?.addEventListener("click", startInterviewSession);
   document.getElementById("startAnswer")?.addEventListener("click", beginInterviewAnswer);
+  el.probeChipDismiss?.addEventListener("click", () => { cancelProbeSpeech(); hideProbeChip(); });
   document.getElementById("endAnswer")?.addEventListener("click", () => stopRecording(true));
   document.getElementById("retryAnswer")?.addEventListener("click", beginInterviewAnswer);
   document.getElementById("submitAnswer")?.addEventListener("click", () => submitInterviewTurn());
@@ -5727,6 +6121,290 @@ const INTERVIEW_TRANSITIONS = {
   error: ["generating_question", "asking_question", "evaluating", "preparing_follow_up", "ready", "interview_complete"]
 };
 
+// ==========================================
+// Mid-answer interviewer probes
+// ==========================================
+// The interviewer interjects DURING a spoken answer — like a real
+// interviewer — instead of only asking the next question after the answer
+// ends. Probes fire from the live interim transcript and the mic analyser,
+// never from typed or mic-free answers, and never while the answer is
+// being evaluated. Everything here is client-side except one short
+// generation call to POST /api/interview/probe, raced against a 3s timer:
+// if the AI text is slow, the built-in rule probe is used instead, so a
+// probe never stalls the answer.
+const INTERVIEW_PROBES_KEY = "speakup-interview-probes-v1";
+const PROBE_FETCH_TIMEOUT_MS = 3000;
+
+// Per-answer limits. The brief's hard limits are max 2 probes per answer,
+// never in the first 10 seconds, at least 15 seconds between probes.
+// Gentle is stricter than that on every axis and skips vague-claim probes.
+const PROBE_LIMITS = {
+  gentle: { maxProbes: 1, minGapSeconds: 20, minStartSeconds: 15, pauseSeconds: 4, rambleSeconds: 75, vague: false },
+  standard: { maxProbes: 2, minGapSeconds: 15, minStartSeconds: 10, pauseSeconds: 3, rambleSeconds: 60, vague: true }
+};
+
+// Vague claims without a specific example behind them. Mirrored in
+// server.js (localProbe) so the server fallback can name the same phrase.
+const PROBE_VAGUE_PHRASES = [
+  "improved things", "made things better", "led the team", "handled it",
+  "took care of", "managed the project", "worked on", "helped with",
+  "was responsible for", "did a lot", "drove results", "made an impact",
+  "streamlined", "improved"
+];
+
+function loadProbeSetting() {
+  try {
+    const saved = localStorage.getItem(INTERVIEW_PROBES_KEY);
+    if (["gentle", "standard", "off"].includes(saved)) return saved;
+  } catch { /* Gentle default below. */ }
+  return "gentle";
+}
+
+function restoreProbeSetting() {
+  if (!el.interviewProbes) return;
+  el.interviewProbes.value = loadProbeSetting();
+}
+
+function probeLimitsFor(setting) {
+  return PROBE_LIMITS[setting] || PROBE_LIMITS.gentle;
+}
+
+// Pure: does this text contain a vague claim? Returns the phrase that
+// appears first in the text, or null.
+function findVaguePhrase(text) {
+  const lower = ` ${String(text || "").toLowerCase().replace(/[^a-z0-9' ]+/g, " ")} `;
+  let best = null;
+  let bestIndex = Infinity;
+  PROBE_VAGUE_PHRASES.forEach((phrase) => {
+    const index = lower.indexOf(` ${phrase} `);
+    if (index !== -1 && index < bestIndex) { best = phrase; bestIndex = index; }
+  });
+  return best;
+}
+
+// Pure: the built-in probe for a trigger. Used when no API key is
+// configured, when the AI call is slow, or when it returns nothing usable.
+function ruleProbeText(trigger, detail) {
+  if (trigger === "pause") return "Take your time — could you add an example to that?";
+  if (trigger === "ramble") return "Great detail — can you wrap this one up with the result?";
+  if (detail?.phrase) return `You mentioned "${detail.phrase}" — could you give a concrete example?`;
+  return "Could you give a specific example of that?";
+}
+
+// Pure: validate AI probe text. Rejects anything that is not a short
+// question, and anything that mostly repeats the question being answered
+// (a probe must never be the upcoming follow-up in disguise).
+function cleanProbeText(text, currentQuestion) {
+  if (typeof text !== "string") return null;
+  const cleaned = text.trim().replace(/^["“]+|["”]+$/g, "").trim();
+  if (cleaned.length < 8 || cleaned.length > 160) return null;
+  if (/[{}]/.test(cleaned) || /json/i.test(cleaned)) return null;
+  if (!cleaned.includes("?")) return null;
+  if (currentQuestion && probeWordOverlap(cleaned, currentQuestion) > 0.7) return null;
+  return cleaned;
+}
+
+function probeWordOverlap(a, b) {
+  const wordsA = new Set(String(a).toLowerCase().match(/\b[a-z]{3,}\b/g) || []);
+  const wordsB = new Set(String(b).toLowerCase().match(/\b[a-z]{3,}\b/g) || []);
+  if (!wordsA.size || !wordsB.size) return 0;
+  let shared = 0;
+  wordsA.forEach((word) => { if (wordsB.has(word)) shared += 1; });
+  return shared / Math.min(wordsA.size, wordsB.size);
+}
+
+// Pure: are the hard limits satisfied for one more probe right now?
+function probeAllowed(runtime, limits, elapsedSeconds) {
+  if (!runtime || !limits) return false;
+  if (runtime.probes.length >= limits.maxProbes) return false;
+  if (elapsedSeconds < limits.minStartSeconds) return false;
+  if (runtime.probes.length && performance.now() - runtime.lastProbeAtMs < limits.minGapSeconds * 1000) return false;
+  return true;
+}
+
+// Pure: a small, safe copy of the probes for storage on a turn (at most 4,
+// text capped, partial transcript trimmed). The partial is the user's own
+// answer text, already stored on the turn itself.
+function cleanProbeList(probes) {
+  if (!Array.isArray(probes)) return [];
+  return probes.slice(0, 4).map((probe) => ({
+    at: Math.max(0, Number(probe.at) || 0),
+    trigger: ["pause", "vague", "ramble"].includes(probe.trigger) ? probe.trigger : "pause",
+    text: String(probe.text || "").slice(0, 160),
+    partial: String(probe.partial || "").slice(0, 300),
+    source: probe.source === "ai" ? "ai" : "rule"
+  }));
+}
+
+// Pure: one-line history summary for interview sessions with probes.
+function interviewProbeSummary(item) {
+  if (!item?.interview) return "";
+  const count = (item.interview.turns || []).reduce(
+    (sum, turn) => sum + (Array.isArray(turn.probes) ? turn.probes.length : 0), 0);
+  return count ? ` - ${count} interviewer probe${count === 1 ? "" : "s"}` : "";
+}
+
+function resetInterviewProbes() {
+  state.probe = {
+    probes: [],
+    lastProbeAtMs: 0,
+    silenceStretchId: null,
+    rambleFired: false,
+    vagueFired: [],
+    lastCheckedLength: 0,
+    chipTimerId: null
+  };
+  hideProbeChip();
+}
+
+// Called on every live-transcript update while recording an interview
+// answer. Only the vague-claim trigger lives here — pause and ramble are
+// checked on the 1s timer tick, where silence and elapsed time are known.
+function noteInterviewTranscript(live) {
+  const interview = state.interview;
+  const runtime = state.probe;
+  if (!interview || interview.status !== "recording" || !runtime) return;
+  if (probeLimitsFor(interview.probeSetting || "gentle").vague === false) {
+    runtime.lastCheckedLength = live.length;
+    return;
+  }
+  const scanFrom = Math.max(0, runtime.lastCheckedLength - 40);
+  const tail = live.slice(scanFrom);
+  runtime.lastCheckedLength = live.length;
+  const phrase = findVaguePhrase(tail);
+  if (!phrase || runtime.vagueFired.includes(phrase)) return;
+  const words = (live.match(wordRegex) || []).length;
+  if (words < 25) return;
+  runtime.vagueFired.push(phrase);
+  fireInterviewProbe("vague", { phrase });
+}
+
+// Called on the 1s timer tick while recording an interview answer.
+function checkInterviewProbes() {
+  const interview = state.interview;
+  const runtime = state.probe;
+  if (!interview || interview.status !== "recording" || !state.isRecording || !runtime) return;
+  if ((interview.probeSetting || "gentle") === "off") return;
+  if (!state.recognition) return; // No live transcript, no probes.
+  const limits = probeLimitsFor(interview.probeSetting || "gentle");
+  const elapsed = interview.answerStartedAt
+    ? Math.max(0, Math.round((Date.now() - interview.answerStartedAt) / 1000))
+    : 0;
+  if (!runtime.rambleFired && elapsed >= limits.rambleSeconds) {
+    runtime.rambleFired = true;
+    fireInterviewProbe("ramble", {});
+    return;
+  }
+  if (state.pauseSilenceSince !== null) {
+    const silenceSeconds = (performance.now() - state.pauseSilenceSince) / 1000;
+    const words = (el.interviewTranscript?.value.match(wordRegex) || []).length;
+    if (silenceSeconds >= limits.pauseSeconds && words >= 10
+      && runtime.silenceStretchId !== state.pauseSilenceSince) {
+      runtime.silenceStretchId = state.pauseSilenceSince;
+      fireInterviewProbe("pause", {});
+    }
+  }
+}
+
+async function fireInterviewProbe(trigger, detail) {
+  const interview = state.interview;
+  if (!interview || interview.status !== "recording" || !state.isRecording) return;
+  const setting = interview.probeSetting || "gentle";
+  if (setting === "off") return;
+  if (!state.recognition) return;
+  const limits = probeLimitsFor(setting);
+  const runtime = state.probe;
+  if (!runtime) return;
+  const elapsed = interview.answerStartedAt
+    ? Math.max(0, Math.round((Date.now() - interview.answerStartedAt) / 1000))
+    : 0;
+  if (!probeAllowed(runtime, limits, elapsed)) return;
+  const partial = String(el.interviewTranscript?.value || "").trim().slice(-1500);
+  const probe = {
+    at: elapsed,
+    trigger,
+    text: ruleProbeText(trigger, detail),
+    partial: partial.slice(0, 300),
+    source: "rule"
+  };
+  runtime.probes.push(probe);
+  runtime.lastProbeAtMs = performance.now();
+  showProbeChip(probe.text);
+  speakProbe(probe.text);
+  // Try to upgrade the wording with the AI probe service. The rule probe
+  // is already shown and spoken, so a slow or failed call changes nothing;
+  // a fast one swaps the chip text (not the spoken words) and the log.
+  const better = await requestProbeText(trigger, partial);
+  if (better && state.interview === interview && interview.status === "recording"
+    && runtime.probes[runtime.probes.length - 1] === probe
+    && el.probeChip && !el.probeChip.hidden) {
+    probe.text = better;
+    probe.source = "ai";
+    el.probeChipText.textContent = better;
+  }
+}
+
+// One probe-generation attempt, raced against a short timer. Returns the
+// cleaned AI text, or null when the call is slow, fails, or unusable.
+async function requestProbeText(trigger, partial) {
+  const interview = state.interview;
+  if (!interview?.currentQuestion) return null;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), PROBE_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch("/api/interview/probe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        question: interview.currentQuestion.question,
+        partialTranscript: partial,
+        trigger,
+        position: interview.config?.position || ""
+      }),
+      signal: controller.signal
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) return null;
+    return cleanProbeText(data.probe, interview.currentQuestion.question);
+  } catch { return null; }
+  finally { clearTimeout(timeoutId); }
+}
+
+function showProbeChip(text) {
+  if (!el.probeChip || !el.probeChipText) return;
+  el.probeChipText.textContent = text;
+  el.probeChip.hidden = false;
+  const runtime = state.probe;
+  if (runtime) {
+    if (runtime.chipTimerId) clearTimeout(runtime.chipTimerId);
+    runtime.chipTimerId = setTimeout(() => hideProbeChip(), 7000);
+  }
+}
+
+function hideProbeChip() {
+  if (el.probeChip) el.probeChip.hidden = true;
+  const runtime = state.probe;
+  if (runtime?.chipTimerId) {
+    clearTimeout(runtime.chipTimerId);
+    runtime.chipTimerId = null;
+  }
+}
+
+function speakProbe(text) {
+  if (!("speechSynthesis" in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1;
+    utterance.pitch = 1;
+    window.speechSynthesis.speak(utterance);
+  } catch { /* Spoken probes are optional. */ }
+}
+
+function cancelProbeSpeech() {
+  try { window.speechSynthesis?.cancel(); } catch { /* Nothing to stop. */ }
+}
+
 function transitionInterview(next) {
   const interview = state.interview;
   if (!interview || interview.status === next) return Boolean(interview);
@@ -5774,6 +6452,10 @@ async function startInterviewSession() {
   try {
     const resumeData = file ? arrayBufferToBase64(await file.arrayBuffer()) : "";
     const durationMinutes = Number(el.interviewDuration.value) || 20;
+    const probeSetting = ["gentle", "standard", "off"].includes(el.interviewProbes?.value)
+      ? el.interviewProbes.value
+      : loadProbeSetting();
+    try { localStorage.setItem(INTERVIEW_PROBES_KEY, probeSetting); } catch { /* Setting stays in memory. */ }
     state.interview = {
       sessionId: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
       status: "ready",
@@ -5806,7 +6488,8 @@ async function startInterviewSession() {
       transcriptionController: null,
       requestPromise: null,
       transcriptionPromise: null,
-      retryAction: "start"
+      retryAction: "start",
+      probeSetting
     };
     interviewCreated = true;
     await generateInterviewOpening();
@@ -6107,6 +6790,9 @@ async function submitInterviewTurn(options = {}) {
   // on this device). The key is metadata only — the audio itself stays in
   // IndexedDB and is never synced.
   interview.pendingTurn.audioKey = skipped ? null : (interview.pendingAudioKey || null);
+  // Attach this answer's mid-answer probes (already capped and cleaned).
+  // A skipped answer keeps none; a retried submit re-reads the same list.
+  interview.pendingTurn.probes = skipped ? [] : cleanProbeList(state.probe?.probes);
   if (!transitionInterview("evaluating")) return;
   interview.retryAction = "continue";
   renderInterviewRoom();
@@ -6234,7 +6920,7 @@ function renderInterviewRoom() {
   }).join("");
   el.roomTurnCount.textContent = `${interview.turns.length} ${interview.turns.length === 1 ? "turn" : "turns"}`;
   el.roomTurnHistory.innerHTML = interview.turns.length ? interview.turns.slice().reverse().map((turn, index) => `
-    <article class="room-turn"><strong>${escapeHtml(turn.question.question)}</strong><p>${escapeHtml(turn.skipped ? "Skipped" : turn.transcript || "No transcript saved.")}</p></article>
+    <article class="room-turn"><strong>${escapeHtml(turn.question.question)}</strong><p>${escapeHtml(turn.skipped ? "Skipped" : turn.transcript || "No transcript saved.")}</p>${Array.isArray(turn.probes) && turn.probes.length ? `<p class="room-turn-probes">${turn.probes.length} interviewer probe${turn.probes.length === 1 ? "" : "s"} — ${escapeHtml(turn.probes.map((probe) => probe.text).join(" · "))}</p>` : ""}</article>
   `).join("") : '<p class="room-empty">Your completed answers will appear here.</p>';
   el.startAnswer.hidden = !(status === "asking_question" && !reviewReady) && !(status === "error" && interview.retryAction === "record");
   el.startAnswer.textContent = status === "error" && interview.retryAction === "record" ? "Try again" : "Start answer";
@@ -6278,6 +6964,8 @@ async function finishInterview(reason) {
   if (state.isRecording) stopRecording(false);
   clearInterval(interview.elapsedTimer);
   interview.elapsedTimer = null;
+  cancelProbeSpeech();
+  hideProbeChip();
   if (interview.requestController) interview.requestController.abort();
   if (interview.transcriptionController) interview.transcriptionController.abort();
   releaseMicrophone();
@@ -6374,6 +7062,7 @@ function renderInterviewReportTurns(turns) {
         <section class="turn-report-question"><h3>Question</h3><p>${escapeHtml(question.question || "Question unavailable.")}</p></section>
         <section class="turn-report-answer"><h3>Your answer</h3><p>${escapeHtml(turn.skipped ? "This question was skipped." : turn.transcript || "No answer transcript was saved.")}</p></section>
         ${turn.evaluation?.feedback ? `<section class="turn-report-feedback"><h3>Interviewer feedback</h3><p>${escapeHtml(turn.evaluation.feedback)}</p></section>` : ""}
+        ${Array.isArray(turn.probes) && turn.probes.length ? `<section class="turn-report-probes"><h3>Interviewer probes · ${turn.probes.length}</h3><ul>${turn.probes.map((probe) => `<li>${escapeHtml(probe.text)} <span>— ${Math.round(Number(probe.at) || 0)}s into your answer · ${escapeHtml(probe.trigger)}${probe.partial ? ` · after: “${escapeHtml(String(probe.partial).slice(0, 120))}”` : ""}</span></li>`).join("")}</ul></section>` : ""}
       </div>
     </article>`;
   }).join("");
