@@ -48,6 +48,11 @@ function handleRequest(request, response) {
     return;
   }
 
+  if (request.method === "POST" && pathname === "/api/interview/probe") {
+    probeInterview(request, response);
+    return;
+  }
+
   if (request.method === "POST" && pathname === "/api/interview/continue") {
     continueInterview(request, response);
     return;
@@ -179,6 +184,80 @@ async function continueInterview(request, response) {
   } catch (error) {
     sendJson(response, 400, { error: error.message || "Unable to process this interview answer." });
   }
+}
+
+// Mid-answer interviewer probe: one short question grounded in the partial
+// answer so far. Same provider chain as the other interview calls (Gemini,
+// then OpenAI, then the local rule-based probe). The client races this
+// against a short timer and falls back to its own rule probe if the call
+// is slow, so a probe never stalls the answer.
+async function probeInterview(request, response) {
+  try {
+    const body = await readJsonRequest(request, 64 * 1024);
+    const question = String(body.question || "").trim().slice(0, 500);
+    const partial = String(body.partialTranscript || "").trim().slice(0, 4000);
+    const trigger = ["pause", "vague", "ramble"].includes(body.trigger) ? body.trigger : "pause";
+    const position = String(body.position || "").trim().slice(0, 120);
+    if (!question) throw new Error("The current interview question is missing.");
+    if (partial.split(/\s+/).filter(Boolean).length < 5) throw new Error("Not enough of the answer yet to probe.");
+    const prompt = `Write ONE short interviewer probe question for a live job interview. The candidate is mid-answer to: "${question}"${position ? ` (role: ${position})` : ""}. What they have said so far: "${partial}". The probe was triggered because ${trigger === "pause" ? "they paused for a while mid-answer" : trigger === "vague" ? "they made a vague claim without a specific example" : "the answer is getting long and rambling"}. Return JSON only with {"probe":"..."}. Rules: one question only, at most 20 words, grounded in the words just spoken. Ask for a specific example, a number, or a detail — or, for a long answer, ask them to wrap up with the result. Never open a new topic, never repeat the interview question, never evaluate the answer, never reveal reasoning.`;
+    const tasks = [];
+    if (process.env.GEMINI_API_KEY) {
+      tasks.push({
+        provider: "gemini",
+        run: () => interviewWithGemini([{ text: `${interviewSystemInstruction()}\n\n${prompt}` }])
+      });
+    }
+    if (process.env.OPENAI_API_KEY) {
+      tasks.push({
+        provider: "openai",
+        run: () => interviewWithOpenAI(interviewSystemInstruction(), prompt)
+      });
+    }
+    const { output, provider } = await runInterviewProviders(
+      tasks,
+      () => ({ probe: localProbe(trigger, partial) }),
+      "probe generation"
+    );
+    let probe = validateProbeText(String(output?.probe || ""));
+    if (!probe) probe = localProbe(trigger, partial);
+    sendJson(response, 200, { probe, provider });
+  } catch (error) {
+    sendJson(response, 400, { error: error.message || "Unable to prepare a probe." });
+  }
+}
+
+// Rule-based probe used when no interview API key is configured, when the
+// AI providers fail, or when the model returns an unusable probe. The same
+// vague phrases are mirrored in the client for detection.
+const PROBE_VAGUE_PHRASES = [
+  "improved things", "made things better", "led the team", "handled it",
+  "took care of", "managed the project", "worked on", "helped with",
+  "was responsible for", "did a lot", "drove results", "made an impact",
+  "streamlined", "improved"
+];
+
+function localProbe(trigger, partial) {
+  if (trigger === "pause") return "Take your time — could you add an example to that?";
+  if (trigger === "ramble") return "Great detail — can you wrap this one up with the result?";
+  const lower = ` ${String(partial || "").toLowerCase()} `;
+  let hit = null;
+  let hitIndex = Infinity;
+  PROBE_VAGUE_PHRASES.forEach((phrase) => {
+    const index = lower.indexOf(` ${phrase} `);
+    if (index !== -1 && index < hitIndex) { hit = phrase; hitIndex = index; }
+  });
+  if (hit) return `You mentioned "${hit}" — could you give a concrete example?`;
+  return "Could you give a specific example of that?";
+}
+
+function validateProbeText(text) {
+  if (typeof text !== "string") return null;
+  const cleaned = text.trim().replace(/^["“]+|["”]+$/g, "").trim();
+  if (cleaned.length < 8 || cleaned.length > 160) return null;
+  if (/[{}]/.test(cleaned) || /json/i.test(cleaned)) return null;
+  if (!cleaned.includes("?")) return null;
+  return cleaned;
 }
 
 async function runInterviewProviders(tasks, localFallback, taskDescription) {
