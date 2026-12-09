@@ -282,6 +282,20 @@
             <button class="button secondary start-without-mic" id="startWithoutMic" type="button" hidden>Continue without a mic — type your answer instead</button>
           </fieldset>
 
+          <fieldset class="choice-block live-coach-setup" id="liveCoachGroup">
+            <legend>Live coach</legend>
+            <p class="live-coach-setup-copy">A coach that nudges you while you speak — pace, fillers, pauses — instead of only scoring you after.</p>
+            <div class="live-coach-controls">
+              <button type="button" class="choice-chip live-coach-toggle" id="liveCoachToggle" aria-pressed="true">Live coach on</button>
+              <div class="live-coach-intensity" role="radiogroup" aria-label="Live coach intensity">
+                <button type="button" class="choice-chip" role="radio" aria-checked="true" data-live-coach-intensity="gentle">Gentle</button>
+                <button type="button" class="choice-chip" role="radio" aria-checked="false" data-live-coach-intensity="standard">Standard</button>
+              </div>
+            </div>
+            <label class="live-coach-check"><input type="checkbox" id="liveCoachVoice"> Speak nudges out loud</label>
+            <label class="live-coach-check"><input type="checkbox" id="liveCoachQuiet"> Quiet mode — log nudges, don’t show them while I speak</label>
+          </fieldset>
+
           <article class="daily-plan" id="dailyPlanCard" aria-label="Today's plan">
             <div class="daily-plan-head">
               <h3>Today&rsquo;s plan</h3>
@@ -372,6 +386,11 @@
           <p class="drill-live-title" id="drillLiveTitle"></p>
           <strong class="drill-live-metric" id="drillLiveMetric"></strong>
           <p class="drill-live-detail" id="drillLiveDetail"></p>
+        </div>
+        <div class="live-coach" id="liveCoach" hidden>
+          <p class="live-coach-label">Live coach</p>
+          <strong class="live-coach-text" id="liveCoachText"></strong>
+          <button class="live-coach-mute" id="liveCoachMute" type="button">Mute</button>
         </div>
         <button class="button danger" id="stopRecording" type="button">Stop early</button>
         <div class="typed-answer" id="typedAnswer" hidden>
@@ -494,6 +513,11 @@
           <section class="report-section deep-analysis" id="deepAnalysis" aria-labelledby="deepAnalysisTitle" hidden>
             <h2 id="deepAnalysisTitle">Deeper signals</h2>
             <div class="deep-analysis-body" id="deepAnalysisBody"></div>
+          </section>
+
+          <section class="report-section live-coach-result" id="liveCoachResult" aria-labelledby="liveCoachResultTitle" hidden>
+            <h2 id="liveCoachResultTitle">Live coach</h2>
+            <div class="live-coach-result-body" id="liveCoachResultBody"></div>
           </section>
 
           <section class="report-section feedback-grid report-feedback">
