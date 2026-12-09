@@ -3459,6 +3459,25 @@ html[data-side="interview"] .interview-heading .setup-lead { max-width: 40rem; m
 .room-transcript { margin-top:26px; }.room-transcript-heading h2 {margin:0 0 10px;font-size:.9rem;font-weight:750;}.room-transcript-heading span {color:#66758a;font-size:.76rem;}.room-transcript textarea {display:block;width:100%;min-height:150px;padding:13px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#24364e;font:400 .94rem/1.65 Inter,Arial,sans-serif;resize:vertical;}.room-transcript textarea:focus {outline:3px solid rgba(31,94,174,.16);border-color:#1d5fae;}
 .room-error {margin:14px 0 0;padding:12px 14px;border-left:4px solid #c52b40;background:#fff0f2;color:#7b1a29;font-size:.88rem;line-height:1.5;}.room-error[hidden],.interview-form-error[hidden] {display:none;}
 .room-history {margin-top:24px;border-top:1px solid #d7dfe8;padding-top:15px;}.room-history summary {display:flex;justify-content:space-between;gap:12px;cursor:pointer;color:#526176;font-size:.82rem;font-weight:750;list-style:none;}.room-history summary::-webkit-details-marker {display:none;}.room-history summary span {color:#78869a;font-size:.76rem;font-weight:600;}.room-turn {padding:13px 0;border-bottom:1px solid #e1e7ef;}.room-turn strong {display:block;color:#24364e;font-size:.82rem;line-height:1.5;}.room-turn p {margin:7px 0 0;color:#627188;font-size:.8rem;line-height:1.55;white-space:pre-wrap;}.room-empty {margin:13px 0 0;color:#718198;font-size:.8rem;line-height:1.5;}.room-toast {position:fixed;right:20px;bottom:20px;z-index:10;padding:12px 16px;border-radius:8px;background:#14243a;color:white;font-size:.88rem;opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity .18s ease,transform .18s ease;}.room-toast.is-visible {opacity:1;transform:translateY(0);}
+/* Interviewer probes: a mid-answer interjection chip in the interview room.
+   Neo-brutalist yellow, thick outline, hard offset shadow — same as the app. */
+.probe-chip {display:flex;align-items:center;gap:10px;width:min(560px,100%);margin:4px auto 14px;padding:10px 12px;border:3px solid #14243a;border-radius:10px;background:#ffd23f;color:#14243a;box-shadow:4px 4px 0 #14243a;font-size:.9rem;line-height:1.4;}
+.probe-chip[hidden] {display:none;}
+.probe-chip-label {flex:0 0 auto;padding:2px 8px;border:2px solid #14243a;border-radius:999px;background:#14243a;color:#ffd23f;font-size:.62rem;font-weight:900;letter-spacing:.06em;text-transform:uppercase;}
+.probe-chip-text {flex:1 1 auto;font-weight:700;}
+.probe-chip-dismiss {flex:0 0 auto;width:28px;height:28px;padding:0;border:2px solid #14243a;border-radius:8px;background:#fff;color:#14243a;font-size:.8rem;font-weight:900;line-height:1;cursor:pointer;}
+.probe-chip-dismiss:hover {background:#ffe9a8;}
+/* Per-turn probe list in the interview report. */
+.turn-report-probes {margin-top:12px;padding:10px 12px;border:2px solid #14243a;border-radius:8px;background:#fff8d6;}
+.turn-report-probes h3 {margin:0 0 6px;font-size:.72rem;letter-spacing:.05em;text-transform:uppercase;color:#14243a;}
+.turn-report-probes ul {margin:0;padding-left:18px;}
+.turn-report-probes li {margin:4px 0;color:#24364e;font-size:.85rem;line-height:1.5;}
+.turn-report-probes li span {color:#66758a;font-size:.76rem;}
+html[data-theme="dark"] .turn-report-probes {background:#3a2f10;border-color:#ffd23f;}
+html[data-theme="dark"] .turn-report-probes h3 {color:#ffd23f;}
+html[data-theme="dark"] .turn-report-probes li {color:#f2e7c9;}
+html[data-theme="dark"] .turn-report-probes li span {color:#c9b98a;}
+@media(max-width:520px) { .probe-chip {margin-bottom:10px;padding:8px 10px;font-size:.82rem;} }
 body.flow-active:has(.interview-room-screen.active) {overflow:auto;}.interview-room-screen.active {display:block;}
 @media(max-width:760px) { .interview-room-nav {grid-template-columns:1fr auto;gap:8px 14px;padding:10px 16px;}.room-session-meta {grid-column:1/-1;grid-row:2;justify-content:flex-start;gap:12px;overflow-x:auto;padding:3px 0;}.room-nav-actions {grid-column:2;grid-row:1;}.room-stepper {gap:5px;}.room-stepper li span {width:22px;height:22px;font-size:.64rem;} }
 @media(max-width:520px) { .interview-preferences {grid-template-columns:1fr 1fr;}.interview-room-nav .brand-logo {width:36px;height:36px;}.interview-room-nav .brand-name {font-size:.95rem;}.room-mode-pill {display:none;}.room-elapsed {font-size:.72rem;}.room-nav-actions {gap:5px;}.room-end,.room-theme-toggle {padding:7px 8px;font-size:.72rem;}.interview-room-layout {padding:26px 18px 38px;}.room-question-meta {margin-top:19px;}.room-controls .button {flex:1;min-width:calc(50% - 8px);}.room-recorder-top strong {font-size:1rem;} }
