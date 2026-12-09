@@ -224,6 +224,7 @@
                   <label>EXPERIENCE LEVEL<select id="interviewExperience"><option value="entry">Entry level</option><option value="mid" selected>Mid level</option><option value="senior">Senior</option></select></label>
                   <label>DIFFICULTY<select id="interviewDifficulty"><option>Easy</option><option selected>Medium</option><option>Hard</option><option>Expert</option></select></label>
                   <label>SESSION LENGTH<select id="interviewDuration"><option value="10">10 minutes</option><option value="20" selected>20 minutes</option><option value="30">30 minutes</option></select></label>
+                  <label>INTERVIEWER PROBES<select id="interviewProbes"><option value="gentle" selected>On — gentle</option><option value="standard">On — standard</option><option value="off">Off</option></select></label>
                 </div>
                 <button class="button primary interview-start" id="startInterview" type="button">START INTERVIEW <span aria-hidden="true">→</span></button>
                 <button class="button secondary interview-resume" id="resumeInterviewDraft" type="button" hidden>RESUME SAVED INTERVIEW</button>
@@ -282,6 +283,20 @@
             <button class="button secondary start-without-mic" id="startWithoutMic" type="button" hidden>Continue without a mic — type your answer instead</button>
           </fieldset>
 
+          <fieldset class="choice-block live-coach-setup" id="liveCoachGroup">
+            <legend>Live coach</legend>
+            <p class="live-coach-setup-copy">A coach that nudges you while you speak — pace, fillers, pauses — instead of only scoring you after.</p>
+            <div class="live-coach-controls">
+              <button type="button" class="choice-chip live-coach-toggle" id="liveCoachToggle" aria-pressed="true">Live coach on</button>
+              <div class="live-coach-intensity" role="radiogroup" aria-label="Live coach intensity">
+                <button type="button" class="choice-chip" role="radio" aria-checked="true" data-live-coach-intensity="gentle">Gentle</button>
+                <button type="button" class="choice-chip" role="radio" aria-checked="false" data-live-coach-intensity="standard">Standard</button>
+              </div>
+            </div>
+            <label class="live-coach-check"><input type="checkbox" id="liveCoachVoice"> Speak nudges out loud</label>
+            <label class="live-coach-check"><input type="checkbox" id="liveCoachQuiet"> Quiet mode — log nudges, don’t show them while I speak</label>
+          </fieldset>
+
           <article class="daily-plan" id="dailyPlanCard" aria-label="Today's plan">
             <div class="daily-plan-head">
               <h3>Today&rsquo;s plan</h3>
@@ -332,7 +347,7 @@
           <option value="60">60 seconds</option>
           <option value="120">120 seconds</option>
         </select>
-        <footer class="app-footer"><span class="version-stamp" data-version-stamp>Version b5671a5 · built 2026-12-08</span></footer>
+        <footer class="app-footer"><span class="version-stamp" data-version-stamp>Version 375da5e · built 2026-12-09</span></footer>
       </section>
 
       <section class="screen flow-screen" id="tumbler" data-page="tumbler" aria-live="polite">
@@ -373,6 +388,11 @@
           <strong class="drill-live-metric" id="drillLiveMetric"></strong>
           <p class="drill-live-detail" id="drillLiveDetail"></p>
         </div>
+        <div class="live-coach" id="liveCoach" hidden>
+          <p class="live-coach-label">Live coach</p>
+          <strong class="live-coach-text" id="liveCoachText"></strong>
+          <button class="live-coach-mute" id="liveCoachMute" type="button">Mute</button>
+        </div>
         <button class="button danger" id="stopRecording" type="button">Stop early</button>
         <div class="typed-answer" id="typedAnswer" hidden>
           <label for="typedTranscript">Type your answer</label>
@@ -382,7 +402,7 @@
             <button class="button primary" id="evaluateTyped" type="button">Evaluate my answer</button>
             <button class="button ghost" id="cancelTyped" type="button">Back to setup</button>
           </div>
-          <p class="typed-answer-note">Your typed answer is scored the same way as a spoken one.</p>
+          <p class="typed-answer-note">Your typed answer is scored like a spoken one, except pace — typing speed isn't speaking pace.</p>
         </div>
       </section>
 
@@ -429,6 +449,11 @@
             <div class="room-recorder" id="roomRecorder">
               <div class="room-recorder-top"><span class="room-recording-label" id="roomRecordingLabel">YOUR TURN TO ANSWER</span><strong id="interviewAnswerTimer">02:00</strong></div>
               <div class="room-waveform" id="roomWaveform" role="img" aria-label="Audio level"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="probe-chip" id="probeChip" hidden>
+                <span class="probe-chip-label">Interviewer</span>
+                <span class="probe-chip-text" id="probeChipText"></span>
+                <button class="probe-chip-dismiss" id="probeChipDismiss" type="button" aria-label="Dismiss probe">✕</button>
+              </div>
               <p class="room-recording-hint" id="roomRecordingHint">Up to 2 minutes for this answer. Your microphone starts only when you choose.</p>
               <div class="room-controls" id="roomControls">
                 <button class="button primary" id="startAnswer" type="button">Start answer</button>
@@ -494,6 +519,11 @@
           <section class="report-section deep-analysis" id="deepAnalysis" aria-labelledby="deepAnalysisTitle" hidden>
             <h2 id="deepAnalysisTitle">Deeper signals</h2>
             <div class="deep-analysis-body" id="deepAnalysisBody"></div>
+          </section>
+
+          <section class="report-section live-coach-result" id="liveCoachResult" aria-labelledby="liveCoachResultTitle" hidden>
+            <h2 id="liveCoachResultTitle">Live coach</h2>
+            <div class="live-coach-result-body" id="liveCoachResultBody"></div>
           </section>
 
           <section class="report-section feedback-grid report-feedback">
@@ -719,7 +749,7 @@
               <button class="button primary" type="submit">Save my profile</button>
               <p class="profile-save-status" id="profileSaveStatus" role="status">Signed in with Google? Your profile and sessions sync across devices. As a guest, everything stays on this device.</p>
               <button class="button secondary tour-replay" id="showTourAgain" type="button">Show the quick tour again</button>
-              <p class="version-stamp" data-version-stamp>Version b5671a5 · built 2026-12-08</p>
+              <p class="version-stamp" data-version-stamp>Version 375da5e · built 2026-12-09</p>
             </form>
           </section>
 
