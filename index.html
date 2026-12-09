@@ -224,6 +224,7 @@
                   <label>EXPERIENCE LEVEL<select id="interviewExperience"><option value="entry">Entry level</option><option value="mid" selected>Mid level</option><option value="senior">Senior</option></select></label>
                   <label>DIFFICULTY<select id="interviewDifficulty"><option>Easy</option><option selected>Medium</option><option>Hard</option><option>Expert</option></select></label>
                   <label>SESSION LENGTH<select id="interviewDuration"><option value="10">10 minutes</option><option value="20" selected>20 minutes</option><option value="30">30 minutes</option></select></label>
+                  <label>INTERVIEWER PROBES<select id="interviewProbes"><option value="gentle" selected>On — gentle</option><option value="standard">On — standard</option><option value="off">Off</option></select></label>
                 </div>
                 <button class="button primary interview-start" id="startInterview" type="button">START INTERVIEW <span aria-hidden="true">→</span></button>
                 <button class="button secondary interview-resume" id="resumeInterviewDraft" type="button" hidden>RESUME SAVED INTERVIEW</button>
@@ -429,6 +430,11 @@
             <div class="room-recorder" id="roomRecorder">
               <div class="room-recorder-top"><span class="room-recording-label" id="roomRecordingLabel">YOUR TURN TO ANSWER</span><strong id="interviewAnswerTimer">02:00</strong></div>
               <div class="room-waveform" id="roomWaveform" role="img" aria-label="Audio level"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="probe-chip" id="probeChip" hidden>
+                <span class="probe-chip-label">Interviewer</span>
+                <span class="probe-chip-text" id="probeChipText"></span>
+                <button class="probe-chip-dismiss" id="probeChipDismiss" type="button" aria-label="Dismiss probe">✕</button>
+              </div>
               <p class="room-recording-hint" id="roomRecordingHint">Up to 2 minutes for this answer. Your microphone starts only when you choose.</p>
               <div class="room-controls" id="roomControls">
                 <button class="button primary" id="startAnswer" type="button">Start answer</button>
