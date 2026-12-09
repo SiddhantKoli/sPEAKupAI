@@ -10,6 +10,14 @@
       "use": "@vercel/static"
     },
     {
+      "src": "packs.js",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "version.json",
+      "use": "@vercel/static"
+    },
+    {
       "src": "manifest.json",
       "use": "@vercel/static"
     },
