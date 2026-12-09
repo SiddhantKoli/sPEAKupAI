@@ -10,6 +10,14 @@
       "use": "@vercel/static"
     },
     {
+      "src": "packs.js",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "version.json",
+      "use": "@vercel/static"
+    },
+    {
       "src": "manifest.json",
       "use": "@vercel/static"
     },
@@ -137,6 +145,10 @@
     },
     {
       "src": "^/api/interview/continue$",
+      "dest": "server.js"
+    },
+    {
+      "src": "^/api/interview/probe$",
       "dest": "server.js"
     },
     {
