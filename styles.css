@@ -259,7 +259,7 @@ html[data-theme="dark"] .logo-on-dark {
 .music-toggle[hidden],
 body.auth-check .music-toggle,
 body.auth-gate .music-toggle { display: none !important; }
-.music-toggle[aria-pressed="true"] { background: var(--soft-2); }
+.music-toggle[aria-pressed="true"] { background: var(--soft-2); color: #111; }
 .music-toggle:hover { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink); }
 .music-toggle:active { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }
 .music-icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -304,7 +304,9 @@ body.auth-gate .music-toggle { display: none !important; }
 }
 .music-track-option:hover,
 .music-track-option:focus-visible { outline: 0; background: var(--soft); transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
-.music-track-option[aria-checked="true"] { background: var(--soft-2); }
+.music-track-option[aria-checked="true"] { background: var(--soft-2); color: #111; }
+.music-track-option[aria-checked="true"] .music-track-name small { color: #4a4433; }
+.music-track-option[aria-checked="true"] .music-track-check { color: #0f5c3f; }
 .music-track-number { display: grid; width: 27px; height: 27px; place-items: center; color: var(--paper); background: var(--ink); font-family: "Bebas Neue", sans-serif; font-size: .88rem; }
 .music-track-name { min-width: 0; font-size: .76rem; font-weight: 850; line-height: 1.1; }
 .music-track-name small { display: block; margin-top: 3px; color: var(--muted); font-size: .67rem; font-weight: 600; }
@@ -334,7 +336,7 @@ body.auth-gate .music-track-menu { display: none !important; }
 .top-nav a:focus-visible,
 .menu-panel a:hover,
 .menu-panel a:focus-visible {
-  color: var(--ink);
+  color: #111;
   background: var(--soft-2);
   border-color: var(--ink);
   box-shadow: 3px 3px 0 var(--ink);
@@ -435,7 +437,7 @@ body.flow-active main {
 
 .interview-analysis-screen.active { background: radial-gradient(circle, var(--dot) 1px, transparent 1.5px) 0 0 / 14px 14px, var(--background); }
 .interview-analysis-card { width: min(540px, 100%); padding: clamp(28px, 6vw, 54px); border: 3px solid var(--ink); background: var(--paper); box-shadow: 8px 8px 0 var(--ink); text-align: left; }
-.interview-analysis-mark { display: grid; width: 52px; height: 52px; place-items: center; margin-bottom: 22px; border: 2px solid var(--ink); background: var(--soft-2); box-shadow: 4px 4px 0 var(--ink); color: var(--ink); font-size: 1.8rem; }
+.interview-analysis-mark { display: grid; width: 52px; height: 52px; place-items: center; margin-bottom: 22px; border: 2px solid var(--ink); background: var(--soft-2); box-shadow: 4px 4px 0 var(--ink); color: #111; font-size: 1.8rem; }
 .interview-analysis-card .kicker { margin: 0 0 6px; color: var(--blue); font-size: .72rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; }
 .interview-analysis-card h1 { margin: 0; color: var(--ink); font-family: "Bebas Neue", sans-serif; font-size: clamp(2.2rem, 6vw, 3.2rem); font-weight: 500; line-height: .95; text-transform: uppercase; }
 .interview-analysis-copy { max-width: 38ch; margin: 14px 0 22px; color: var(--muted); font-size: .92rem; line-height: 1.55; }
@@ -957,7 +959,7 @@ html[data-theme="dark"] .primary:disabled {
 
 .secondary {
   background: var(--soft-2);
-  color: var(--ink);
+  color: #111;
 }
 
 .danger {
@@ -2041,6 +2043,7 @@ html[data-theme="dark"] .report {
 .history-play.is-playing,
 .playback-btn.is-playing {
   background: var(--soft-2);
+  color: #111;
 }
 
 .playback-audio {
@@ -2074,6 +2077,7 @@ html[data-theme="dark"] .report {
   margin-bottom: 16px;
   padding: 12px 14px;
   background: var(--soft-2);
+  color: #111;
   border: 3px solid var(--ink);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
@@ -4002,7 +4006,7 @@ body.shifting { overflow: hidden; }
 .auth-tabs button.is-active { color:var(--ink); }
 .auth-tabs button.is-active::after { position:absolute;right:9px;bottom:-2px;left:9px;height:4px;content:"";background:#ffe600;border:1px solid #141b2b; }
 .auth-google-button { display:flex;align-items:center;justify-content:center;gap:11px;width:100%;min-height:48px;border:2px solid var(--ink);background:var(--paper);color:var(--ink);font-size:.84rem;font-weight:850;box-shadow:3px 3px 0 var(--ink); }
-.auth-google-button:hover { background:#fff7c2; }
+.auth-google-button:hover { background:#fff7c2; color:#111; }
 .google-g { display:grid;width:22px;height:22px;place-items:center;border:1px solid #d9dce1;border-radius:50%;background:white;color:#4285f4;font-size:.95rem;font-weight:950; }
 .auth-divider { display:flex;align-items:center;gap:12px;margin:17px 0;color:var(--muted);font-size:.71rem;font-weight:650; }
 .auth-divider::before,.auth-divider::after {height:1px;flex:1;content:"";background:#bbc4d2; }
@@ -4187,6 +4191,9 @@ body.auth-gate .auth-layout { width:min(1180px,100%);min-height:min(720px,calc(1
 }
 
 /* ---- UX quick wins: key note, onboarding tour, version stamp ---- */
+/* Cream/yellow surfaces keep dark text in both themes: --ink flips
+   near-white in dark mode, so pairing it with a fixed light background
+   (or --soft-2, yellow in both themes) is unreadable there. */
 .setup-key-note {
   margin: 10px 0 0;
   padding: 10px 12px;
@@ -4194,7 +4201,7 @@ body.auth-gate .auth-layout { width:min(1180px,100%);min-height:min(720px,calc(1
   border-radius: 8px;
   background: #fff3b0;
   box-shadow: 3px 3px 0 var(--ink);
-  color: var(--ink);
+  color: #111;
   font-size: .85rem;
   font-weight: 700;
   line-height: 1.4;
@@ -4216,7 +4223,7 @@ body.auth-gate .auth-layout { width:min(1180px,100%);min-height:min(720px,calc(1
   padding: 24px;
   border: 3px solid var(--ink);
   border-radius: 12px;
-  background: #fffdf5;
+  background: var(--paper);
   box-shadow: 6px 6px 0 var(--ink);
   color: var(--ink);
 }
@@ -4244,7 +4251,7 @@ body.auth-gate .auth-layout { width:min(1180px,100%);min-height:min(720px,calc(1
 }
 .version-stamp {
   margin: 0;
-  color: #53647b;
+  color: var(--muted);
   font-size: .75rem;
   line-height: 1.45;
 }
@@ -4307,7 +4314,7 @@ body.auth-gate .auth-layout { width:min(1180px,100%);min-height:min(720px,calc(1
   font-size: 0.95rem;
   font-weight: 700;
   line-height: 1.45;
-  color: var(--ink);
+  color: #111;
   background: var(--soft-2);
   border: 3px solid var(--ink);
   border-radius: 10px;
@@ -4363,6 +4370,11 @@ body.auth-gate .auth-layout { width:min(1180px,100%);min-height:min(720px,calc(1
 
 .drill-live.is-warn {
   background: var(--soft-2);
+  color: #111;
+}
+
+.drill-live.is-warn .drill-live-title {
+  color: #4a4433;
 }
 
 .drill-live.is-bad {
@@ -4428,7 +4440,7 @@ body.auth-gate .auth-layout { width:min(1180px,100%);min-height:min(720px,calc(1
   align-items: center;
   gap: 12px;
   text-align: left;
-  color: var(--ink);
+  color: #111;
   background: var(--soft-2);
   border: 3px solid var(--ink);
   border-radius: 14px;
@@ -4689,7 +4701,7 @@ body.share-view main .screen {
   padding: 10px 16px;
   border-bottom: 3px solid var(--ink);
   background: var(--soft-2);
-  color: var(--ink);
+  color: #111;
   font-size: 0.78rem;
   font-weight: 800;
   letter-spacing: 0.02em;
@@ -4711,7 +4723,7 @@ body.share-view main .screen {
   min-height: 40px;
   padding: 8px 12px;
   background: var(--soft-2);
-  color: var(--ink);
+  color: #111;
   font-size: 0.78rem;
   border-radius: 6px 0 0 6px;
   box-shadow: 4px 4px 0 var(--ink);

@@ -19,10 +19,95 @@ const types = {
   ".woff2": "font/woff2"
 };
 
+// Explicit static-file allowlist, mirroring the @vercel/static builds in
+// vercel.json so local dev and Vercel serve exactly the same files.
+// Anything not listed (server.js, package.json, .env, docs, rules) 404s.
+// Adding a new public asset means adding it here AND to vercel.json.
+const servableFiles = new Set([
+  "index.html",
+  "app.js",
+  "packs.js",
+  "mode-shift.js",
+  "firebase-auth.bundle.js",
+  "styles.css",
+  "comic-theme.css",
+  "manifest.json",
+  "version.json",
+  "sw.js",
+  "logo.png",
+  "speakup-logo.svg",
+  "speakup-logo-on-light.svg",
+  "icons/icon-192.png",
+  "icons/icon-512.png",
+  "ksjsbwuil-digital-click-3-513897.mp3",
+  "assets/audio/mahoujin-guru-guru-2.mp3",
+  "assets/audio/soul-edge-yellow-sands.mp3",
+  "assets/audio/super-mario-swimming-around.mp3",
+  "assets/audio/road-rash-ii-main-theme.mp3",
+  "assets/mode-shift/casual.webp",
+  "assets/mode-shift/interview.webp",
+  "assets/fonts/Inter-Variable-latin.woff2",
+  "assets/fonts/BebasNeue-Regular-latin.woff2",
+  "coach/ui.js",
+  "coach/coach.bundle.js",
+  "coach/catalog.js",
+  "coach/render.js",
+  "coach/state.js",
+  "coach/export.js",
+  "coach/coach.css"
+]);
+
 const server = http.createServer(handleRequest);
+
+// Abuse caps for the unauthenticated AI endpoints. Guest/anonymous use is
+// a feature, so there is no auth gate here; instead every input that can
+// reach a paid model call is size-capped, and cross-origin browser calls
+// are rejected. A real speech is a few thousand characters at most, so
+// 20k chars (~3,000 words, far beyond any drill) only stops quota abuse.
+const MAX_TRANSCRIPT_CHARS = 20000;
+const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
+
+function httpError(statusCode, message) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+function assertTextWithinLimit(value, limit, label) {
+  if (typeof value === "string" && value.length > limit) {
+    throw httpError(413, `${label} is too long. Keep it under ${limit} characters.`);
+  }
+}
+
+// True when a browser request to /api comes from another site. Same-origin
+// fetches (Vercel deployment, preview URLs, local dev) always send an
+// Origin/Referer whose host matches the Host header, so they pass.
+// Requests with neither header (curl, health checks) are allowed through
+// and rely on the input caps; requiring auth or a header would break the
+// anonymous guest flow. This raises the bar for drive-by quota abuse from
+// other websites; it is not a substitute for per-user rate limiting.
+function isCrossOriginRequest(request) {
+  const host = String(request.headers.host || "").toLowerCase();
+  for (const header of ["origin", "referer"]) {
+    const value = request.headers[header];
+    if (!value) continue;
+    let originHost = "";
+    try { originHost = new URL(value).host.toLowerCase(); } catch { originHost = ""; }
+    // An unparseable Origin (including the opaque "null") cannot be
+    // same-origin, so treat it as cross-origin.
+    if (!originHost || originHost !== host) return true;
+    return false;
+  }
+  return false;
+}
 
 function handleRequest(request, response) {
   const pathname = new URL(request.url, `http://localhost:${port}`).pathname.replace(/\/+$/, "") || "/";
+
+  if (pathname.startsWith("/api/") && isCrossOriginRequest(request)) {
+    sendJson(response, 403, { error: "Cross-origin API requests are not allowed." });
+    return;
+  }
 
   if (request.method === "POST" && pathname === "/api/transcribe") {
     transcribeAudio(request, response);
@@ -58,13 +143,42 @@ function handleRequest(request, response) {
     return;
   }
 
-  const urlPath = decodeURIComponent(pathname);
-  const requestPath = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
-  const safePath = path.normalize(requestPath).replace(/^(\.\.[/\\])+/, "");
-  const filePath = path.join(root, safePath);
+  // Static files: GET/HEAD only, explicit file allowlist (servableFiles)
+  // with allowlisted extensions, and never dotfiles — /.env, /.git/config
+  // and friends must 404 even though they sit next to index.html.
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    response.writeHead(405, { "content-type": "text/plain; charset=utf-8", allow: "GET, HEAD" });
+    response.end("Method not allowed");
+    return;
+  }
 
-  if (!filePath.startsWith(root)) {
-    response.writeHead(403);
+  let urlPath;
+  try {
+    urlPath = decodeURIComponent(pathname);
+  } catch {
+    // Malformed percent-encoding (e.g. /%E0%A4%A) must be a 400, not an
+    // uncaught URIError that crashes the whole Node process.
+    response.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
+    response.end("Bad request");
+    return;
+  }
+
+  const requestPath = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
+  const segments = requestPath.split(/[\\/]+/).filter(Boolean);
+  const hasDotfileSegment = segments.some((segment) => segment.startsWith("."));
+  const extension = path.extname(requestPath).toLowerCase();
+  if (hasDotfileSegment || !types[extension] || !servableFiles.has(segments.join("/"))) {
+    response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+    response.end("Not found");
+    return;
+  }
+
+  // Resolve against the repo root and require the result to stay inside
+  // it (root + separator, so a sibling like "<root>-evil" cannot pass a
+  // bare startsWith check). Encoded traversals are already decoded above.
+  const filePath = path.resolve(root, requestPath);
+  if (filePath !== root && !filePath.startsWith(root + path.sep)) {
+    response.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
     response.end("Forbidden");
     return;
   }
@@ -76,10 +190,10 @@ function handleRequest(request, response) {
       return;
     }
     response.writeHead(200, {
-      "content-type": types[path.extname(filePath)] || "application/octet-stream",
+      "content-type": types[extension],
       "cache-control": "no-store"
     });
-    response.end(data);
+    response.end(request.method === "HEAD" ? undefined : data);
   });
 }
 
@@ -89,6 +203,7 @@ async function startInterview(request, response) {
     const config = validateInterviewConfig(body.config);
     // A resume built in-app has no file: the client sends its plain-text
     // summary instead, and that is used as the resume text throughout.
+    assertTextWithinLimit(body.resumeSummary, MAX_TRANSCRIPT_CHARS, "Resume summary");
     const providedSummary = String(body.resumeSummary || "").trim().slice(0, 5000);
     let resume;
     let resumeText;
@@ -135,13 +250,18 @@ async function startInterview(request, response) {
     if (!question) throw new Error("The interview model returned an invalid question.");
     sendJson(response, 200, { question, resume_summary: String(output.resume_summary || resumeText.slice(0, 3000)).slice(0, 5000), provider, providerWarning });
   } catch (error) {
-    sendJson(response, 400, { error: error.message || "Unable to prepare the interview." });
+    sendJson(response, error.statusCode || 400, { error: error.message || "Unable to prepare the interview." });
   }
 }
 
 async function continueInterview(request, response) {
   try {
     const body = await readJsonRequest(request, 512 * 1024);
+    assertTextWithinLimit(body.resumeSummary, MAX_TRANSCRIPT_CHARS, "Resume summary");
+    if (Array.isArray(body.turns)) {
+      for (const turn of body.turns) assertTextWithinLimit(turn?.answer, MAX_TRANSCRIPT_CHARS, "Interview answer");
+    }
+    assertTextWithinLimit(body.currentTurn?.answer, MAX_TRANSCRIPT_CHARS, "Interview answer");
     const config = validateInterviewConfig(body.config);
     const turns = Array.isArray(body.turns) ? body.turns.slice(-12).map((turn) => ({
       question: String(turn.question || "").slice(0, 500),
@@ -182,7 +302,7 @@ async function continueInterview(request, response) {
     if (!complete && !nextQuestion) throw new Error("The interview model did not return a valid next question.");
     sendJson(response, 200, { evaluation, next_question: nextQuestion, complete, time_remaining_seconds: timeRemaining, provider, providerWarning });
   } catch (error) {
-    sendJson(response, 400, { error: error.message || "Unable to process this interview answer." });
+    sendJson(response, error.statusCode || 400, { error: error.message || "Unable to process this interview answer." });
   }
 }
 
@@ -194,6 +314,7 @@ async function continueInterview(request, response) {
 async function probeInterview(request, response) {
   try {
     const body = await readJsonRequest(request, 64 * 1024);
+    assertTextWithinLimit(body.partialTranscript, MAX_TRANSCRIPT_CHARS, "Partial answer");
     const question = String(body.question || "").trim().slice(0, 500);
     const partial = String(body.partialTranscript || "").trim().slice(0, 4000);
     const trigger = ["pause", "vague", "ramble"].includes(body.trigger) ? body.trigger : "pause";
@@ -223,7 +344,7 @@ async function probeInterview(request, response) {
     if (!probe) probe = localProbe(trigger, partial);
     sendJson(response, 200, { probe, provider });
   } catch (error) {
-    sendJson(response, 400, { error: error.message || "Unable to prepare a probe." });
+    sendJson(response, error.statusCode || 400, { error: error.message || "Unable to prepare a probe." });
   }
 }
 
@@ -573,7 +694,7 @@ async function readJsonRequest(request, limit) {
 
 async function transcribeAudio(request, response) {
   try {
-    const buffer = await readRequestBody(request, 26 * 1024 * 1024);
+    const buffer = await readRequestBody(request, MAX_AUDIO_BYTES, "Audio is too large. Keep recordings under 15 MB.");
     const contentType = request.headers["content-type"] || "audio/webm";
 
     if (process.env.GEMINI_API_KEY) {
@@ -596,7 +717,11 @@ async function transcribeAudio(request, response) {
     form.append("file", file, `speech${extensionForContentType(contentType)}`);
     form.append("model", process.env.OPENAI_TRANSCRIBE_MODEL || "whisper-1");
     form.append("temperature", "0");
-    form.append("prompt", "This is an impromptu speaking practice recording. Preserve the speaker's words accurately.");
+    // Filler-heavy seed prompt: Whisper biases toward the style of its
+    // prompt, so modelling disfluencies here makes it preserve the
+    // speaker's own um/uh/like instead of cleaning them up. Filler
+    // counts are a scored metric, so stripping them corrupts scoring.
+    form.append("prompt", "Um, so, like, this is, uh, an impromptu speaking practice recording, you know. Transcribe every filler word and hesitation exactly as spoken.");
 
     const apiResponse = await fetch("https://api.openai.com/v1/audio/transcriptions", {
       method: "POST",
@@ -616,7 +741,7 @@ async function transcribeAudio(request, response) {
 
     sendJson(response, 200, { text: result.text || "" });
   } catch (error) {
-    sendJson(response, 500, { error: error.message || "Unable to transcribe audio." });
+    sendJson(response, error.statusCode || 500, { error: error.message || "Unable to transcribe audio." });
   }
 }
 
@@ -626,7 +751,9 @@ async function transcribeWithGemini(audioBuffer, contentType) {
       {
         parts: [
           {
-            text: "Transcribe the speech in this audio verbatim. Output only the transcript text."
+            // Explicit disfluency instruction: a bare "verbatim" makes
+            // Gemini clean up fillers, which zeroes the filler metric.
+            text: "Transcribe the speech in this audio verbatim, including every filler word and hesitation exactly as spoken (um, uh, er, like, you know). Do not clean up, correct, or omit disfluencies, false starts, or repeated words. Output only the transcript text."
           },
           {
             inline_data: {
@@ -670,16 +797,19 @@ function extensionForContentType(contentType) {
 
 async function analyzeSpeech(request, response) {
   try {
-    const bodyBuffer = await readRequestBody(request, 1024 * 1024);
+    const bodyBuffer = await readRequestBody(request, 256 * 1024);
     const { transcript, challenge, duration, typed } = JSON.parse(bodyBuffer.toString());
 
-    if (!transcript) {
+    if (!transcript || typeof transcript !== "string") {
       sendJson(response, 400, { error: "Transcript is required for evaluation." });
       return;
     }
+    assertTextWithinLimit(transcript, MAX_TRANSCRIPT_CHARS, "Transcript");
+    assertTextWithinLimit(challenge?.text, 2000, "Challenge prompt");
 
+    const safeDuration = Math.max(0, Math.min(3600, Number(duration) || 0));
     const systemInstruction = buildEvaluationSystemInstruction(challenge, typed);
-    const userPrompt = buildAnalyzeUserPrompt(transcript, challenge, duration, typed);
+    const userPrompt = buildAnalyzeUserPrompt(transcript, challenge, safeDuration, typed);
 
     if (process.env.GEMINI_API_KEY) {
       const analysis = await analyzeWithGemini(systemInstruction, userPrompt);
@@ -697,7 +827,7 @@ async function analyzeSpeech(request, response) {
       error: "No evaluation API key is configured. Add GEMINI_API_KEY or OPENAI_API_KEY to .env, then restart the server."
     });
   } catch (error) {
-    sendJson(response, 500, { error: error.message || "Failed to analyze speech." });
+    sendJson(response, error.statusCode || 500, { error: error.message || "Failed to analyze speech." });
   }
 }
 
@@ -854,21 +984,28 @@ function loadEnvFile(filePath) {
   }
 }
 
-function readRequestBody(request, limit) {
+function readRequestBody(request, limit, tooLargeMessage) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
+    let tooLarge = false;
 
     request.on("data", (chunk) => {
       size += chunk.length;
       if (size > limit) {
-        reject(new Error("Audio is too large. Keep recordings under 25 MB."));
-        request.destroy();
+        // Stop buffering (memory stays bounded) but keep draining so the
+        // client reliably receives the 413 instead of a reset socket.
+        // The oversized body never reaches a model call.
+        tooLarge = true;
+        chunks.length = 0;
         return;
       }
-      chunks.push(chunk);
+      if (!tooLarge) chunks.push(chunk);
     });
-    request.on("end", () => resolve(Buffer.concat(chunks)));
+    request.on("end", () => {
+      if (tooLarge) reject(httpError(413, tooLargeMessage || "Request body is too large."));
+      else resolve(Buffer.concat(chunks));
+    });
     request.on("error", reject);
   });
 }
