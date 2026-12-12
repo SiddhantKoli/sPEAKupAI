@@ -311,7 +311,7 @@
             <div class="drill-row" role="group" aria-label="Focused drills">
               <button type="button" class="drill-card" data-drill="filler">
                 <strong>Filler Buster</strong>
-                <span>Speak for 60 seconds and keep filler words (um, uh, like…) to a minimum.</span>
+                <span>Speak for 60 seconds and keep filler words (um, uh, er…) to a minimum.</span>
               </button>
               <button type="button" class="drill-card" data-drill="pace">
                 <strong>Pace Setter</strong>
@@ -418,6 +418,7 @@
             <div class="transcribe-meter-fill" id="transcribeMeterFill"></div>
           </div>
         </div>
+        <button class="button ghost" id="cancelProcessing" type="button">Cancel</button>
       </section>
 
       <section class="screen flow-screen interview-analysis-screen" id="interviewAnalyzing" data-page="interviewAnalyzing" aria-labelledby="interviewAnalysisTitle" aria-live="polite">
@@ -460,6 +461,7 @@
                 <button class="button danger" id="endAnswer" type="button" hidden>End answer</button>
                 <button class="button secondary" id="retryAnswer" type="button" hidden>Retry recording</button>
                 <button class="button ghost" id="skipQuestion" type="button">Skip question</button>
+                <button class="button secondary" id="typeAnswerInstead" type="button" hidden>Type instead</button>
                 <button class="button primary" id="submitAnswer" type="button" hidden>Submit answer</button>
                 <button class="button secondary" id="retryInterviewRequest" type="button" hidden>Retry</button>
                 <button class="button ghost" id="returnToInterviewSetup" type="button" hidden>Return to setup</button>

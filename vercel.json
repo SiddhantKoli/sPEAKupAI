@@ -132,6 +132,16 @@
   ],
   "routes": [
     {
+      "src": "/(.*)",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "X-Frame-Options": "DENY",
+        "Permissions-Policy": "microphone=(self), camera=(), geolocation=()"
+      },
+      "continue": true
+    },
+    {
       "src": "^/api/transcribe$",
       "dest": "server.js"
     },
