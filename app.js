@@ -6354,6 +6354,15 @@ function initSplashScreen() {
     if (!completed && performance.now() - startedAt < HOLD_MS) showHint();
   }
 
+  // A plain click/tap (or quick Enter/Space) enters interview mode too;
+  // holding still works and shows the charge animation.
+  function releaseCharge() {
+    if (!charging) return;
+    const heldMs = performance.now() - startedAt;
+    stopCharge(true);
+    if (heldMs < HOLD_MS && !inInterview() && !shifting) runShift("to-int");
+  }
+
   function applySide() {
     if (direction === "to-int") {
       prevMode = el.mode.value;
@@ -6363,7 +6372,7 @@ function initSplashScreen() {
     } else {
       delete root.dataset.side;
       setMode(prevMode || "");
-      btn.setAttribute("aria-label", "Interview mode. Press and hold to enter.");
+      btn.setAttribute("aria-label", "Interview mode. Click or press and hold to enter.");
     }
     try {
       showPage("setup");
@@ -6484,7 +6493,8 @@ function initSplashScreen() {
     btn.focus({ preventScroll: true });
     startCharge();
   });
-  ["pointerup", "pointerleave", "pointercancel"].forEach((type) => {
+  btn.addEventListener("pointerup", releaseCharge);
+  ["pointerleave", "pointercancel"].forEach((type) => {
     btn.addEventListener(type, () => stopCharge(false));
   });
   btn.addEventListener("contextmenu", (event) => event.preventDefault());
@@ -6495,7 +6505,7 @@ function initSplashScreen() {
     if (!event.repeat) startCharge();
   });
   btn.addEventListener("keyup", (event) => {
-    if (event.key === "Enter" || event.key === " ") stopCharge(false);
+    if (event.key === "Enter" || event.key === " ") releaseCharge();
   });
   btn.addEventListener("blur", () => stopCharge(false));
 
