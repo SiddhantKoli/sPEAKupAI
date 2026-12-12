@@ -4709,7 +4709,24 @@ function showShareStatus(message, target = el.shareStatus) {
 
 async function copyShareLinkFor(result, statusTarget) {
   if (!result) return;
-  const copied = await copyTextToClipboard(buildShareUrl(result));
+  const shareUrl = buildShareUrl(result);
+  // Prefer the native share sheet (WhatsApp, etc.) where available;
+  // fall back to copying the link. A user cancelling the sheet is not
+  // an error and must not trigger a surprise clipboard copy.
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({
+        title: "My SpeakUp report",
+        text: buildReportSummary(result, shareUrl),
+        url: shareUrl
+      });
+      showShareStatus("Report shared — anyone with the link can read it. No audio or account needed.", statusTarget);
+      return;
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+    }
+  }
+  const copied = await copyTextToClipboard(shareUrl);
   showShareStatus(copied
     ? "Share link copied — anyone with the link can read this report. No audio or account needed."
     : "Couldn’t copy automatically — your browser blocked clipboard access.", statusTarget);
