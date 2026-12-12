@@ -657,7 +657,7 @@ function createBackgroundMusicController() {
   const buttons = [...document.querySelectorAll("#backgroundMusicToggle")];
   const targetVolume = 0.28;
   const fadeDuration = 650;
-  let enabled = true;
+  let enabled = false;
   let websiteActive = false;
   let activePage = "auth";
   let primerActive = false;
@@ -665,7 +665,7 @@ function createBackgroundMusicController() {
   let playPromise = null;
   let pendingTrackSwitch = false;
   const blockers = new Set();
-  try { enabled = localStorage.getItem(MUSIC_ENABLED_KEY) !== "false"; } catch { /* Use the default-on preference if storage is unavailable. */ }
+  try { enabled = localStorage.getItem(MUSIC_ENABLED_KEY) === "true"; } catch { /* Music stays off unless the user explicitly turned it on. */ }
 
   function prepareAudioOutput() {
     if (gainNode) return;
