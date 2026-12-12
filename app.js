@@ -647,9 +647,11 @@ function createBackgroundMusicController() {
     const savedTrackId = localStorage.getItem(MUSIC_TRACK_KEY);
     if (BACKGROUND_MUSIC_TRACKS.some((track) => track.id === savedTrackId)) selectedTrackId = savedTrackId;
   } catch { /* Use the default soundtrack if storage is unavailable. */ }
-  const audio = new Audio(BACKGROUND_MUSIC_TRACKS.find((track) => track.id === selectedTrackId).src);
+  // No src until music is actually enabled: the multi-MB track must not
+  // download for visitors who never turn music on.
+  const audio = new Audio();
   audio.loop = true;
-  audio.preload = "auto";
+  audio.preload = "none";
   audio.volume = 0;
   let audioContext = null;
   let gainNode = null;
@@ -691,7 +693,15 @@ function createBackgroundMusicController() {
     else audio.volume = currentVolume;
   }
 
+  function ensureTrackLoaded() {
+    const track = BACKGROUND_MUSIC_TRACKS.find((item) => item.id === selectedTrackId) || BACKGROUND_MUSIC_TRACKS[0];
+    if (!audio.src || !audio.src.endsWith(track.src.replace("./", "/"))) {
+      audio.src = track.src;
+    }
+  }
+
   function startPlayback() {
+    ensureTrackLoaded();
     prepareAudioOutput();
     if (audioContext?.state === "suspended") audioContext.resume().catch(() => {});
     return audio.play();
@@ -778,6 +788,7 @@ function createBackgroundMusicController() {
     selectedTrackId = trackId;
     try { localStorage.setItem(MUSIC_TRACK_KEY, selectedTrackId); } catch { /* Keep the choice for this session. */ }
     syncTrackOptions();
+    if (!enabled) return; // Remember the choice; load nothing until music is on.
     if (audio.paused || currentVolume <= 0.001) {
       loadSelectedTrack();
       return;
