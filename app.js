@@ -631,6 +631,10 @@ const el = {
 };
 
 const MUSIC_ENABLED_KEY = "speakup-background-music-enabled-v1";
+// Declared here, not with the probe engine far below: restoreProbeSetting()
+// runs during startup, and a const declared later is in its temporal dead
+// zone then, which silently reset the saved probe setting to "gentle".
+const INTERVIEW_PROBES_KEY = "speakup-interview-probes-v1";
 const MUSIC_TRACK_KEY = "speakup-background-music-track-v1";
 const BACKGROUND_MUSIC_TRACKS = [
   { id: "mahoujin", title: "Mahoujin GuruGuru 2", subtitle: "I Also Don’t Lose!", src: "./assets/audio/mahoujin-guru-guru-2.mp3" },
@@ -6800,7 +6804,6 @@ const INTERVIEW_TRANSITIONS = {
 // generation call to POST /api/interview/probe, raced against a 3s timer:
 // if the AI text is slow, the built-in rule probe is used instead, so a
 // probe never stalls the answer.
-const INTERVIEW_PROBES_KEY = "speakup-interview-probes-v1";
 const PROBE_FETCH_TIMEOUT_MS = 3000;
 
 // Per-answer limits. The brief's hard limits are max 2 probes per answer,
