@@ -11,7 +11,7 @@
  */
 "use strict";
 
-const CACHE_VERSION = "speakup-v1";
+const CACHE_VERSION = "speakup-v2";
 const CACHE_NAME = "speakup-" + CACHE_VERSION;
 
 // App shell: the minimum needed to open the app offline. Audio files are
