@@ -6178,7 +6178,7 @@ el.openSpeakUp?.addEventListener("click", () => {
   history.replaceState(null, "", "#setup");
   showPage("setup");
 });
-el.practiceAgain.addEventListener("click", () => showPage("setup"));
+el.practiceAgain.addEventListener("click", () => showPage(state.activeResult?.drill ? "drills" : "setup"));
 el.viewHistory.addEventListener("click", () => showPage("history"));
 el.focusedRepButton?.addEventListener("click", () => {
   if (el.focusedRepButton.dataset.unassessed === "true") {
