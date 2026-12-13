@@ -800,6 +800,17 @@ body:has(.home-screen.active) main { padding: clamp(20px, 3vw, 42px) clamp(16px,
 .home-character .character-head { fill: var(--card-head); }
 .home-character .character-mouth { fill: none; stroke-width: 4; }
 .home-character .character-bubble { fill: #fffdf7; }
+/* 3-layer paper-cut parallax + Ready -> Action scene choreography */
+.scene-layer-back,
+.scene-layer-mid,
+.scene-layer-front { transform-origin: center; transition: transform .28s cubic-bezier(.22, 1.35, .36, 1); will-change: transform; }
+.scene-layer-back { transform: translate(calc(var(--px, 0) * -5px), calc(var(--py, 0) * -4px)); }
+.scene-layer-mid { --mid-tx: 0px; --mid-ty: 0px; --mid-rot: 0deg; transform: translate(calc(var(--px, 0) * 4px + var(--mid-tx)), calc(var(--py, 0) * 4px + var(--mid-ty))) rotate(var(--mid-rot)); }
+.scene-layer-front { --front-tx: 0px; --front-ty: 0px; --front-rot: 0deg; --front-scale: 1; transform: translate(calc(var(--px, 0) * 8px + var(--front-tx)), calc(var(--py, 0) * 6px + var(--front-ty))) rotate(var(--front-rot)) scale(var(--front-scale)); }
+
+.scene-fx { opacity: 0; transform: scale(.86); transform-origin: center; transition: opacity .24s ease, transform .36s cubic-bezier(.22, 1.35, .36, 1); }
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .scene-fx { opacity: 1; transform: scale(1); }
+
 .home-mode-copy { position: relative; z-index: 2; display: grid; gap: 4px; padding-top: 12px; border-top: 3px solid #111; }
 .home-mode-eyebrow { font-size: .61rem; font-weight: 900; letter-spacing: .13em; }
 .home-mode-copy strong { font-family: "Bebas Neue", sans-serif; font-size: clamp(2.2rem, 3vw, 3.3rem); font-weight: 400; line-height: .95; }
