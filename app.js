@@ -5594,7 +5594,7 @@ function showPage(pageName) {
   stopActivePlayback();
   const aliases = { practice: "setup", login: "auth", signup: "auth" };
   const requested = aliases[pageName] || pageName;
-  const known = ["setup", "tumbler", "prepare", "speaking", "processing", "interviewAnalyzing", "interviewRoom", "results", "progress", "history", "compare", "profile", "doodles", "auth"];
+  const known = ["setup", "drills", "tumbler", "prepare", "speaking", "processing", "interviewAnalyzing", "interviewRoom", "results", "progress", "history", "compare", "profile", "doodles", "auth"];
   let safePage = known.includes(requested) ? requested : "setup";
   if (document.body.classList.contains("auth-gate") && safePage !== "auth") {
     history.replaceState(null, "", "#auth");
@@ -5638,7 +5638,7 @@ function showPage(pageName) {
     history.replaceState(null, "", `#${hashPage}`);
   }
 
-  if (safePage === "results" || safePage === "history" || safePage === "compare" || safePage === "progress" || safePage === "profile" || safePage === "doodles" || safePage === "auth") {
+  if (safePage === "drills" || safePage === "results" || safePage === "history" || safePage === "compare" || safePage === "progress" || safePage === "profile" || safePage === "doodles" || safePage === "auth") {
     window.scrollTo(0, 0);
   }
 
