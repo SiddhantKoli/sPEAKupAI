@@ -15,7 +15,7 @@ const CACHE_VERSION = "speakup-v2";
 const CACHE_NAME = "speakup-" + CACHE_VERSION;
 
 // App shell: the minimum needed to open the app offline. The small button
-// click is precached so dark-theme feedback still works without a connection.
+// click is precached so button feedback works without a connection.
 const PRECACHE_URLS = [
   "/",
   "/index.html",

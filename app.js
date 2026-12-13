@@ -2223,33 +2223,22 @@ function playModeShiftPop(landing = false) {
   } catch {}
 }
 
-// 4. Two-note button cue. Schedule it in the user's click gesture so it does
-// not depend on a network fetch or a delayed MP3 decode.
+// 4. Keep the original digital button sample, played from the click gesture.
 let lastClickSoundTime = 0;
+const buttonClickPlayers = [];
+let nextButtonClickPlayer = 0;
+const BUTTON_CLICK_SRC = "./ksjsbwuil-digital-click-3-513897.mp3";
 
-function scheduleButtonBeep(ctx) {
-  const start = ctx.currentTime;
-  [880, 1175].forEach((frequency, index) => {
-    const onset = start + index * 0.072;
-    const oscillator = ctx.createOscillator();
-    const gain = ctx.createGain();
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(frequency, onset);
-    gain.gain.setValueAtTime(0.001, onset);
-    gain.gain.linearRampToValueAtTime(0.14, onset + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.001, onset + 0.065);
-    oscillator.connect(gain);
-    gain.connect(ctx.destination);
-    oscillator.start(onset);
-    oscillator.stop(onset + 0.07);
-  });
-}
-
-function playButtonAudioFallback() {
+function prepareButtonClickPlayers() {
+  if (buttonClickPlayers.length) return;
   try {
-    const audio = new Audio("./ksjsbwuil-digital-click-3-513897.mp3");
-    audio.volume = 0.75;
-    audio.play().catch(() => {});
+    for (let index = 0; index < 4; index += 1) {
+      const player = new Audio(BUTTON_CLICK_SRC);
+      player.preload = "auto";
+      player.volume = 0.75;
+      buttonClickPlayers.push(player);
+    }
+    buttonClickPlayers[0].load();
   } catch {}
 }
 
@@ -2257,18 +2246,15 @@ function playButtonClickSound() {
   const now = performance.now();
   if (now - lastClickSoundTime < 30) return;
   lastClickSoundTime = now;
-
-  const ctx = getSfxContext();
-  if (!ctx) {
-    playButtonAudioFallback();
-    return;
-  }
-  if (ctx.state === "suspended") {
-    ctx.resume().then(() => scheduleButtonBeep(ctx)).catch(playButtonAudioFallback);
-    return;
-  }
-  try { scheduleButtonBeep(ctx); }
-  catch { playButtonAudioFallback(); }
+  prepareButtonClickPlayers();
+  const player = buttonClickPlayers[nextButtonClickPlayer % buttonClickPlayers.length];
+  nextButtonClickPlayer += 1;
+  if (!player) return;
+  try {
+    if (!player.paused) player.pause();
+    try { player.currentTime = 0; } catch {}
+    player.play()?.catch(() => {});
+  } catch {}
 }
 
 // ==========================================
@@ -5616,7 +5602,7 @@ function bindChoiceGroup(selector, onPick) {
       const next = buttons[(index + delta + buttons.length) % buttons.length];
       next.focus();
       onPick(next);
-      if (document.documentElement.getAttribute("data-theme") === "dark") playButtonClickSound();
+      playButtonClickSound();
     });
   });
 }
@@ -6241,6 +6227,7 @@ function initSplashScreen() {
 
   function startCharge() {
     if (shifting || charging || inInterview()) return;
+    playButtonClickSound();
     getSfxContext(); // Resume Web Audio during the user gesture so the later transition cue is ready.
     charging = true;
     startedAt = performance.now();
@@ -6407,7 +6394,10 @@ function initSplashScreen() {
   btn.addEventListener("blur", () => stopCharge(false));
 
   btn.addEventListener("click", () => {
-    if (inInterview() && !shifting) runShift("to-cas");
+    if (inInterview() && !shifting) {
+      playButtonClickSound();
+      runShift("to-cas");
+    }
   });
 
   document.addEventListener("keydown", (event) => {
@@ -7670,21 +7660,18 @@ window.addEventListener("beforeunload", (event) => {
 });
 
 // ==========================================
-// Button feedback is part of the dark theme across every screen.
+// The original button sample plays in both themes on every screen.
 // ==========================================
 (function initHomeScreenButtonClickSound() {
+  prepareButtonClickPlayers();
   document.addEventListener(
     "click",
     (event) => {
-      if (document.documentElement.getAttribute("data-theme") !== "dark") return;
-      if (!(event.target instanceof Element) || event.target.closest("input, select, textarea")) return;
-      const btn = event.target.closest("button, [role='button'], a[data-page-link], summary.icon-button, .resume-drop");
-      if (!btn || btn.matches(":disabled, [aria-disabled='true']")) return;
+      if (!(event.target instanceof Element)) return;
+      const btn = event.target.closest("button, [role='button'], a, summary, input[type='button'], input[type='submit'], input[type='reset'], .resume-drop");
+      if (!btn || btn.id === "modeSwitch" || btn.matches(":disabled, [aria-disabled='true']")) return;
 
       playButtonClickSound();
-      if (btn.id === "startSession" || btn.id === "startInterview") {
-        playGrandStartButtonSound();
-      }
     },
     true
   );
