@@ -70,6 +70,23 @@
         "Tell the story of the first time you felt truly proud of yourself.",
         "Describe a stranger you still think about, and why they stayed with you."
       ]
+    },
+    {
+      id: "presentation",
+      name: "Presentation",
+      blurb: "Open with a hook, explain one idea, and give your audience a takeaway.",
+      mode: "topic",
+      label: "Presentation pack",
+      prompts: [
+        "Present a small idea that could make your school or community better. Start with the problem, explain your idea, and end with one clear action.",
+        "Teach an audience something you know well. Open with a surprising fact, show how it works, and leave them with one thing to try.",
+        "Introduce a project you are proud of. Explain the challenge, the choices you made, and what changed because of it.",
+        "Give a two-minute presentation on a book, film, or game you recommend. Hook us, make your case, and close with who would enjoy it.",
+        "Pitch a useful invention. Show the problem, describe how it works, and explain why people should care.",
+        "Present a place you know well to someone who has never visited. Help them picture it and end with one reason to go.",
+        "Explain a topic that is often misunderstood. Name the misconception, clarify it with an example, and close with the main takeaway.",
+        "Give a short talk on a skill you learned. Explain why you started, what practice looked like, and what you would tell a beginner."
+      ]
     }
   ];
 

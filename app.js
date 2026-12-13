@@ -382,6 +382,7 @@ const state = {
   // a daily-plan prompt the user tapped to start (consumed by the next
   // generateChallenge call, so the round uses that exact prompt).
   activePackId: null,
+  entryMode: "practice",
   planChallenge: null
 };
 // Seed/migrate aggregates from existing history on first load.
@@ -1575,6 +1576,20 @@ function setPack(id) {
     }
   }
   saveSetupPicks();
+  updateRoundSetupCopy();
+}
+
+function updateRoundSetupCopy() {
+  const title = document.querySelector("#roundSetupTitle");
+  const lead = document.querySelector("#roundSetupLead");
+  const pack = getActivePack();
+  if (!title || !lead) return;
+  title.textContent = pack?.id === "storytelling" ? "Set your story" : pack?.id === "presentation" ? "Set your presentation" : "Set your round";
+  lead.textContent = pack?.id === "storytelling"
+    ? "Pick a difficulty and a time. Then tell a story with a beginning, turn, and ending."
+    : pack?.id === "presentation"
+      ? "Pick a difficulty and a time. Then hook your audience, explain, and land your point."
+      : "Pick a difficulty, a section, and a time. Then start.";
 }
 
 // ==========================================
@@ -5564,10 +5579,32 @@ function abortFlow() {
 
 function showPage(pageName) {
   stopActivePlayback();
-  const aliases = { practice: "setup", login: "auth", signup: "auth" };
+  const homeModes = ["practice", "interview", "storytelling", "presentation"];
+  if (homeModes.includes(pageName)) {
+    state.entryMode = pageName;
+    if (pageName === "interview") {
+      document.documentElement.dataset.side = "interview";
+      setPack(null);
+      setMode("interview");
+    } else {
+      delete document.documentElement.dataset.side;
+      if (pageName === "storytelling" || pageName === "presentation") {
+        setPack(pageName);
+        if (!el.difficulty.value) setDifficulty("Medium");
+        if (!el.duration.value) setDuration("120");
+      } else {
+        setPack(null);
+        if (!SETUP_MODES.includes(el.mode.value)) setMode("topic");
+      }
+    }
+    updateRoundSetupCopy();
+  } else if (pageName === "home") {
+    delete document.documentElement.dataset.side;
+  }
+  const aliases = { practice: "setup", interview: "setup", storytelling: "setup", presentation: "setup", login: "auth", signup: "auth" };
   const requested = aliases[pageName] || pageName;
-  const known = ["setup", "drills", "plan", "tumbler", "prepare", "speaking", "processing", "interviewAnalyzing", "interviewRoom", "results", "progress", "history", "compare", "profile", "doodles", "auth"];
-  let safePage = known.includes(requested) ? requested : "setup";
+  const known = ["home", "setup", "drills", "plan", "tumbler", "prepare", "speaking", "processing", "interviewAnalyzing", "interviewRoom", "results", "progress", "history", "compare", "profile", "doodles", "auth"];
+  let safePage = known.includes(requested) ? requested : "home";
   if (document.body.classList.contains("auth-gate") && safePage !== "auth") {
     history.replaceState(null, "", "#auth");
     safePage = "auth";
@@ -5592,8 +5629,8 @@ function showPage(pageName) {
   if (safePage === "setup" && el.startSession) el.startSession.textContent = "Start";
 
   el.pageLinks.forEach((link) => {
-    const isActive = link.dataset.pageLink === "setup"
-      ? safePage === "setup" || (safePage === "results" && !state.activeResult?.drill)
+    const isActive = ["practice", "interview"].includes(link.dataset.pageLink)
+      ? safePage === "setup" && link.dataset.pageLink === state.entryMode
       : link.dataset.pageLink === "drills"
         ? safePage === "drills" || (safePage === "results" && Boolean(state.activeResult?.drill))
         : link.dataset.pageLink === safePage;
@@ -5607,12 +5644,12 @@ function showPage(pageName) {
   });
 
   const visiblePage = document.body.classList.contains("auth-gate") ? "auth" : safePage;
-  const hashPage = FLOW_PAGES.has(visiblePage) ? (state.drill ? "drills" : "setup") : visiblePage;
+  const hashPage = FLOW_PAGES.has(visiblePage) ? (state.drill ? "drills" : state.entryMode) : visiblePage === "setup" ? state.entryMode : visiblePage;
   if (location.hash !== `#${hashPage}`) {
     history.replaceState(null, "", `#${hashPage}`);
   }
 
-  if (safePage === "drills" || safePage === "plan" || safePage === "results" || safePage === "history" || safePage === "compare" || safePage === "progress" || safePage === "profile" || safePage === "doodles" || safePage === "auth") {
+  if (safePage === "home" || safePage === "setup" || safePage === "drills" || safePage === "plan" || safePage === "results" || safePage === "history" || safePage === "compare" || safePage === "progress" || safePage === "profile" || safePage === "doodles" || safePage === "auth") {
     window.scrollTo(0, 0);
   }
 
@@ -5628,13 +5665,13 @@ function showPageFromHash() {
     return;
   }
   if (shareViewOpen) exitShareView();
-  const name = location.hash.replace("#", "") || "setup";
+  const name = location.hash.replace("#", "") || "home";
   if (name === "compare" && compareSelection.size !== 2) {
     showPage("history");
     return;
   }
   if (name === "results" && !state.activeResult && !state.history[0]) {
-    showPage("setup");
+    showPage("home");
     return;
   }
   if (name === "results" && !state.activeResult && state.history[0]) {
@@ -5774,12 +5811,15 @@ function playEntryIntro() {
   initSplashScreen();
   try { localStorage.setItem(SPLASH_SEEN_KEY, "1"); } catch { /* Show the intro again next visit. */ }
 }
-function enterWebsite(page = "setup") {
+function enterWebsite(page = "home") {
+  const requested = location.hash.replace(/^#/, "");
+  const landingPage = page === "home" && ["practice", "interview", "storytelling", "presentation", "drills", "plan", "progress", "history"].includes(requested)
+    ? requested : page;
   initialEntryResolved = true;
   document.body.classList.remove("auth-check", "auth-gate", "splash-active");
   backgroundMusic.enter();
-  showPage(page);
-  maybeShowOnboardingTour();
+  showPage(landingPage);
+  // The Home screen now introduces the modes; the tour remains available from Profile.
 }
 function enterAuthGate() {
   initialEntryResolved = true;
@@ -5792,14 +5832,14 @@ function enterAuthGate() {
 function completeExplicitLogin() {
   explicitLoginPending = false;
   setGuestAccess(false);
-  if (document.body.classList.contains("auth-gate") || !initialEntryResolved) enterWebsite("setup");
+  if (document.body.classList.contains("auth-gate") || !initialEntryResolved) enterWebsite("home");
   else backgroundMusic.enter();
   playEntryIntro();
 }
 document.querySelector("#authGuestEntry")?.addEventListener("click", () => {
   guestAccessGranted = true;
   setGuestAccess(true);
-  enterWebsite("setup");
+  enterWebsite("home");
   playEntryIntro();
 });
 let authMode = "login";
@@ -6024,19 +6064,17 @@ window.addEventListener("speakup:auth-state", (event) => {
   if (!initialEntryResolved || document.body.classList.contains("auth-check")) {
     if (explicitLogin) {
       const requested = location.hash.replace(/^#/, "");
-      const initialPage = ["auth", "login", "signup"].includes(requested) ? "setup" : undefined;
+      const initialPage = ["auth", "login", "signup"].includes(requested) ? "home" : undefined;
       enterWebsite(initialPage || undefined);
-      if (!initialPage && requested && requested !== "setup") showPageFromHash();
     } else if (!user && guestAccessGranted) {
-      // Returning guest: straight back to Setup, no auth gate, no intro.
-      enterWebsite("setup");
+      enterWebsite("home");
     } else {
       enterAuthGate();
     }
   } else if (!user && !guestAccessGranted) {
     enterAuthGate();
   } else if (explicitLogin && document.body.classList.contains("auth-gate")) {
-    enterWebsite("setup");
+    enterWebsite("home");
   }
   if (explicitLogin) playEntryIntro();
   if (el.googleSignIn) el.googleSignIn.hidden = Boolean(user);
@@ -6169,7 +6207,7 @@ setTimeout(() => {
   if (!initialEntryResolved) {
     if (guestAccessGranted) {
       // Firebase hasn't resolved yet, but this is a returning guest.
-      enterWebsite("setup");
+      enterWebsite("home");
     } else {
       enterAuthGate();
       if (!window.SpeakUpFirebase && el.authFeedback) {

@@ -26,7 +26,7 @@
     </script>
     <link rel="stylesheet" href="./styles.css?v=center-start-live-coach-20261213">
     <link rel="stylesheet" href="./coach/coach.css?v=big-doodle-gallery-20261028">
-    <link rel="stylesheet" href="./comic-theme.css?v=setup-interview-fit-20261213">
+    <link rel="stylesheet" href="./comic-theme.css?v=four-modes-20261213">
     <noscript>
       <style>
         #splashScreen { display: none !important; }
@@ -98,7 +98,7 @@
     </div>
 
     <header class="topbar" id="topbar">
-      <a class="brand" href="#setup" data-page-link="setup" aria-label="SpeakUp AI home">
+      <a class="brand" href="#home" data-page-link="home" aria-label="SpeakUp AI home">
         <span class="brand-logo" aria-hidden="true">
           <img class="logo-on-light" src="./speakup-logo-on-light.svg" alt="">
           <img class="logo-on-dark" src="./speakup-logo.svg" alt="">
@@ -106,17 +106,10 @@
         <span class="brand-name">SpeakUp AI</span>
       </a>
       <div class="topbar-tools">
-        <span class="mode-switch-wrap">
-          <button class="mode-switch" id="modeSwitch" type="button" aria-describedby="msTip" aria-label="Interview mode. Press and hold to enter.">
-            <span class="ms-fill" aria-hidden="true"></span>
-            <svg class="ms-icon only-casual" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="14" r="4"/><circle cx="17" cy="14" r="4"/><path d="M11 14h2M3 14l1.6-7M21 14l-1.6-7"/></svg>
-            <svg class="ms-icon only-int" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14.2c1.4 2.2 6.6 2.2 8 0"/><circle cx="9" cy="9.5" r=".8"/><circle cx="15" cy="9.5" r=".8"/></svg>
-            <span class="ms-label"><span class="only-casual">Interview</span><span class="only-int">Interview mode</span></span>
-          </button>
-          <span class="ms-tip" id="msTip" role="tooltip"><span class="only-casual">Hold to enter</span><span class="only-int">Back to practice</span></span>
-        </span>
         <nav class="top-nav" aria-label="Primary">
-          <a href="#setup" class="active" data-page-link="setup"><span class="only-casual">Practice</span><span class="only-int">Interview</span></a>
+          <a href="#home" class="active" data-page-link="home">Home</a>
+          <a href="#practice" data-page-link="practice">Practice</a>
+          <a href="#interview" data-page-link="interview">Interview</a>
           <a href="#drills" data-page-link="drills" id="navDrills">Drills</a>
           <a href="#plan" class="nav-plan" data-page-link="plan"><span aria-hidden="true">✦</span> Today</a>
           <a href="#progress" data-page-link="progress">Progress</a>
@@ -136,7 +129,9 @@
         <details class="menu-more">
           <summary class="icon-button" aria-label="Open menu">Menu</summary>
           <div class="menu-panel">
-            <a href="#setup" data-page-link="setup"><span class="only-casual">Practice</span><span class="only-int">Interview</span></a>
+            <a href="#home" data-page-link="home">Home</a>
+            <a href="#practice" data-page-link="practice">Practice</a>
+            <a href="#interview" data-page-link="interview">Interview</a>
             <a href="#drills" data-page-link="drills">Drills</a>
             <a href="#plan" data-page-link="plan">✦ Today’s plan</a>
             <a href="#progress" data-page-link="progress">Progress</a>
@@ -159,7 +154,33 @@
     </div>
 
     <main>
-      <section class="screen setup-screen active" id="setup" data-page="setup" aria-labelledby="setupTitle">
+      <section class="screen home-screen active" id="home" data-page="home" aria-labelledby="homeTitle">
+        <div class="home-heading">
+          <div><p class="home-kicker">THE SPEAKUP STUDIO <span aria-hidden="true">✦</span> FOUR WAYS IN</p><h1 id="homeTitle">Find your voice.<br><em>Pick your scene.</em></h1></div>
+          <p>Every voice starts somewhere. Choose what you want to work on today.</p>
+        </div>
+        <div class="home-mode-grid" aria-label="Speaking modes">
+          <a class="home-mode-card home-mode-practice" href="#practice" data-home-mode="practice">
+            <span class="home-mode-index">01 / 04</span><span class="home-character" aria-hidden="true"><svg viewBox="0 0 160 135"><path class="character-body" d="M34 132V91a46 46 0 0 1 92 0v41Z"/><circle class="character-head" cx="80" cy="54" r="39"/><circle cx="67" cy="50" r="4"/><circle cx="93" cy="50" r="4"/><path class="character-mouth" d="M65 68q15 12 30 0"/><path class="character-bubble" d="M116 8h32v25h-18l-8 9v-9h-6Z"/></svg></span>
+            <span class="home-mode-copy"><span class="home-mode-eyebrow">THINK ON YOUR FEET</span><strong>Practice</strong><span>Quick prompts. A fresh answer every round.</span></span><span class="home-mode-arrow" aria-hidden="true">↗</span>
+          </a>
+          <a class="home-mode-card home-mode-interview" href="#interview" data-home-mode="interview">
+            <span class="home-mode-index">02 / 04</span><span class="home-character" aria-hidden="true"><svg viewBox="0 0 160 135"><path class="character-body" d="M34 132V91a46 46 0 0 1 92 0v41Z"/><circle class="character-head" cx="80" cy="54" r="39"/><circle cx="67" cy="50" r="4"/><circle cx="93" cy="50" r="4"/><path class="character-mouth" d="M65 68q15 12 30 0"/><path class="character-bubble" d="M116 8h32v25h-18l-8 9v-9h-6Z"/></svg></span>
+            <span class="home-mode-copy"><span class="home-mode-eyebrow">OWN THE ROOM</span><strong>Interview</strong><span>Role questions and follow-ups that adapt to you.</span></span><span class="home-mode-arrow" aria-hidden="true">↗</span>
+          </a>
+          <a class="home-mode-card home-mode-story" href="#storytelling" data-home-mode="storytelling">
+            <span class="home-mode-index">03 / 04</span><span class="home-character" aria-hidden="true"><svg viewBox="0 0 160 135"><path class="character-body" d="M34 132V91a46 46 0 0 1 92 0v41Z"/><circle class="character-head" cx="80" cy="54" r="39"/><circle cx="67" cy="50" r="4"/><circle cx="93" cy="50" r="4"/><path class="character-mouth" d="M65 68q15 12 30 0"/><path class="character-bubble" d="M116 8h32v25h-18l-8 9v-9h-6Z"/></svg></span>
+            <span class="home-mode-copy"><span class="home-mode-eyebrow">MAKE IT MEMORABLE</span><strong>Storytelling</strong><span>Turn a moment into a story people feel.</span></span><span class="home-mode-arrow" aria-hidden="true">↗</span>
+          </a>
+          <a class="home-mode-card home-mode-presentation" href="#presentation" data-home-mode="presentation">
+            <span class="home-mode-index">04 / 04</span><span class="home-character" aria-hidden="true"><svg viewBox="0 0 160 135"><path class="character-body" d="M34 132V91a46 46 0 0 1 92 0v41Z"/><circle class="character-head" cx="80" cy="54" r="39"/><circle cx="67" cy="50" r="4"/><circle cx="93" cy="50" r="4"/><path class="character-mouth" d="M65 68q15 12 30 0"/><path class="character-bubble" d="M116 8h32v25h-18l-8 9v-9h-6Z"/></svg></span>
+            <span class="home-mode-copy"><span class="home-mode-eyebrow">MAKE YOUR POINT</span><strong>Presentation</strong><span>Open strong, explain clearly, land the idea.</span></span><span class="home-mode-arrow" aria-hidden="true">↗</span>
+          </a>
+        </div>
+        <p class="home-afterword">Need a focused workout? <a href="#drills" data-page-link="drills">Explore drills <span aria-hidden="true">→</span></a></p>
+      </section>
+
+      <section class="screen setup-screen" id="setup" data-page="setup" aria-labelledby="setupTitle">
         <div class="setup-inner">
           <div class="interview-setup" aria-label="Interview setup">
             <div class="interview-heading">
@@ -238,8 +259,8 @@
           <div class="front-brand-wrap">
             <h1 class="front-brand" id="setupTitle">SPEAKUP AI</h1>
           </div>
-          <h2 class="setup-subtitle"><span class="only-casual">Set your round</span><span class="only-int">Interview mode</span></h2>
-          <p class="lead setup-lead"><span class="only-casual">Pick a difficulty, a section, and a time. Then start.</span><span class="only-int">Structured questions. Timed answers. Honest feedback. Choose a level and a time.</span></p>
+          <h2 class="setup-subtitle"><span class="only-casual" id="roundSetupTitle">Set your round</span><span class="only-int">Interview mode</span></h2>
+          <p class="lead setup-lead"><span class="only-casual" id="roundSetupLead">Pick a difficulty, a section, and a time. Then start.</span><span class="only-int">Structured questions. Timed answers. Honest feedback. Choose a level and a time.</span></p>
 
           <div class="round-panel" role="group" aria-label="Round settings">
           <fieldset class="choice-block round-difficulty">
@@ -270,6 +291,7 @@
               <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="interview-ready">Interview Ready</button>
               <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="debate-club">Debate Club</button>
               <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="storytelling">Storytelling</button>
+              <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="presentation">Presentation</button>
             </div>
             <p class="pack-hint" id="packHint">Choose fixed questions, or stay random.</p>
           </fieldset>
@@ -860,10 +882,12 @@
     <div class="tour-overlay" id="onboardingTour" role="dialog" aria-modal="true" aria-labelledby="tourTitle" hidden>
       <div class="tour-card">
         <p class="kicker">First time here?</p>
-        <h2 id="tourTitle">Two ways to practise</h2>
+        <h2 id="tourTitle">Pick your scene</h2>
         <ol class="tour-steps">
           <li><strong>Practice</strong> — pick a word, topic, situation or debate, speak for 30–120 seconds, and get scored on the spot.</li>
           <li><strong>Interview</strong> — upload a resume or build one, then answer AI interview questions for the role you want.</li>
+          <li><strong>Storytelling</strong> — shape a personal moment into a short story.</li>
+          <li><strong>Presentation</strong> — practise a clear opening, explanation, and takeaway.</li>
           <li><strong>Your progress</strong> — as a guest it stays on this device. Sign in with Google to sync it across devices.</li>
         </ol>
         <button class="button primary" id="tourDismiss" type="button">Got it — let’s speak</button>
@@ -871,8 +895,8 @@
     </div>
 
     <script src="./mode-shift.js?v=comic-impact-20261121"></script>
-    <script src="./packs.js"></script>
-    <script src="./app.js?v=center-start-live-coach-20261213"></script>
+    <script src="./packs.js?v=four-modes-20261213"></script>
+    <script src="./app.js?v=four-modes-20261213"></script>
     <script src="./firebase-auth.bundle.js?v=firebase-standalone-20261020" onerror="window.dispatchEvent(new CustomEvent('speakup:firebase-load-error', { detail: { error: new Error('The local Firebase script could not be loaded.') } }))"></script>
     <script src="./coach/coach.bundle.js?v=curated-doodles-20261028" defer></script>
   </body>
