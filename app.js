@@ -5621,8 +5621,10 @@ function showPage(pageName) {
 
   el.pageLinks.forEach((link) => {
     const isActive = link.dataset.pageLink === "setup"
-      ? safePage === "setup" || safePage === "results"
-      : link.dataset.pageLink === safePage;
+      ? safePage === "setup" || (safePage === "results" && !state.activeResult?.drill)
+      : link.dataset.pageLink === "drills"
+        ? safePage === "drills" || (safePage === "results" && Boolean(state.activeResult?.drill))
+        : link.dataset.pageLink === safePage;
     link.classList.toggle("active", isActive);
     if (isActive) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -5633,7 +5635,7 @@ function showPage(pageName) {
   });
 
   const visiblePage = document.body.classList.contains("auth-gate") ? "auth" : safePage;
-  const hashPage = FLOW_PAGES.has(visiblePage) ? "setup" : visiblePage;
+  const hashPage = FLOW_PAGES.has(visiblePage) ? (state.drill ? "drills" : "setup") : visiblePage;
   if (location.hash !== `#${hashPage}`) {
     history.replaceState(null, "", `#${hashPage}`);
   }
