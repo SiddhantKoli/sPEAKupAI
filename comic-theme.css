@@ -800,6 +800,7 @@ body:has(.home-screen.active) main { padding: clamp(20px, 3vw, 42px) clamp(16px,
 .home-character .character-head { fill: var(--card-head); }
 .home-character .character-mouth { fill: none; stroke-width: 4; }
 .home-character .character-bubble { fill: #fffdf7; }
+
 /* 3-layer paper-cut parallax + Ready -> Action scene choreography */
 .scene-layer-back,
 .scene-layer-mid,
@@ -853,13 +854,46 @@ body:has(.home-screen.active) main { padding: clamp(20px, 3vw, 42px) clamp(16px,
 .home-mode-card:is(:hover, :focus-visible, .is-active-scene) .home-mode-arrow { transform: translate(2px, -2px); background: #111; color: #fffdf7; }
 .home-afterword { margin: 26px 0 0; color: var(--muted); font-size: .85rem; font-weight: 650; text-align: center; }
 .home-afterword a { color: var(--blue); font-weight: 900; text-underline-offset: 3px; }
-html[data-theme="dark"] .home-mode-card { border-color: #f7f3e9; box-shadow: 7px 7px 0 #f7f3e9; }
-html[data-theme="dark"] .home-mode-card:hover, html[data-theme="dark"] .home-mode-card:focus-visible { box-shadow: 11px 13px 0 #f7f3e9; }
+html[data-theme="dark"] .home-mode-card { border-color: #f7f3e9; color: #111; box-shadow: 7px 7px 0 #f7f3e9; }
+html[data-theme="dark"] .home-mode-card:hover, html[data-theme="dark"] .home-mode-card:focus-visible, html[data-theme="dark"] .home-mode-card.is-active-scene { box-shadow: 11px 13px 0 #f7f3e9; }
 html[data-theme="dark"] .home-mode-card:active { box-shadow: 3px 3px 0 #f7f3e9; }
 @media (max-width: 1120px) { .top-nav { display: none; } .menu-more { display: block; } .home-mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .home-mode-card { min-height: 285px; } .home-character { height: 135px; } }
-@media (max-width: 650px) { .home-heading { display: block; } .home-heading > p { margin-top: 16px; } .home-mode-grid { gap: 12px; } .home-mode-card { min-height: 255px; padding: 11px; box-shadow: 4px 4px 0 var(--ink); } .home-mode-card::before { width: 115px; height: 115px; right: -25px; } .home-character { width: 100%; height: 105px; } .home-mode-copy strong { font-size: 2rem; } .home-mode-copy > span:last-child { padding-right: 18px; font-size: .68rem; } .home-mode-arrow { right: 8px; bottom: 10px; width: 25px; height: 25px; font-size: 1rem; } }
+@media (max-width: 650px) { .home-heading { display: block; } .home-heading > p { margin-top: 16px; } .home-mode-grid { gap: 12px; } .home-mode-card { min-height: 255px; padding: 11px; box-shadow: 4px 4px 0 var(--ink); } .home-mode-card::before { width: 115px; height: 115px; right: -25px; } .home-character { width: 100%; height: 105px; } .home-scene-preview { padding: 4px 6px; margin-bottom: 8px; font-size: .6rem; box-shadow: 2px 2px 0 #111; } .home-mode-copy strong { font-size: 2rem; } .home-mode-copy > span:last-child { padding-right: 18px; font-size: .68rem; } .home-mode-arrow { right: 8px; bottom: 10px; width: 25px; height: 25px; font-size: 1rem; } }
 @media (max-width: 390px) { .home-mode-grid { grid-template-columns: 1fr; } .home-mode-card { min-height: 210px; } }
-@media (prefers-reduced-motion: reduce) { .home-mode-card, .home-character { transition: none; } .home-mode-card:hover, .home-mode-card:focus-visible, .home-mode-card:active, .home-mode-card:hover .home-character, .home-mode-card:focus-visible .home-character, .home-mode-card.is-active-scene .home-character { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .home-mode-card,
+  .home-mode-card::before,
+  .home-character,
+  .scene-layer-back,
+  .scene-layer-mid,
+  .scene-layer-front,
+  .scene-fx,
+  .home-scene--interview .interview-spotlight,
+  .home-scene--presentation .pres-block-1,
+  .home-scene--presentation .pres-block-2,
+  .home-scene--presentation .pres-block-3,
+  .home-scene-preview,
+  .home-mode-arrow { transition: none; }
+  .home-mode-card:hover,
+  .home-mode-card:focus-visible,
+  .home-mode-card.is-active-scene,
+  .home-mode-card:active,
+  .home-mode-card::before,
+  .home-mode-card:hover .home-character,
+  .home-mode-card:focus-visible .home-character,
+  .home-mode-card.is-active-scene .home-character,
+  .scene-layer-back,
+  .scene-layer-mid,
+  .scene-layer-front,
+  .home-scene-preview,
+  .home-mode-card:is(:hover, :focus-visible, .is-active-scene) .home-scene-preview,
+  .home-mode-card:is(:hover, :focus-visible, .is-active-scene) .home-mode-arrow,
+  .home-scene--presentation .pres-block-1,
+  .home-scene--presentation .pres-block-2,
+  .home-scene--presentation .pres-block-3,
+  .home-mode-card:is(:hover, :focus-visible, .is-active-scene) .home-scene--interview .interview-spotlight,
+  .home-mode-card.home-scene--interview:is(:hover, :focus-visible, .is-active-scene) .interview-spotlight { transform: none; }
+}
 
 /* These are dedicated Home modes, so their setup does not offer Practice packs. */
 html[data-entry-mode="storytelling"] .setup-screen.active #packGroup,
