@@ -5582,6 +5582,7 @@ function showPage(pageName) {
   const homeModes = ["practice", "interview", "storytelling", "presentation"];
   if (homeModes.includes(pageName)) {
     state.entryMode = pageName;
+    document.documentElement.dataset.entryMode = pageName;
     if (pageName === "interview") {
       document.documentElement.dataset.side = "interview";
       setPack(null);
@@ -5600,6 +5601,7 @@ function showPage(pageName) {
     updateRoundSetupCopy();
   } else if (pageName === "home") {
     delete document.documentElement.dataset.side;
+    delete document.documentElement.dataset.entryMode;
   }
   const aliases = { practice: "setup", interview: "setup", storytelling: "setup", presentation: "setup", login: "auth", signup: "auth" };
   const requested = aliases[pageName] || pageName;
