@@ -1607,6 +1607,8 @@ function renderDailyPlan() {
       if (!item) return;
       // A plan prompt is a fixed prompt, not a pack draw, so clear any pack.
       if (state.activePackId) setPack(null);
+      if (!el.difficulty.value) setDifficulty("Medium");
+      if (!el.duration.value) setDuration("60");
       if (SETUP_MODES.includes(item.mode)) setMode(item.mode);
       state.planChallenge = item;
       beginSession();
@@ -1848,6 +1850,8 @@ async function beginSession() {
   const micReady = await primeMicrophone();
   if (!micReady) {
     setStartBusy(false);
+    if (state.challenge?.planDate) state.planChallenge = state.challenge;
+    if (!el.setup.classList.contains("active")) showPage("setup");
     showMicFallback("Microphone is unavailable or blocked. You can still practice by typing your answer — continue without a mic below, or allow the mic and press Start again.");
     return;
   }
@@ -1864,7 +1868,7 @@ async function beginSession() {
     runTumbler();
   };
 
-  if (reducedMotion()) {
+  if (reducedMotion() || !el.setup.classList.contains("active")) {
     go();
     return;
   }
