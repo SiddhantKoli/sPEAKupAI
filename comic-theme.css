@@ -811,6 +811,35 @@ body:has(.home-screen.active) main { padding: clamp(20px, 3vw, 42px) clamp(16px,
 .scene-fx { opacity: 0; transform: scale(.86); transform-origin: center; transition: opacity .24s ease, transform .36s cubic-bezier(.22, 1.35, .36, 1); }
 .home-mode-card:is(:hover, :focus-visible, .is-active-scene) .scene-fx { opacity: 1; transform: scale(1); }
 
+/* Practice: cue card pops up and tilts */
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .home-scene--practice .scene-layer-front,
+.home-mode-card.home-scene--practice:is(:hover, :focus-visible, .is-active-scene) .scene-layer-front { --front-ty: -7px; --front-rot: 4deg; }
+
+/* Interview: spotlight brightens/expands and mid layer leans */
+.home-scene--interview .interview-spotlight { opacity: .28; transform: scale(1, 1); transform-origin: top center; transition: opacity .28s ease, transform .34s cubic-bezier(.22, 1.35, .36, 1); }
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .home-scene--interview .interview-spotlight,
+.home-mode-card.home-scene--interview:is(:hover, :focus-visible, .is-active-scene) .interview-spotlight { opacity: .72; transform: scale(1.08, 1.06); }
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .home-scene--interview .scene-layer-mid,
+.home-mode-card.home-scene--interview:is(:hover, :focus-visible, .is-active-scene) .scene-layer-mid { --mid-tx: 3px; --mid-rot: 3deg; }
+
+/* Storytelling: story arc ribbon lifts and ripples */
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .home-scene--story .scene-layer-front,
+.home-mode-card.home-scene--story:is(:hover, :focus-visible, .is-active-scene) .scene-layer-front { --front-ty: -4px; --front-scale: 1.03; }
+
+/* Presentation: modular blocks snap into alignment */
+.home-scene--presentation .pres-block-1,
+.home-scene--presentation .pres-block-2,
+.home-scene--presentation .pres-block-3 { transition: transform .34s cubic-bezier(.22, 1.35, .36, 1); }
+.home-scene--presentation .pres-block-1 { transform: translateX(6px); }
+.home-scene--presentation .pres-block-2 { transform: translateX(-5px); transition-delay: .03s; }
+.home-scene--presentation .pres-block-3 { transform: translateX(4px); transition-delay: .06s; }
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .home-scene--presentation .pres-block-1,
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .home-scene--presentation .pres-block-2,
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .home-scene--presentation .pres-block-3,
+.home-mode-card.home-scene--presentation:is(:hover, :focus-visible, .is-active-scene) .pres-block-1,
+.home-mode-card.home-scene--presentation:is(:hover, :focus-visible, .is-active-scene) .pres-block-2,
+.home-mode-card.home-scene--presentation:is(:hover, :focus-visible, .is-active-scene) .pres-block-3 { transform: translateX(0); }
+
 .home-mode-copy { position: relative; z-index: 2; display: grid; gap: 4px; padding-top: 12px; border-top: 3px solid #111; }
 .home-mode-eyebrow { font-size: .61rem; font-weight: 900; letter-spacing: .13em; }
 .home-mode-copy strong { font-family: "Bebas Neue", sans-serif; font-size: clamp(2.2rem, 3vw, 3.3rem); font-weight: 400; line-height: .95; }
