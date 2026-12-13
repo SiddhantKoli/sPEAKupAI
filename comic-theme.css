@@ -840,11 +840,17 @@ body:has(.home-screen.active) main { padding: clamp(20px, 3vw, 42px) clamp(16px,
 .home-mode-card.home-scene--presentation:is(:hover, :focus-visible, .is-active-scene) .pres-block-2,
 .home-mode-card.home-scene--presentation:is(:hover, :focus-visible, .is-active-scene) .pres-block-3 { transform: translateX(0); }
 
+/* Live-taste micro-preview pill */
+.home-scene-preview { position: relative; z-index: 2; align-self: flex-start; max-width: 100%; margin: 0 0 10px; border: 2px solid #111; background: #fffdf7; color: #111; padding: 5px 8px; font-size: .66rem; font-weight: 750; line-height: 1.25; box-shadow: 3px 3px 0 #111; opacity: .88; transform: translateY(2px); transition: opacity .22s ease, transform .28s cubic-bezier(.22, 1.35, .36, 1); }
+.home-scene-preview b { color: var(--blue); font-weight: 900; letter-spacing: .08em; margin-right: 4px; }
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .home-scene-preview { opacity: 1; transform: translateY(-2px); }
+
 .home-mode-copy { position: relative; z-index: 2; display: grid; gap: 4px; padding-top: 12px; border-top: 3px solid #111; }
 .home-mode-eyebrow { font-size: .61rem; font-weight: 900; letter-spacing: .13em; }
 .home-mode-copy strong { font-family: "Bebas Neue", sans-serif; font-size: clamp(2.2rem, 3vw, 3.3rem); font-weight: 400; line-height: .95; }
 .home-mode-copy > span:last-child { max-width: 210px; font-size: .77rem; font-weight: 650; line-height: 1.35; }
-.home-mode-arrow { position: absolute; z-index: 2; right: 15px; bottom: 16px; display: grid; width: 32px; height: 32px; place-items: center; border: 2px solid #111; background: #fffdf7; font-size: 1.3rem; font-weight: 900; }
+.home-mode-arrow { position: absolute; z-index: 2; right: 15px; bottom: 16px; display: grid; width: 32px; height: 32px; place-items: center; border: 2px solid #111; background: #fffdf7; color: #111; font-size: 1.3rem; font-weight: 900; transition: transform .22s cubic-bezier(.22, 1.35, .36, 1), background-color .18s ease, color .18s ease; }
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .home-mode-arrow { transform: translate(2px, -2px); background: #111; color: #fffdf7; }
 .home-afterword { margin: 26px 0 0; color: var(--muted); font-size: .85rem; font-weight: 650; text-align: center; }
 .home-afterword a { color: var(--blue); font-weight: 900; text-underline-offset: 3px; }
 html[data-theme="dark"] .home-mode-card { border-color: #f7f3e9; box-shadow: 7px 7px 0 #f7f3e9; }
