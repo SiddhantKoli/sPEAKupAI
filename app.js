@@ -5710,11 +5710,6 @@ el.startSession.addEventListener("click", beginSession);
 document.querySelectorAll("[data-drill]").forEach((button) => {
   button.addEventListener("click", () => beginDrill(button.dataset.drill));
 });
-el.navDrills?.addEventListener("click", () => {
-  window.setTimeout(() => {
-    document.getElementById("drillsGroup")?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
-  }, 60);
-});
 el.startWithoutMic?.addEventListener("click", beginTypedSession);
 el.evaluateTyped?.addEventListener("click", () => {
   const typed = el.typedTranscript?.value.trim() || "";
