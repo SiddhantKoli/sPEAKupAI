@@ -7264,7 +7264,9 @@ function persistInterviewDraft() {
   } catch { /* In-memory session remains available if storage is unavailable. */ }
   // Signed in: the same draft is saved to Firestore so the interview can
   // be resumed on another device. A failure is queued for retry there.
-  window.SpeakUpFirebase?.saveInterviewDraft(draft)?.catch(() => { /* Queued for retry inside firebase-auth.js. */ });
+  if (typeof window.SpeakUpFirebase?.saveInterviewDraft === "function") {
+    window.SpeakUpFirebase.saveInterviewDraft(draft)?.catch(() => { /* Queued for retry inside firebase-auth.js. */ });
+  }
 }
 
 function resumeInterviewDraft() {
@@ -7620,7 +7622,9 @@ async function finishInterview(reason) {
   if (!transitionInterview("interview_complete")) return;
   stopWaveform();
   try { localStorage.removeItem(INTERVIEW_DRAFT_KEY); } catch { /* ignore unavailable storage */ }
-  window.SpeakUpFirebase?.clearInterviewDraft()?.catch(() => { /* Queued for retry inside firebase-auth.js. */ });
+  if (typeof window.SpeakUpFirebase?.clearInterviewDraft === "function") {
+    window.SpeakUpFirebase.clearInterviewDraft()?.catch(() => { /* Queued for retry inside firebase-auth.js. */ });
+  }
   if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = true;
   interview.resume.data = "";
   if (!interview.turns.length) {
