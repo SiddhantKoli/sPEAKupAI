@@ -7766,6 +7766,47 @@ window.addEventListener("beforeunload", (event) => {
   );
 })();
 
+(function initHomeSceneInteractions() {
+  const cards = Array.from(document.querySelectorAll(".home-mode-card"));
+  if (!cards.length) return;
+
+  const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reducedMotion) return;
+
+  const finePointer = window.matchMedia && window.matchMedia("(pointer: fine)").matches;
+  if (finePointer) {
+    cards.forEach((card) => {
+      let rafId = 0;
+
+      const resetParallax = () => {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        card.style.setProperty("--px", "0");
+        card.style.setProperty("--py", "0");
+      };
+
+      card.addEventListener("pointermove", (event) => {
+        const rect = card.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const px = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1));
+        const py = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1));
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          card.style.setProperty("--px", px.toFixed(3));
+          card.style.setProperty("--py", py.toFixed(3));
+        });
+      });
+
+      card.addEventListener("pointerleave", resetParallax);
+      card.addEventListener("pointercancel", resetParallax);
+    });
+  }
+
+})();
+
 // A shared report link opens the read-only share view straight away,
 // with no sign-in. This runs before Firebase reports its auth state,
 // and the auth handlers above leave the share view alone.
