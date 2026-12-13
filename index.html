@@ -241,7 +241,8 @@
           <h2 class="setup-subtitle"><span class="only-casual">Set your round</span><span class="only-int">Interview mode</span></h2>
           <p class="lead setup-lead"><span class="only-casual">Pick a difficulty, a section, and a time. Then start.</span><span class="only-int">Structured questions. Timed answers. Honest feedback. Choose a level and a time.</span></p>
 
-          <fieldset class="choice-block">
+          <div class="round-panel" role="group" aria-label="Round settings">
+          <fieldset class="choice-block round-difficulty">
             <legend>Difficulty</legend>
             <div class="card-row" role="radiogroup" aria-label="Difficulty">
               <button type="button" class="choice-card" role="radio" aria-checked="false" data-difficulty="Easy">Easy</button>
@@ -280,10 +281,6 @@
               <button type="button" class="choice-card" role="radio" aria-checked="false" data-duration="60">60 sec</button>
               <button type="button" class="choice-card" role="radio" aria-checked="false" data-duration="120">120 sec</button>
             </div>
-            <button class="button primary start-btn" id="startSession" type="button" disabled>Start</button>
-            <p class="setup-status" id="setupStatus" role="status" aria-live="polite"></p>
-            <p class="setup-key-note" id="transcriptionKeyNote" role="status" hidden>Cloud scoring needs a key — local transcript preview still works.</p>
-            <button class="button secondary start-without-mic" id="startWithoutMic" type="button" hidden>Continue without a mic — type your answer instead</button>
           </fieldset>
 
           <fieldset class="choice-block live-coach-setup" id="liveCoachGroup">
@@ -299,6 +296,15 @@
             <label class="live-coach-check"><input type="checkbox" id="liveCoachVoice"> Speak nudges out loud</label>
             <label class="live-coach-check"><input type="checkbox" id="liveCoachQuiet"> Quiet mode — log nudges, don’t show them while I speak</label>
           </fieldset>
+
+          <div class="round-start">
+            <p>Ready when you are.</p>
+            <button class="button primary start-btn" id="startSession" type="button" disabled>Start</button>
+            <p class="setup-status" id="setupStatus" role="status" aria-live="polite"></p>
+            <p class="setup-key-note" id="transcriptionKeyNote" role="status" hidden>Cloud scoring needs a key — local transcript preview still works.</p>
+            <button class="button secondary start-without-mic" id="startWithoutMic" type="button" hidden>Continue without a mic — type your answer instead</button>
+          </div>
+          </div>
 
         </div>
 
