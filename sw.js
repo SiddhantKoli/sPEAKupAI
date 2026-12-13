@@ -11,12 +11,11 @@
  */
 "use strict";
 
-const CACHE_VERSION = "speakup-v1";
+const CACHE_VERSION = "speakup-v2";
 const CACHE_NAME = "speakup-" + CACHE_VERSION;
 
-// App shell: the minimum needed to open the app offline. Audio files are
-// deliberately NOT precached (large, non-essential); they load on demand
-// when online and are never cached by the runtime handler either.
+// App shell: the minimum needed to open the app offline. The small button
+// click is precached so dark-theme feedback still works without a connection.
 const PRECACHE_URLS = [
   "/",
   "/index.html",
@@ -28,6 +27,7 @@ const PRECACHE_URLS = [
   "/firebase-auth.bundle.js",
   "/coach/coach.bundle.js",
   "/coach/coach.css",
+  "/ksjsbwuil-digital-click-3-513897.mp3",
   "/speakup-logo.svg",
   "/speakup-logo-on-light.svg",
   "/icons/icon-192.png",

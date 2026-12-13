@@ -2336,11 +2336,6 @@ function playButtonClickSound() {
   } catch {}
 }
 
-function isHomeScreenActive() {
-  const setupEl = document.getElementById("setup");
-  return Boolean(setupEl && setupEl.classList.contains("active"));
-}
-
 // ==========================================
 // Tumbler & Prep Flow
 // ==========================================
@@ -3491,6 +3486,7 @@ function rubricItemsHtml(scores, itemClass = "rubric-item", meterClass = "meter"
 
 function renderResult(result) {
   state.activeResult = result;
+  if (el.practiceAgain) el.practiceAgain.textContent = result.drill ? "Choose another drill" : "Practice again";
   const challenge = result.challenge || {};
   const hasSpeech = hasUsableResultSpeech(result);
   const hasScore = hasSpeech && Number.isFinite(result.overall) && result.overall > 0;
