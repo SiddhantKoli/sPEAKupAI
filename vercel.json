@@ -94,18 +94,6 @@
       "use": "@vercel/static"
     },
     {
-      "src": "assets/home/interview-room.png",
-      "use": "@vercel/static"
-    },
-    {
-      "src": "assets/home/story-book.png",
-      "use": "@vercel/static"
-    },
-    {
-      "src": "assets/home/presentation-stage.png",
-      "use": "@vercel/static"
-    },
-    {
       "src": "coach/ui.js",
       "use": "@vercel/static"
     },
