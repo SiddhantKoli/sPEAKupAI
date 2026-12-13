@@ -904,3 +904,61 @@ html[data-entry-mode="storytelling"] .setup-screen.active #packGroup,
 html[data-entry-mode="storytelling"] .setup-screen.active #sectionGroup,
 html[data-entry-mode="presentation"] .setup-screen.active #packGroup,
 html[data-entry-mode="presentation"] .setup-screen.active #sectionGroup { display: none; }
+
+/* The three new paper sets share the SVG card's interaction layers. Each
+   foreground mask lifts a different physical part of its own illustration. */
+.home-mode-card:has(.scene-art)::before { opacity: .28; }
+.home-character.scene-art {
+  position: relative;
+  width: min(100%, 360px);
+  height: clamp(155px, 17vw, 212px);
+  margin: auto 0 6px;
+  filter: none;
+  transform: none;
+  isolation: isolate;
+}
+.scene-art .scene-art-halo {
+  position: absolute;
+  inset: 17% 3% 8%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, #fff9 0, #fff4 45%, transparent 70%);
+}
+.scene-art .scene-art-image,
+.scene-art .scene-art-cut {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.scene-art .scene-art-image { z-index: 1; }
+.scene-art .scene-art-cut { z-index: 2; filter: none; transition: filter .28s ease, transform .28s cubic-bezier(.22, 1.35, .36, 1); }
+.scene-art-cut--interview {
+  -webkit-mask-image: radial-gradient(ellipse 29% 37% at 51% 34%, #000 64%, transparent 100%);
+  mask-image: radial-gradient(ellipse 29% 37% at 51% 34%, #000 64%, transparent 100%);
+}
+.scene-art-cut--story {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 59%, #000 78%);
+  mask-image: linear-gradient(to bottom, transparent 59%, #000 78%);
+}
+.scene-art-cut--presentation {
+  -webkit-mask-image: radial-gradient(ellipse 27% 34% at 50% 48%, #000 70%, transparent 100%);
+  mask-image: radial-gradient(ellipse 27% 34% at 50% 48%, #000 70%, transparent 100%);
+}
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .scene-art { transform: translateY(-3px); }
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .scene-art-cut { filter: drop-shadow(2px 5px 0 #1115); }
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .scene-art-cut--interview { --front-ty: -8px; --front-rot: 2deg; --front-scale: 1.025; }
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .scene-art-cut--story { --front-ty: -7px; --front-scale: 1.02; }
+.home-mode-card:is(:hover, :focus-visible, .is-active-scene) .scene-art-cut--presentation { --front-ty: -6px; --front-scale: 1.035; }
+@media (max-width: 650px) {
+  .home-character.scene-art { width: 100%; height: clamp(112px, 31vw, 150px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene-art .scene-art-cut { transition: none; }
+  .home-mode-card:is(:hover, :focus-visible, .is-active-scene) .scene-art,
+  .home-mode-card:is(:hover, :focus-visible, .is-active-scene) .scene-art-cut--interview,
+  .home-mode-card:is(:hover, :focus-visible, .is-active-scene) .scene-art-cut--story,
+  .home-mode-card:is(:hover, :focus-visible, .is-active-scene) .scene-art-cut--presentation { transform: none; }
+}
