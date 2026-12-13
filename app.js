@@ -5685,7 +5685,7 @@ function bindChoiceGroup(selector, onPick) {
       const next = buttons[(index + delta + buttons.length) % buttons.length];
       next.focus();
       onPick(next);
-      if (isHomeScreenActive()) playButtonClickSound();
+      if (document.documentElement.getAttribute("data-theme") === "dark") playButtonClickSound();
     });
   });
 }
@@ -7739,7 +7739,7 @@ window.addEventListener("beforeunload", (event) => {
 });
 
 // ==========================================
-// Home Screen Button Click Sound Listener (Practice & Interview Modes)
+// Button feedback is part of the dark theme across every screen.
 // ==========================================
 (function initHomeScreenButtonClickSound() {
   loadDigitalClickSound();
@@ -7758,20 +7758,16 @@ window.addEventListener("beforeunload", (event) => {
   document.addEventListener(
     "click",
     (event) => {
-      if (!isHomeScreenActive()) return;
-      if (event.target.tagName === "INPUT") return;
+      if (document.documentElement.getAttribute("data-theme") !== "dark") return;
+      if (!(event.target instanceof Element) || event.target.closest("input, select, textarea")) return;
+      const btn = event.target.closest("button, [role='button'], a[data-page-link], summary.icon-button, .resume-drop");
+      if (!btn || btn.matches(":disabled, [aria-disabled='true']")) return;
 
-      const btn = event.target.closest("button, [role='button'], .choice-card, .choice-chip, .resume-drop, .button, .icon-button");
-      if (!btn) return;
-
-      if (btn.id === "startSession") {
+      if (btn.id === "startSession" || btn.id === "startInterview") {
         playGrandStartButtonSound();
         return;
       }
-
-      if (btn.closest("#setup") || btn.id === "themeToggle") {
-        playButtonClickSound();
-      }
+      playButtonClickSound();
     },
     true
   );
