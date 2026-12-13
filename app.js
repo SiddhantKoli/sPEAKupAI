@@ -7805,6 +7805,37 @@ window.addEventListener("beforeunload", (event) => {
     });
   }
 
+  const isTouchOrNarrow =
+    (window.matchMedia && window.matchMedia("(hover: none)").matches) ||
+    window.innerWidth <= 768;
+
+  if (isTouchOrNarrow && "IntersectionObserver" in window) {
+    const ratios = new Map();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          ratios.set(entry.target, entry.isIntersecting ? entry.intersectionRatio : 0);
+        });
+
+        let bestCard = null;
+        let bestRatio = 0.65;
+        cards.forEach((card) => {
+          const ratio = ratios.get(card) || 0;
+          if (ratio >= bestRatio) {
+            bestRatio = ratio;
+            bestCard = card;
+          }
+        });
+
+        cards.forEach((card) => {
+          card.classList.toggle("is-active-scene", card === bestCard);
+        });
+      },
+      { threshold: [0, 0.35, 0.65, 0.85, 1] }
+    );
+
+    cards.forEach((card) => observer.observe(card));
+  }
 })();
 
 // A shared report link opens the read-only share view straight away,
