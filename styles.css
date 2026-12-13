@@ -2563,14 +2563,8 @@ main {
     visibility: visible;
   }
 
-  body.print-report * {
-    visibility: hidden;
-  }
-
-  body.print-report #printSheet,
-  body.print-report #printSheet * {
-    visibility: visible;
-  }
+  /* Hidden app screens still occupy print pages when only visibility changes. */
+  body.print-report > :not(#printSheet) { display: none !important; }
 
   body.print-report #printSheet {
     display: block;
@@ -2581,7 +2575,6 @@ main {
     background: #fff;
     color: #141b2b;
     overflow: visible;
-    page-break-inside: avoid;
   }
 
   body.print-report #printSheet > * {
