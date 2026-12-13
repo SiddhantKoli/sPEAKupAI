@@ -578,11 +578,11 @@ html[data-side="interview"][data-theme="dark"] .report .score-card strong { colo
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: minmax(0, .86fr) minmax(0, 1.18fr) minmax(0, 1.16fr) minmax(0, .9fr) minmax(0, 1.3fr);
-  grid-template-areas: "difficulty section pack duration coach";
+  grid-template-areas: "difficulty section pack duration coach" "start start start start start";
   align-items: stretch;
-  gap: 14px;
+  gap: 10px 14px;
 }
-.setup-inner .round-panel > :is(.choice-block, .pack-start-card) {
+.setup-inner .round-panel > .choice-block {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -608,58 +608,108 @@ html[data-side="interview"][data-theme="dark"] .report .score-card strong { colo
 .setup-inner .round-panel #durationGroup .choice-card { min-width: 0; }
 .setup-inner .round-panel .round-difficulty { grid-area: difficulty; }
 .setup-inner .round-panel #sectionGroup { grid-area: section; }
-.setup-inner .round-panel .pack-start-card { grid-area: pack; }
-.setup-inner .pack-start-card #packGroup { min-height: 0; margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
-.setup-inner .pack-start-card #packGroup::after { display: none; }
-.setup-inner .pack-start-card #packGroup .chip-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.setup-inner .pack-start-card #packGroup .choice-chip { height: 100%; padding: 7px 6px; font-size: .9rem; text-align: center; }
-html[data-theme="dark"] .setup-inner .pack-start-card { background: #202127; }
-html[data-theme="dark"] .setup-inner .pack-start-card #packGroup { background: transparent; }
+.setup-inner .round-panel #packGroup { grid-area: pack; }
+.setup-inner .round-panel #packGroup::after { content: "03"; }
+.setup-inner .round-panel #packGroup .chip-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.setup-inner .round-panel #packGroup .choice-chip { height: 100%; padding: 7px 6px; font-size: .9rem; text-align: center; }
 .setup-inner .round-panel #durationGroup { grid-area: duration; }
+.setup-inner .round-panel #durationGroup::after { content: "04"; }
 .setup-inner .round-panel #liveCoachGroup { grid-area: coach; }
-.setup-inner .pack-start-card .round-start { display: flex; flex-direction: column; align-items: center; width: 100%; margin-top: auto; padding-top: 12px; text-align: center; }
-.setup-inner .pack-start-card .start-btn { width: min(100%, 220px); min-height: 64px; margin: 0 5px 4px 0; font-size: 2.1rem; }
-.pack-start-card .setup-status:empty { display: none; }
-.pack-start-card .setup-status { margin: 4px 0 0; }
-.pack-start-card [hidden] { display: none !important; }
+.setup-inner .round-panel #liveCoachGroup::after { content: "05"; }
+.setup-inner .round-panel .round-start { grid-area: start; display: flex; flex-direction: column; align-items: center; justify-self: center; width: min(100%, 430px); text-align: center; }
+.setup-inner .round-panel .start-btn { width: min(100%, 300px); min-height: 64px; margin: 0 6px 4px 0; font-size: 2.1rem; }
+.round-start .setup-status:empty { display: none; }
+.round-start .setup-status { margin: 4px 0 0; }
+.round-start [hidden] { display: none !important; }
 .round-panel .pack-hint { position: relative; z-index: 1; margin: 12px 0 0; font-size: .82rem; line-height: 1.4; }
 .round-panel .live-coach-setup-copy { position: relative; z-index: 1; margin: 0 0 10px; font-size: .86rem; line-height: 1.4; }
 .round-panel .live-coach-controls { position: relative; z-index: 1; gap: 8px; }
 .round-panel .live-coach-check { position: relative; z-index: 1; margin-top: 10px; font-size: .82rem; line-height: 1.4; }
 
-@media (min-width: 951px) and (max-height: 760px) {
+@media (min-width: 801px) and (max-height: 760px) {
   body:has(#setup.active) .topbar { min-height: 66px; padding-block: 6px; }
   body:has(#setup.active) .site-ticker { height: 34px; }
   body:has(#setup.active) main { padding-block: 6px 10px; }
   .setup-inner { padding-top: 0; }
   .setup-inner > .round-panel { gap: 11px; }
-  .setup-inner .round-panel > :is(.choice-block, .pack-start-card) { min-height: 0; padding: 12px 12px 16px; }
+  .setup-inner .round-panel > .choice-block { min-height: 0; padding: 12px 12px 16px; }
   .setup-inner .round-panel legend { margin-bottom: 9px; padding-bottom: 5px; }
   .setup-inner .round-panel :is(.card-row, .chip-row) { gap: 6px; }
 }
 
-@media (max-width: 950px) {
+@media (min-width: 801px) and (max-width: 900px) {
+  .setup-screen.active { width: 100%; }
+}
+@media (max-width: 800px) {
   .setup-inner > .round-panel {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-areas: "difficulty section pack" "duration coach coach";
+    grid-template-areas: "difficulty section pack" "duration coach coach" "start start start";
   }
-  .setup-inner .round-panel > :is(.choice-block, .pack-start-card) { min-height: 0; }
+  .setup-inner .round-panel > .choice-block { min-height: 0; }
   .setup-inner .round-panel #durationGroup { grid-column: auto; }
 }
 @media (max-width: 760px) {
   .setup-inner > .round-panel {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-areas: "difficulty section" "pack duration" "coach coach";
+    grid-template-areas: "difficulty section" "pack duration" "coach coach" "start start";
   }
 }
 @media (max-width: 640px) {
   .setup-inner > .round-panel {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "difficulty" "section" "pack" "duration" "coach";
+    grid-template-areas: "difficulty" "section" "pack" "duration" "coach" "start";
   }
   .setup-inner .round-panel :is(.card-row, .chip-row) { flex-direction: row; flex-wrap: wrap; }
   .setup-inner .round-panel :is(.choice-card, .choice-chip) { width: auto; }
-  .setup-inner .pack-start-card .start-btn { width: 100%; }
+  .setup-inner .round-panel .start-btn { width: 100%; }
+}
+
+/* Keep the default interview intake in the viewport without shrinking its controls. */
+html[data-side="interview"] .interview-heading { margin-bottom: 12px; }
+html[data-side="interview"] .interview-fields {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  grid-template-rows: auto auto auto auto auto auto;
+  align-content: start;
+  gap: 8px 18px;
+  padding: 14px 20px 16px;
+}
+html[data-side="interview"] .interview-fields > .interview-label:not(.position-label) { grid-column: 1; grid-row: 1; }
+html[data-side="interview"] .interview-fields > .position-label { grid-column: 2; grid-row: 1; margin-top: 0; }
+html[data-side="interview"] .interview-fields > .resume-drop { grid-column: 1; grid-row: 2; min-height: 58px; }
+html[data-side="interview"] .interview-fields > .position-input { grid-column: 2; grid-row: 2; min-height: 58px; }
+html[data-side="interview"] .interview-fields > .resume-builder-toggle { grid-column: 1; grid-row: 3; align-self: start; margin-top: 0; }
+html[data-side="interview"] .interview-fields > .interview-preferences { grid-column: 2; grid-row: 3; margin-top: 0; }
+html[data-side="interview"] .interview-fields > .interview-start { grid-column: 2; grid-row: 4; margin-top: 0; }
+html[data-side="interview"] .interview-fields > .interview-resume { grid-column: 1; grid-row: 4; align-self: start; }
+html[data-side="interview"] .interview-fields > :is(.resume-builder-panel, .built-resume-card) { grid-column: 1 / -1; grid-row: 5; }
+html[data-side="interview"] .interview-fields > .interview-form-error { grid-column: 1 / -1; grid-row: 6; }
+html[data-side="interview"] .interview-preferences select { min-height: 38px; }
+@media (max-width: 700px) {
+  html[data-side="interview"] .interview-fields { display: block; padding: 16px; }
+  html[data-side="interview"] .interview-fields > .position-label { margin-top: 16px; }
+  html[data-side="interview"] .interview-fields > .resume-builder-toggle { margin-top: 12px; }
+  html[data-side="interview"] .interview-fields > .interview-preferences { margin-top: 14px; }
+  html[data-side="interview"] .interview-fields > .interview-start { margin-top: 16px; }
+}
+
+/* The drills landing has the same one-viewport rhythm as setup. */
+.drills-screen.active { min-height: 0; padding: 14px 0 10px; }
+.drills-intro { margin-bottom: 18px; }
+.drills-intro h1 { margin-bottom: 7px; font-size: clamp(3rem, 5vw, 5rem); }
+.drills-intro > p:last-child { font-size: 1rem; line-height: 1.35; }
+.drills-screen .drill-row { gap: 14px; }
+.drills-screen .drill-card { min-height: 230px; padding: 18px; }
+.drills-screen .drill-card strong { margin-top: 14px; }
+.drills-note { margin-top: 14px; }
+@media (min-width: 761px) and (max-height: 760px) {
+  body:has(#drills.active) main { padding-block: 8px 12px; }
+  .drills-screen.active { padding-block: 4px; }
+  .drills-intro { margin-bottom: 12px; }
+  .drills-screen .drill-card { min-height: 200px; }
+}
+@media (max-width: 760px) {
+  .drills-screen .drill-card { min-height: 175px; }
 }
 
 /* Quick, tactile press motion for the main controls. */

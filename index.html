@@ -26,7 +26,7 @@
     </script>
     <link rel="stylesheet" href="./styles.css?v=center-start-live-coach-20261213">
     <link rel="stylesheet" href="./coach/coach.css?v=big-doodle-gallery-20261028">
-    <link rel="stylesheet" href="./comic-theme.css?v=center-start-short-screen-20261213">
+    <link rel="stylesheet" href="./comic-theme.css?v=setup-interview-fit-20261213">
     <noscript>
       <style>
         #splashScreen { display: none !important; }
@@ -111,12 +111,12 @@
             <span class="ms-fill" aria-hidden="true"></span>
             <svg class="ms-icon only-casual" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="14" r="4"/><circle cx="17" cy="14" r="4"/><path d="M11 14h2M3 14l1.6-7M21 14l-1.6-7"/></svg>
             <svg class="ms-icon only-int" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14.2c1.4 2.2 6.6 2.2 8 0"/><circle cx="9" cy="9.5" r=".8"/><circle cx="15" cy="9.5" r=".8"/></svg>
-            <span class="ms-label"><span class="only-casual">Interview</span><span class="only-int">Practice mode</span></span>
+            <span class="ms-label"><span class="only-casual">Interview</span><span class="only-int">Interview mode</span></span>
           </button>
           <span class="ms-tip" id="msTip" role="tooltip"><span class="only-casual">Hold to enter</span><span class="only-int">Back to practice</span></span>
         </span>
         <nav class="top-nav" aria-label="Primary">
-          <a href="#setup" class="active" data-page-link="setup">Practice</a>
+          <a href="#setup" class="active" data-page-link="setup"><span class="only-casual">Practice</span><span class="only-int">Interview</span></a>
           <a href="#drills" data-page-link="drills" id="navDrills">Drills</a>
           <a href="#plan" class="nav-plan" data-page-link="plan"><span aria-hidden="true">✦</span> Today</a>
           <a href="#progress" data-page-link="progress">Progress</a>
@@ -136,7 +136,7 @@
         <details class="menu-more">
           <summary class="icon-button" aria-label="Open menu">Menu</summary>
           <div class="menu-panel">
-            <a href="#setup" data-page-link="setup">Practice</a>
+            <a href="#setup" data-page-link="setup"><span class="only-casual">Practice</span><span class="only-int">Interview</span></a>
             <a href="#drills" data-page-link="drills">Drills</a>
             <a href="#plan" data-page-link="plan">✦ Today’s plan</a>
             <a href="#progress" data-page-link="progress">Progress</a>
@@ -153,8 +153,8 @@
 
     <div class="site-ticker" aria-hidden="true">
       <div class="site-ticker-track">
-        <div class="site-ticker-group"><span>✦ NO FEAR</span><b>★</b><span>PRACTICE ROUND</span><b>ϟ</b><span>TALK LOUD</span><b>✦</b><span>BAM!</span><b>★</b><span>SPEAK UP</span><b>ϟ</b></div>
-        <div class="site-ticker-group"><span>✦ NO FEAR</span><b>★</b><span>PRACTICE ROUND</span><b>ϟ</b><span>TALK LOUD</span><b>✦</b><span>BAM!</span><b>★</b><span>SPEAK UP</span><b>ϟ</b></div>
+        <div class="site-ticker-group"><span>✦ NO FEAR</span><b>★</b><span><span class="only-casual">PRACTICE ROUND</span><span class="only-int">INTERVIEW ROUND</span></span><b>ϟ</b><span>TALK LOUD</span><b>✦</b><span>BAM!</span><b>★</b><span>SPEAK UP</span><b>ϟ</b></div>
+        <div class="site-ticker-group"><span>✦ NO FEAR</span><b>★</b><span><span class="only-casual">PRACTICE ROUND</span><span class="only-int">INTERVIEW ROUND</span></span><b>ϟ</b><span>TALK LOUD</span><b>✦</b><span>BAM!</span><b>★</b><span>SPEAK UP</span><b>ϟ</b></div>
       </div>
     </div>
 
@@ -263,7 +263,6 @@
             </div>
           </fieldset>
 
-          <div class="pack-start-card">
           <fieldset class="choice-block" id="packGroup">
             <legend>Question pack</legend>
             <div class="chip-row" role="radiogroup" aria-label="Question pack">
@@ -274,13 +273,6 @@
             </div>
             <p class="pack-hint" id="packHint">Choose fixed questions, or stay random.</p>
           </fieldset>
-          <div class="round-start">
-            <button class="button primary start-btn" id="startSession" type="button" disabled>Start</button>
-            <p class="setup-status" id="setupStatus" role="status" aria-live="polite"></p>
-            <p class="setup-key-note" id="transcriptionKeyNote" role="status" hidden>Cloud scoring needs a key — local transcript preview still works.</p>
-            <button class="button secondary start-without-mic" id="startWithoutMic" type="button" hidden>Continue without a mic — type your answer instead</button>
-          </div>
-          </div>
 
           <fieldset class="choice-block" id="durationGroup">
             <legend>Speaking duration</legend>
@@ -304,6 +296,13 @@
             <label class="live-coach-check"><input type="checkbox" id="liveCoachVoice"> Speak nudges out loud</label>
             <label class="live-coach-check"><input type="checkbox" id="liveCoachQuiet"> Quiet mode — log nudges, don’t show them while I speak</label>
           </fieldset>
+
+          <div class="round-start">
+            <button class="button primary start-btn" id="startSession" type="button" disabled>Start</button>
+            <p class="setup-status" id="setupStatus" role="status" aria-live="polite"></p>
+            <p class="setup-key-note" id="transcriptionKeyNote" role="status" hidden>Cloud scoring needs a key — local transcript preview still works.</p>
+            <button class="button secondary start-without-mic" id="startWithoutMic" type="button" hidden>Continue without a mic — type your answer instead</button>
+          </div>
 
           </div>
 
