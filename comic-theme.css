@@ -553,6 +553,22 @@ html[data-side="interview"][data-theme="dark"] .report .score-card strong { colo
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
+/* Today's plan has its own destination and keeps the prompt list easy to scan. */
+.top-nav .nav-plan { display: inline-flex; align-items: center; gap: 6px; }
+.top-nav .nav-plan span { color: var(--red); font-size: 1.1em; }
+.top-nav .nav-plan.active span { color: #141b2b; }
+.plan-screen.active { width: min(900px, 100%); margin: 0 auto; padding: clamp(18px, 4vw, 48px) 0 48px; }
+.plan-page-heading { display: flex; align-items: center; gap: 20px; margin-bottom: 28px; }
+.plan-page-icon { display: grid; flex: 0 0 72px; width: 72px; height: 72px; place-items: center; border: 3px solid var(--ink); background: var(--soft-2); box-shadow: 5px 5px 0 var(--ink); color: #111; font-size: 2.5rem; }
+.plan-page-kicker { margin: 0 0 4px; color: var(--muted); font-size: .8rem; font-weight: 900; text-transform: uppercase; }
+.plan-page-heading h1 { margin: 0; color: var(--ink); font: 400 clamp(2.6rem, 5vw, 4.5rem)/.9 "Bebas Neue", Impact, sans-serif; }
+.plan-screen .daily-plan { margin: 0; padding: clamp(18px, 3vw, 30px); border-width: 4px; border-radius: 0; box-shadow: 7px 7px 0 var(--ink); }
+.plan-screen .daily-plan-head h2 { margin: 0; color: var(--ink); font: 400 clamp(1.5rem, 3vw, 2.2rem)/1 "Bebas Neue", Impact, sans-serif; text-transform: uppercase; }
+.plan-screen .daily-plan-sub { margin: 8px 0 20px; line-height: 1.45; }
+.plan-screen .plan-item { min-height: 72px; border-radius: 0; }
+.plan-screen .plan-item:focus-visible { outline: 3px solid var(--blue); outline-offset: 5px; }
+@media (max-width: 640px) { .plan-page-heading { gap: 14px; margin-bottom: 20px; } .plan-page-icon { flex-basis: 54px; width: 54px; height: 54px; font-size: 1.8rem; } .plan-screen .daily-plan-head { align-items: flex-start; flex-direction: column; } }
+
 /* Quick, tactile press motion for the main controls. */
 :is(.button, .choice-card, .choice-chip, .mode-switch, .top-nav a, .menu-panel a,
     .theme-toggle, .profile-nav-link, .auth-google-button, .auth-submit, .start-btn,
