@@ -781,7 +781,8 @@ body:has(.home-screen.active) main { padding: clamp(20px, 3vw, 42px) clamp(16px,
 .home-heading > p { max-width: 280px; margin: 0 4px 7px 0; color: var(--muted); font-size: .94rem; line-height: 1.5; }
 .home-mode-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(12px, 1.8vw, 24px); perspective: 1200px; }
 .home-mode-card { --card-bg: #ffd166; --card-head: #f7a7ab; --px: 0; --py: 0; position: relative; display: flex; flex-direction: column; min-height: clamp(310px, 29vw, 405px); overflow: hidden; padding: 16px; border: 3px solid var(--ink); background: var(--card-bg); color: #111; box-shadow: 7px 7px 0 var(--ink); text-decoration: none; transform-style: preserve-3d; transition: transform .2s ease, box-shadow .2s ease; }
-.home-mode-card:hover, .home-mode-card:focus-visible, .home-mode-card.is-active-scene { transform: translate(-3px, -7px) rotate(-.6deg); box-shadow: 11px 13px 0 var(--ink); }
+.home-mode-card:hover, .home-mode-card:focus-visible, .home-mode-card.is-active-scene { transform: translate(calc(-3px + var(--px, 0) * 6px), calc(-7px + var(--py, 0) * 6px)) rotateX(calc(var(--py, 0) * -5deg)) rotateY(calc(var(--px, 0) * 5deg)) rotate(-.6deg); box-shadow: 11px 13px 0 var(--ink); }
+.home-mode-card.is-pointer-active { transition: transform .06s linear, box-shadow .2s ease; }
 .home-mode-card:focus-visible { outline: 4px solid var(--blue); outline-offset: 6px; }
 .home-mode-card:active { transform: translate(4px, 4px); box-shadow: 3px 3px 0 var(--ink); }
 .home-mode-practice { --card-bg: #ffd166; --card-head: #f7a7ab; }
@@ -805,9 +806,12 @@ body:has(.home-screen.active) main { padding: clamp(20px, 3vw, 42px) clamp(16px,
 .scene-layer-back,
 .scene-layer-mid,
 .scene-layer-front { transform-origin: center; transition: transform .28s cubic-bezier(.22, 1.35, .36, 1); will-change: transform; }
-.scene-layer-back { transform: translate(calc(var(--px, 0) * -5px), calc(var(--py, 0) * -4px)); }
-.scene-layer-mid { --mid-tx: 0px; --mid-ty: 0px; --mid-rot: 0deg; transform: translate(calc(var(--px, 0) * 4px + var(--mid-tx)), calc(var(--py, 0) * 4px + var(--mid-ty))) rotate(var(--mid-rot)); }
-.scene-layer-front { --front-tx: 0px; --front-ty: 0px; --front-rot: 0deg; --front-scale: 1; transform: translate(calc(var(--px, 0) * 8px + var(--front-tx)), calc(var(--py, 0) * 6px + var(--front-ty))) rotate(var(--front-rot)) scale(var(--front-scale)); }
+.scene-layer-back { transform: translate(calc(var(--px, 0) * -9px), calc(var(--py, 0) * -7px)); }
+.scene-layer-mid { --mid-tx: 0px; --mid-ty: 0px; --mid-rot: 0deg; transform: translate(calc(var(--px, 0) * 7px + var(--mid-tx)), calc(var(--py, 0) * 7px + var(--mid-ty))) rotate(var(--mid-rot)); }
+.scene-layer-front { --front-tx: 0px; --front-ty: 0px; --front-rot: 0deg; --front-scale: 1; transform: translate(calc(var(--px, 0) * 14px + var(--front-tx)), calc(var(--py, 0) * 11px + var(--front-ty))) rotate(var(--front-rot)) scale(var(--front-scale)); }
+.home-mode-card.is-pointer-active .scene-layer-back,
+.home-mode-card.is-pointer-active .scene-layer-mid,
+.home-mode-card.is-pointer-active .scene-layer-front { transition: transform .07s linear; }
 
 .scene-fx { opacity: 0; transform: scale(.86); transform-origin: center; transition: opacity .24s ease, transform .36s cubic-bezier(.22, 1.35, .36, 1); }
 .home-mode-card:is(:hover, :focus-visible, .is-active-scene) .scene-fx { opacity: 1; transform: scale(1); }
