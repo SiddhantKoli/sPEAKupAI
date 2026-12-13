@@ -307,23 +307,6 @@
             <div class="daily-plan-list" id="dailyPlanList"></div>
             <p class="daily-plan-progress" id="dailyPlanProgress" role="status" aria-live="polite"></p>
           </article>
-          <fieldset class="choice-block drills-block" id="drillsGroup">
-            <legend>Drills — one skill, one round</legend>
-            <div class="drill-row" role="group" aria-label="Focused drills">
-              <button type="button" class="drill-card" data-drill="filler">
-                <strong>Filler Buster</strong>
-                <span>Speak for 60 seconds and keep filler words (um, uh, er…) to a minimum.</span>
-              </button>
-              <button type="button" class="drill-card" data-drill="pace">
-                <strong>Pace Setter</strong>
-                <span>Stay inside 120–160 words per minute — not too slow, not too fast.</span>
-              </button>
-              <button type="button" class="drill-card" data-drill="structure">
-                <strong>Structure Builder</strong>
-                <span>Follow point → reason → example → wrap-up in a single 60-second answer.</span>
-              </button>
-            </div>
-          </fieldset>
         </div>
 
         <select id="mode" class="sr-only" tabindex="-1" aria-hidden="true">
@@ -349,6 +332,35 @@
           <option value="120">120 seconds</option>
         </select>
         <footer class="app-footer"><span class="version-stamp" data-version-stamp>Version 375da5e · built 2026-12-09</span></footer>
+      </section>
+
+      <section class="screen drills-screen" id="drills" data-page="drills" aria-labelledby="drillsTitle">
+        <div class="drills-intro">
+          <p class="drills-eyebrow">The training room</p>
+          <h1 id="drillsTitle">Work on one skill.</h1>
+          <p>Choose a 60-second drill. See what changes while you speak, then review feedback for that skill.</p>
+        </div>
+        <div class="drill-row" role="group" aria-label="Focused drills">
+          <button type="button" class="drill-card" data-drill="filler">
+            <span class="drill-card-number" aria-hidden="true">01</span>
+            <strong>Filler Buster</strong>
+            <span>Replace “um” and “uh” with a quiet pause.</span>
+            <span class="drill-card-action">Start 60-second drill <span aria-hidden="true">→</span></span>
+          </button>
+          <button type="button" class="drill-card" data-drill="pace">
+            <span class="drill-card-number" aria-hidden="true">02</span>
+            <strong>Pace Setter</strong>
+            <span>Find a steady pace between 120 and 160 words per minute.</span>
+            <span class="drill-card-action">Start 60-second drill <span aria-hidden="true">→</span></span>
+          </button>
+          <button type="button" class="drill-card" data-drill="structure">
+            <span class="drill-card-number" aria-hidden="true">03</span>
+            <strong>Structure Builder</strong>
+            <span>Make a point, give a reason and example, then wrap up.</span>
+            <span class="drill-card-action">Start 60-second drill <span aria-hidden="true">→</span></span>
+          </button>
+        </div>
+        <p class="drills-note">Each drill uses the same recording and feedback flow as Practice.</p>
       </section>
 
       <section class="screen flow-screen" id="tumbler" data-page="tumbler" aria-live="polite">
