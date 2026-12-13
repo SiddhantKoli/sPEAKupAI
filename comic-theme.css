@@ -146,6 +146,7 @@ body {
 body.flow-active .site-ticker { display: none; }
 
 main { padding: 24px clamp(16px, 3.3vw, 52px) 40px; }
+body:has(#setup.active) main { padding-top: 10px; padding-bottom: 14px; }
 body.flow-active main { padding: 0; }
 .setup-screen.active {
   width: min(1600px, 100%);
@@ -571,17 +572,20 @@ html[data-side="interview"][data-theme="dark"] .report .score-card strong { colo
 
 /* Keep the original dimensional cards, arranged as slimmer columns. */
 .setup-screen.active { min-height: 0; }
-.setup-inner { gap: 12px 18px; padding-top: 18px; }
+.setup-screen .app-footer { margin-top: 10px; padding-bottom: 0; }
+.setup-inner { gap: 10px 18px; padding-top: 10px; padding-bottom: 0; }
 .setup-inner > .round-panel {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: minmax(0, .86fr) minmax(0, 1.18fr) minmax(0, 1.16fr) minmax(0, .9fr) minmax(0, 1.3fr);
-  grid-template-areas: "difficulty section pack duration coach" "start start start start start";
+  grid-template-areas: "difficulty section pack duration coach";
   align-items: stretch;
   gap: 14px;
 }
-.setup-inner .round-panel > .choice-block {
+.setup-inner .round-panel > :is(.choice-block, .pack-start-card) {
+  position: relative;
   display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 360px;
   padding: 16px 14px 22px;
@@ -590,7 +594,7 @@ html[data-side="interview"][data-theme="dark"] .report .score-card strong { colo
   box-shadow: 7px 7px 0 var(--ink);
 }
 .setup-inner .round-panel > .choice-block::after { bottom: -7px; font-size: 6rem; }
-.setup-inner .round-panel > .choice-block legend { margin-bottom: 13px; padding-bottom: 8px; font-size: clamp(1.45rem, 2vw, 1.9rem); }
+.setup-inner .round-panel legend { margin-bottom: 13px; padding-bottom: 8px; font-size: clamp(1.45rem, 2vw, 1.9rem); }
 .setup-inner .round-panel :is(.card-row, .chip-row) { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
 .setup-inner .round-panel :is(.choice-card, .choice-chip) {
   width: 100%;
@@ -604,40 +608,47 @@ html[data-side="interview"][data-theme="dark"] .report .score-card strong { colo
 .setup-inner .round-panel #durationGroup .choice-card { min-width: 0; }
 .setup-inner .round-panel .round-difficulty { grid-area: difficulty; }
 .setup-inner .round-panel #sectionGroup { grid-area: section; }
-.setup-inner .round-panel #packGroup { grid-area: pack; }
+.setup-inner .round-panel .pack-start-card { grid-area: pack; }
+.setup-inner .pack-start-card #packGroup { min-height: 0; margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.setup-inner .pack-start-card #packGroup::after { display: none; }
+.setup-inner .pack-start-card #packGroup .chip-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.setup-inner .pack-start-card #packGroup .choice-chip { height: 100%; padding: 7px 6px; font-size: .9rem; text-align: center; }
+html[data-theme="dark"] .setup-inner .pack-start-card { background: #202127; }
+html[data-theme="dark"] .setup-inner .pack-start-card #packGroup { background: transparent; }
 .setup-inner .round-panel #durationGroup { grid-area: duration; }
 .setup-inner .round-panel #liveCoachGroup { grid-area: coach; }
-.setup-inner .round-panel .round-start { grid-area: start; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-width: 0; }
-.round-start > p:first-child { margin: 0; font: 400 1.6rem/1 "Bebas Neue", Impact, sans-serif; text-transform: uppercase; }
-.setup-inner .round-panel .start-btn { width: min(300px, 100%); min-height: 72px; margin: 0 7px 0 auto; font-size: 2.1rem; }
+.setup-inner .pack-start-card .round-start { display: flex; flex-direction: column; align-items: center; width: 100%; margin-top: auto; padding-top: 12px; text-align: center; }
+.setup-inner .pack-start-card .start-btn { width: min(100%, 220px); min-height: 64px; margin: 0 5px 4px 0; font-size: 2.1rem; }
+.pack-start-card .setup-status:empty { display: none; }
+.pack-start-card .setup-status { margin: 4px 0 0; }
+.pack-start-card [hidden] { display: none !important; }
 .round-panel .pack-hint { position: relative; z-index: 1; margin: 12px 0 0; font-size: .82rem; line-height: 1.4; }
 .round-panel .live-coach-setup-copy { position: relative; z-index: 1; margin: 0 0 10px; font-size: .86rem; line-height: 1.4; }
 .round-panel .live-coach-controls { position: relative; z-index: 1; gap: 8px; }
 .round-panel .live-coach-check { position: relative; z-index: 1; margin-top: 10px; font-size: .82rem; line-height: 1.4; }
 
-@media (max-width: 1220px) {
+@media (max-width: 950px) {
   .setup-inner > .round-panel {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-areas: "difficulty section pack" "duration coach coach" "start start start";
+    grid-template-areas: "difficulty section pack" "duration coach coach";
   }
-  .setup-inner .round-panel > .choice-block { min-height: 0; }
+  .setup-inner .round-panel > :is(.choice-block, .pack-start-card) { min-height: 0; }
   .setup-inner .round-panel #durationGroup { grid-column: auto; }
 }
 @media (max-width: 760px) {
   .setup-inner > .round-panel {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-areas: "difficulty section" "pack duration" "coach coach" "start start";
+    grid-template-areas: "difficulty section" "pack duration" "coach coach";
   }
 }
 @media (max-width: 640px) {
   .setup-inner > .round-panel {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "difficulty" "section" "pack" "duration" "coach" "start";
+    grid-template-areas: "difficulty" "section" "pack" "duration" "coach";
   }
   .setup-inner .round-panel :is(.card-row, .chip-row) { flex-direction: row; flex-wrap: wrap; }
   .setup-inner .round-panel :is(.choice-card, .choice-chip) { width: auto; }
-  .setup-inner .round-panel .round-start { flex-wrap: wrap; }
-  .setup-inner .round-panel .start-btn { width: 100%; margin: 0 7px 7px 0; }
+  .setup-inner .pack-start-card .start-btn { width: 100%; }
 }
 
 /* Quick, tactile press motion for the main controls. */

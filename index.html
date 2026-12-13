@@ -24,9 +24,9 @@
         }
       })();
     </script>
-    <link rel="stylesheet" href="./styles.css?v=round-plan-report-20261213">
+    <link rel="stylesheet" href="./styles.css?v=center-start-live-coach-20261213">
     <link rel="stylesheet" href="./coach/coach.css?v=big-doodle-gallery-20261028">
-    <link rel="stylesheet" href="./comic-theme.css?v=round-card-layout-20261213">
+    <link rel="stylesheet" href="./comic-theme.css?v=center-start-live-coach-20261213">
     <noscript>
       <style>
         #splashScreen { display: none !important; }
@@ -263,6 +263,7 @@
             </div>
           </fieldset>
 
+          <div class="pack-start-card">
           <fieldset class="choice-block" id="packGroup">
             <legend>Question pack</legend>
             <div class="chip-row" role="radiogroup" aria-label="Question pack">
@@ -271,8 +272,15 @@
               <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="debate-club">Debate Club</button>
               <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="storytelling">Storytelling</button>
             </div>
-            <p class="pack-hint" id="packHint">Pick a pack to practise a fixed set of questions, or stay random.</p>
+            <p class="pack-hint" id="packHint">Choose fixed questions, or stay random.</p>
           </fieldset>
+          <div class="round-start">
+            <button class="button primary start-btn" id="startSession" type="button" disabled>Start</button>
+            <p class="setup-status" id="setupStatus" role="status" aria-live="polite"></p>
+            <p class="setup-key-note" id="transcriptionKeyNote" role="status" hidden>Cloud scoring needs a key — local transcript preview still works.</p>
+            <button class="button secondary start-without-mic" id="startWithoutMic" type="button" hidden>Continue without a mic — type your answer instead</button>
+          </div>
+          </div>
 
           <fieldset class="choice-block" id="durationGroup">
             <legend>Speaking duration</legend>
@@ -285,7 +293,7 @@
 
           <fieldset class="choice-block live-coach-setup" id="liveCoachGroup">
             <legend>Live coach</legend>
-            <p class="live-coach-setup-copy">A coach that nudges you while you speak — pace, fillers, pauses — instead of only scoring you after.</p>
+            <p class="live-coach-setup-copy">During practice, get live cues for pace, fillers, and long pauses.</p>
             <div class="live-coach-controls">
               <button type="button" class="choice-chip live-coach-toggle" id="liveCoachToggle" aria-pressed="true">Live coach on</button>
               <div class="live-coach-intensity" role="radiogroup" aria-label="Live coach intensity">
@@ -297,13 +305,6 @@
             <label class="live-coach-check"><input type="checkbox" id="liveCoachQuiet"> Quiet mode — log nudges, don’t show them while I speak</label>
           </fieldset>
 
-          <div class="round-start">
-            <p>Ready when you are.</p>
-            <button class="button primary start-btn" id="startSession" type="button" disabled>Start</button>
-            <p class="setup-status" id="setupStatus" role="status" aria-live="polite"></p>
-            <p class="setup-key-note" id="transcriptionKeyNote" role="status" hidden>Cloud scoring needs a key — local transcript preview still works.</p>
-            <button class="button secondary start-without-mic" id="startWithoutMic" type="button" hidden>Continue without a mic — type your answer instead</button>
-          </div>
           </div>
 
         </div>
@@ -422,7 +423,7 @@
         </div>
         <div class="live-coach" id="liveCoach" hidden>
           <p class="live-coach-label">Live coach</p>
-          <strong class="live-coach-text" id="liveCoachText"></strong>
+          <strong class="live-coach-text" id="liveCoachText" role="status" aria-live="polite"></strong>
           <button class="live-coach-mute" id="liveCoachMute" type="button">Mute</button>
         </div>
         <button class="button danger" id="stopRecording" type="button">Stop early</button>
@@ -872,7 +873,7 @@
 
     <script src="./mode-shift.js?v=comic-impact-20261121"></script>
     <script src="./packs.js"></script>
-    <script src="./app.js?v=round-plan-report-20261213"></script>
+    <script src="./app.js?v=center-start-live-coach-20261213"></script>
     <script src="./firebase-auth.bundle.js?v=firebase-standalone-20261020" onerror="window.dispatchEvent(new CustomEvent('speakup:firebase-load-error', { detail: { error: new Error('The local Firebase script could not be loaded.') } }))"></script>
     <script src="./coach/coach.bundle.js?v=curated-doodles-20261028" defer></script>
   </body>

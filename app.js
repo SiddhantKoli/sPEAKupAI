@@ -1263,20 +1263,49 @@ function showLiveCoach() {
     lastFillerTotal: 0,
     pauseNotified: false,
     wordSamples: [],
-    muted: false
+    muted: false,
+    chipResetId: null
   };
+  if (el.liveCoachMute) el.liveCoachMute.textContent = "Mute";
+  showLiveCoachStatus();
 }
 
 function stopLiveCoach() {
-  if (state.liveCoach) state.liveCoach.active = false;
+  if (state.liveCoach) {
+    state.liveCoach.active = false;
+    clearTimeout(state.liveCoach.chipResetId);
+  }
   hideLiveCoachChip();
+  if (el.liveCoachMute) el.liveCoachMute.textContent = "Mute";
   try { window.speechSynthesis?.cancel(); } catch { /* Spoken nudges are optional. */ }
 }
 
-function showLiveCoachChip(text) {
+function showLiveCoachChip(text, isNudge = true) {
   if (!el.liveCoach || !el.liveCoachText) return;
   el.liveCoachText.textContent = text;
+  el.liveCoach.dataset.state = isNudge ? "nudge" : "listening";
   el.liveCoach.hidden = false;
+}
+
+function showLiveCoachStatus() {
+  const coach = state.liveCoach;
+  if (!coach?.active) return;
+  const message = coach.muted
+    ? "Live coach muted — nudges will appear in your report"
+    : coach.quiet
+      ? "Listening quietly — nudges will appear in your report"
+    : coach.transcriptSupported
+      ? "Listening for pace, fillers, and pauses"
+      : "Listening for pauses — live words unavailable in this browser";
+  showLiveCoachChip(message, false);
+}
+
+function toggleLiveCoachMute() {
+  const coach = state.liveCoach;
+  if (!coach?.active) return;
+  coach.muted = !coach.muted;
+  if (el.liveCoachMute) el.liveCoachMute.textContent = coach.muted ? "Unmute" : "Mute";
+  showLiveCoachStatus();
 }
 
 function hideLiveCoachChip() {
@@ -1327,6 +1356,10 @@ function flushLiveCoachNudges() {
     if (canShow) {
       coach.lastShownAt = now;
       showLiveCoachChip(candidate.text);
+      clearTimeout(coach.chipResetId);
+      coach.chipResetId = setTimeout(() => {
+        if (state.liveCoach === coach && coach.active) showLiveCoachStatus();
+      }, 4500);
       if (coach.voice) speakLiveCoachNudge(candidate.voiceText);
     }
     break; // One nudge per flush; the rest wait for the next pass.
@@ -1529,7 +1562,7 @@ function setPack(id) {
   if (el.packHint) {
     el.packHint.textContent = pack
       ? `${pack.name}: ${pack.blurb} ${pack.prompts.length} questions, in order of the draw.`
-      : "Pick a pack to practise a fixed set of questions, or stay random.";
+      : "Choose fixed questions, or stay random.";
   }
   if (pack) {
     // The pack sets the round's mode. Interview is not one of the section
@@ -2603,7 +2636,13 @@ function stopWaveform() {
 
 function startSpeechRecognition() {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) return;
+  if (!SpeechRecognition) {
+    if (state.liveCoach) {
+      state.liveCoach.transcriptSupported = false;
+      showLiveCoachStatus();
+    }
+    return;
+  }
 
   let finalText = "";
   let restarting = false;
@@ -2631,6 +2670,10 @@ function startSpeechRecognition() {
   };
 
   recognition.onerror = (event) => {
+    if (["not-allowed", "service-not-allowed", "network", "audio-capture"].includes(event.error) && state.liveCoach) {
+      state.liveCoach.transcriptSupported = false;
+      showLiveCoachStatus();
+    }
     if (["no-speech", "aborted", "audio-capture"].includes(event.error)) return;
   };
 
@@ -2649,6 +2692,10 @@ function startSpeechRecognition() {
   try {
     recognition.start();
   } catch {
+    if (state.liveCoach) {
+      state.liveCoach.transcriptSupported = false;
+      showLiveCoachStatus();
+    }
     // Live preview is optional; cloud transcription still runs after Stop.
   }
 }
@@ -5628,10 +5675,7 @@ el.liveCoachQuiet?.addEventListener("change", () => {
   settings.quiet = Boolean(el.liveCoachQuiet.checked);
   saveLiveCoachSettings(settings);
 });
-el.liveCoachMute?.addEventListener("click", () => {
-  if (state.liveCoach) state.liveCoach.muted = true;
-  hideLiveCoachChip();
-});
+el.liveCoachMute?.addEventListener("click", toggleLiveCoachMute);
 
 el.startSession.addEventListener("click", beginSession);
 document.querySelectorAll("[data-drill]").forEach((button) => {
