@@ -515,6 +515,8 @@ const el = {
   liveCoachResult: document.querySelector("#liveCoachResult"),
   liveCoachResultBody: document.querySelector("#liveCoachResultBody"),
   navDrills: document.querySelector("#navDrills"),
+  drillsMicFallback: document.querySelector("#drillsMicFallback"),
+  drillsTypeInstead: document.querySelector("#drillsTypeInstead"),
   transcript: document.querySelector("#transcript"),
   evaluate: document.querySelector("#evaluate"),
   timer: document.querySelector("#timer"),
@@ -1421,6 +1423,7 @@ function renderDrillResult(result) {
 function beginDrill(drillId) {
   const drill = DRILLS[drillId];
   if (!drill) return;
+  if (el.drillsMicFallback) el.drillsMicFallback.hidden = true;
   clearTypedMode();
   clearDrill();
   state.liveCoach = null;
@@ -1439,7 +1442,7 @@ function beginDrill(drillId) {
   primeMicrophone().then((micReady) => {
     if (!micReady) {
       // Keep state.drill so the typed fallback still runs this drill.
-      showMicFallback("Microphone is unavailable or blocked. You can still do the drill by typing your answer — continue without a mic below, or allow the mic and try the drill again.");
+      if (el.drillsMicFallback) el.drillsMicFallback.hidden = false;
       return;
     }
     setSetupStatus("");
@@ -5711,6 +5714,10 @@ el.liveCoachMute?.addEventListener("click", () => {
 el.startSession.addEventListener("click", beginSession);
 document.querySelectorAll("[data-drill]").forEach((button) => {
   button.addEventListener("click", () => beginDrill(button.dataset.drill));
+});
+el.drillsTypeInstead?.addEventListener("click", () => {
+  if (el.drillsMicFallback) el.drillsMicFallback.hidden = true;
+  beginTypedSession();
 });
 el.startWithoutMic?.addEventListener("click", beginTypedSession);
 el.evaluateTyped?.addEventListener("click", () => {
