@@ -4383,11 +4383,12 @@ async function printReport(result) {
   await loadReportLogo();
   const imgs = Array.from(el.printSheet.querySelectorAll("img"));
   await Promise.all(imgs.map(waitForImage));
+  try { await document.fonts?.ready; } catch {}
   document.body.classList.add("print-report");
   const cleanup = () => document.body.classList.remove("print-report");
   window.addEventListener("afterprint", cleanup, { once: true });
-  window.setTimeout(cleanup, 2000);
-  window.print();
+  try { window.print(); }
+  catch (error) { cleanup(); throw error; }
 }
 
 function buildPrintMarkup(result) {
