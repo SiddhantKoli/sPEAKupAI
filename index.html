@@ -300,15 +300,6 @@
             <label class="live-coach-check"><input type="checkbox" id="liveCoachQuiet"> Quiet mode — log nudges, don’t show them while I speak</label>
           </fieldset>
 
-          <article class="daily-plan" id="dailyPlanCard" aria-label="Today's plan">
-            <div class="daily-plan-head">
-              <h3>Today&rsquo;s plan</h3>
-              <span class="daily-plan-date" id="dailyPlanDate"></span>
-            </div>
-            <p class="daily-plan-sub">Three quick rounds, picked fresh every day. Finish all three and today counts toward your streak.</p>
-            <div class="daily-plan-list" id="dailyPlanList"></div>
-            <p class="daily-plan-progress" id="dailyPlanProgress" role="status" aria-live="polite"></p>
-          </article>
         </div>
 
         <select id="mode" class="sr-only" tabindex="-1" aria-hidden="true">
@@ -334,6 +325,22 @@
           <option value="120">120 seconds</option>
         </select>
         <footer class="app-footer"><span class="version-stamp" data-version-stamp>Version 375da5e · built 2026-12-09</span></footer>
+      </section>
+
+      <section class="screen plan-screen" id="plan" data-page="plan" aria-labelledby="planTitle">
+        <div class="plan-page-heading">
+          <span class="plan-page-icon" aria-hidden="true">✦</span>
+          <div><p class="plan-page-kicker">A little every day</p><h1 id="planTitle">Today’s plan</h1></div>
+        </div>
+        <article class="daily-plan" id="dailyPlanCard" aria-label="Today's plan">
+          <div class="daily-plan-head">
+            <h2>Three quick rounds</h2>
+            <span class="daily-plan-date" id="dailyPlanDate"></span>
+          </div>
+          <p class="daily-plan-sub">Pick a prompt and speak. Finish all three to count today toward your streak.</p>
+          <div class="daily-plan-list" id="dailyPlanList"></div>
+          <p class="daily-plan-progress" id="dailyPlanProgress" role="status" aria-live="polite"></p>
+        </article>
       </section>
 
       <section class="screen drills-screen" id="drills" data-page="drills" aria-labelledby="drillsTitle">
