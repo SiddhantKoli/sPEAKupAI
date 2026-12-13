@@ -2223,87 +2223,34 @@ function playModeShiftPop(landing = false) {
   } catch {}
 }
 
-// 4. Digital click sound effect for home screen buttons (practice & interview modes)
-let digitalClickBuffer = null;
-let digitalClickFetching = false;
-let digitalClickRawBuffer = null;
-let digitalClickDecodePromise = null;
-let digitalClickStartOffset = 0;
+// 4. Two-note button cue. Schedule it in the user's click gesture so it does
+// not depend on a network fetch or a delayed MP3 decode.
 let lastClickSoundTime = 0;
 
-function findDigitalClickStartOffset(buffer) {
-  const channels = Array.from({ length: buffer.numberOfChannels }, (_, index) => buffer.getChannelData(index));
-  let peak = 0;
-  for (const channel of channels) {
-    for (let index = 0; index < channel.length; index += 1) peak = Math.max(peak, Math.abs(channel[index]));
-  }
-  if (!peak) return 0;
-
-  const threshold = Math.max(0.006, peak * 0.035);
-  const requiredRun = Math.max(1, Math.round(buffer.sampleRate * 0.0025));
-  let runStart = -1;
-  let runLength = 0;
-  const frameCount = Math.min(...channels.map((channel) => channel.length));
-  for (let index = 0; index < frameCount; index += 1) {
-    const audible = channels.some((channel) => Math.abs(channel[index]) >= threshold);
-    if (audible) {
-      if (runStart < 0) runStart = index;
-      runLength += 1;
-      if (runLength >= requiredRun) return Math.max(0, runStart / buffer.sampleRate - 0.006);
-    } else {
-      runStart = -1;
-      runLength = 0;
-    }
-  }
-  return 0;
+function scheduleButtonBeep(ctx) {
+  const start = ctx.currentTime;
+  [880, 1175].forEach((frequency, index) => {
+    const onset = start + index * 0.072;
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(frequency, onset);
+    gain.gain.setValueAtTime(0.001, onset);
+    gain.gain.linearRampToValueAtTime(0.14, onset + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001, onset + 0.065);
+    oscillator.connect(gain);
+    gain.connect(ctx.destination);
+    oscillator.start(onset);
+    oscillator.stop(onset + 0.07);
+  });
 }
 
-function decodeDigitalClickAudio(ctx = getSfxContext()) {
-  if (digitalClickBuffer || !digitalClickRawBuffer || !ctx) return Promise.resolve(digitalClickBuffer);
-  if (digitalClickDecodePromise) return digitalClickDecodePromise;
-  digitalClickDecodePromise = ctx.decodeAudioData(digitalClickRawBuffer.slice(0))
-    .then((decoded) => {
-      digitalClickBuffer = decoded;
-      digitalClickStartOffset = findDigitalClickStartOffset(decoded);
-      return decoded;
-    })
-    .catch((error) => {
-      digitalClickDecodePromise = null;
-      throw error;
-    });
-  return digitalClickDecodePromise;
-}
-
-function playDigitalClickBuffer(ctx) {
-  if (!digitalClickBuffer) return;
-  const source = ctx.createBufferSource();
-  source.buffer = digitalClickBuffer;
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0.75, ctx.currentTime);
-  source.connect(gain);
-  gain.connect(ctx.destination);
-  source.start(0, digitalClickStartOffset);
-}
-
-function loadDigitalClickSound() {
-  if (digitalClickBuffer || digitalClickFetching) return;
-  digitalClickFetching = true;
-  fetch("./ksjsbwuil-digital-click-3-513897.mp3")
-    .then((res) => {
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.arrayBuffer();
-    })
-    .then((arrayBuffer) => {
-      digitalClickRawBuffer = arrayBuffer;
-      const ctx = getSfxContext();
-      if (ctx) return decodeDigitalClickAudio(ctx);
-    })
-    .catch((err) => {
-      console.warn("Digital click audio could not be preloaded:", err);
-    })
-    .finally(() => {
-      digitalClickFetching = false;
-    });
+function playButtonAudioFallback() {
+  try {
+    const audio = new Audio("./ksjsbwuil-digital-click-3-513897.mp3");
+    audio.volume = 0.75;
+    audio.play().catch(() => {});
+  } catch {}
 }
 
 function playButtonClickSound() {
@@ -2311,29 +2258,17 @@ function playButtonClickSound() {
   if (now - lastClickSoundTime < 30) return;
   lastClickSoundTime = now;
 
-  try {
-    const ctx = getSfxContext();
-    if (ctx) {
-      if (ctx.state === "suspended") {
-        ctx.resume().catch(() => {});
-      }
-      if (digitalClickBuffer) {
-        playDigitalClickBuffer(ctx);
-        return;
-      } else if (digitalClickRawBuffer) {
-        decodeDigitalClickAudio(ctx).then(() => playDigitalClickBuffer(ctx)).catch(() => {});
-        return;
-      } else {
-        loadDigitalClickSound();
-      }
-    }
-  } catch {}
-
-  try {
-    const audio = new Audio("./ksjsbwuil-digital-click-3-513897.mp3");
-    audio.volume = 0.75;
-    audio.play().catch(() => {});
-  } catch {}
+  const ctx = getSfxContext();
+  if (!ctx) {
+    playButtonAudioFallback();
+    return;
+  }
+  if (ctx.state === "suspended") {
+    ctx.resume().then(() => scheduleButtonBeep(ctx)).catch(playButtonAudioFallback);
+    return;
+  }
+  try { scheduleButtonBeep(ctx); }
+  catch { playButtonAudioFallback(); }
 }
 
 // ==========================================
@@ -7738,19 +7673,6 @@ window.addEventListener("beforeunload", (event) => {
 // Button feedback is part of the dark theme across every screen.
 // ==========================================
 (function initHomeScreenButtonClickSound() {
-  loadDigitalClickSound();
-
-  window.addEventListener(
-    "pointerdown",
-    () => {
-      const ctx = getSfxContext();
-      if (ctx && digitalClickRawBuffer && !digitalClickBuffer) {
-        decodeDigitalClickAudio(ctx).catch(() => {});
-      }
-    },
-    { once: true, passive: true }
-  );
-
   document.addEventListener(
     "click",
     (event) => {
@@ -7759,11 +7681,10 @@ window.addEventListener("beforeunload", (event) => {
       const btn = event.target.closest("button, [role='button'], a[data-page-link], summary.icon-button, .resume-drop");
       if (!btn || btn.matches(":disabled, [aria-disabled='true']")) return;
 
+      playButtonClickSound();
       if (btn.id === "startSession" || btn.id === "startInterview") {
         playGrandStartButtonSound();
-        return;
       }
-      playButtonClickSound();
     },
     true
   );
