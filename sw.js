@@ -11,7 +11,7 @@
  */
 "use strict";
 
-const CACHE_VERSION = "speakup-v10";
+const CACHE_VERSION = "speakup-v11";
 const CACHE_NAME = "speakup-" + CACHE_VERSION;
 
 // App shell: the minimum needed to open the app offline. The small button
