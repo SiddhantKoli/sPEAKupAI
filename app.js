@@ -1082,6 +1082,7 @@ function clearDrill() {
 // chips, and the halfway twist card. All driven from state.storyRound
 // plus the existing speaking timer.
 function hideStoryLive() {
+  stopStoryTwistPixel();
   if (el.storyPhase) el.storyPhase.hidden = true;
   if (el.storyWords) el.storyWords.hidden = true;
   if (el.storyTwistPinned) el.storyTwistPinned.hidden = true;
@@ -1094,6 +1095,7 @@ function showStoryLive() {
     hideStoryLive();
     return;
   }
+  stopStoryTwistPixel();
   if (el.storyPhase) el.storyPhase.hidden = false;
   if (el.storyTwistPinned) el.storyTwistPinned.hidden = true;
   if (el.storyTwistCard) el.storyTwistCard.hidden = true;
@@ -1147,16 +1149,84 @@ function updateStoryLive() {
   }
 }
 
+// Pixel twist scenes: code-drawn 16x16 sprites from story.js, drawn
+// on a tiny canvas scaled up with image-rendering: pixelated. Frame
+// swaps on a slow interval (not rAF) so recording never janks, and
+// everything stops when the card is dismissed or the round ends.
+let storyTwistPixelTimer = null;
+
+function drawStoryPixelFrame(canvas, scene, frameIndex) {
+  const story = window.SpeakUpStory;
+  const frames = story?.TWIST_SCENES?.[scene] || story?.TWIST_SCENES?.burst;
+  if (!canvas || !frames?.length) return;
+  const frame = frames[frameIndex % frames.length];
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.clearRect(0, 0, 16, 16);
+  frame.forEach((row, y) => {
+    [...row].forEach((ch, x) => {
+      const color = story.TWIST_PALETTE[ch];
+      if (!color) return;
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, 1, 1);
+    });
+  });
+}
+
+function stopStoryTwistPixel() {
+  if (storyTwistPixelTimer) clearInterval(storyTwistPixelTimer);
+  storyTwistPixelTimer = null;
+  if (el.storyTwistBurst) el.storyTwistBurst.innerHTML = "";
+}
+
+function spawnStoryTwistBurst() {
+  if (!el.storyTwistBurst) return;
+  el.storyTwistBurst.innerHTML = "";
+  const colors = ["#ffd166", "#ed3447", "#465cf4", "#111111"];
+  for (let i = 0; i < 22; i += 1) {
+    const bit = document.createElement("i");
+    const angle = (i / 22) * Math.PI * 2;
+    const dist = 90 + (i % 5) * 28;
+    bit.style.background = colors[i % colors.length];
+    bit.style.setProperty("--burst-x", `${Math.round(Math.cos(angle) * dist)}px`);
+    bit.style.setProperty("--burst-y", `${Math.round(Math.sin(angle) * dist)}px`);
+    bit.style.animationDelay = `${(i % 4) * 30}ms`;
+    el.storyTwistBurst.appendChild(bit);
+  }
+}
+
+function startStoryTwistPixel(scene, edgy) {
+  stopStoryTwistPixel();
+  drawStoryPixelFrame(el.storyTwistPixel, scene, 0);
+  drawStoryPixelFrame(el.storyTwistPixelIcon, scene, 0);
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (reduced) return; // Static sprite, no shake/particles (CSS too).
+  spawnStoryTwistBurst();
+  let frame = 0;
+  storyTwistPixelTimer = setInterval(() => {
+    frame += 1;
+    drawStoryPixelFrame(el.storyTwistPixel, scene, frame);
+    // Edgy cards glitch: occasional 1px canvas offset via class.
+    el.storyTwistPixel?.classList.toggle("is-glitching", Boolean(edgy) && frame % 4 === 3);
+  }, 190);
+}
+
+
 function revealStoryTwist() {
   const round = state.storyRound;
   if (!round?.twist || round.twistShown) return;
   round.twistShown = true;
   if (el.storyTwistTitle) el.storyTwistTitle.textContent = round.twist;
-  if (el.storyTwistCard) el.storyTwistCard.hidden = false;
+  if (el.storyTwistCard) {
+    el.storyTwistCard.classList.toggle("is-edgy", Boolean(round.edgy));
+    el.storyTwistCard.hidden = false;
+  }
   if (el.storyTwistPinned) {
-    el.storyTwistPinned.textContent = `Twist: ${round.twist}`;
+    el.storyTwistPinned.classList.toggle("is-edgy", Boolean(round.edgy));
+    if (el.storyTwistPinnedText) el.storyTwistPinnedText.textContent = `Twist: ${round.twist}`;
     el.storyTwistPinned.hidden = false;
   }
+  startStoryTwistPixel(round.twistScene || window.SpeakUpStory?.twistSceneFor(round.twist) || "burst", round.edgy);
   try { navigator.vibrate?.(200); } catch { /* Vibration is a bonus. */ }
   playModeShiftPop(true);
 }
@@ -6110,6 +6180,7 @@ el.storyRetell?.addEventListener("click", () => {
 });
 el.storyNew?.addEventListener("click", () => showPage("storytelling"));
 el.storyTwistDismiss?.addEventListener("click", () => {
+  stopStoryTwistPixel();
   if (el.storyTwistCard) el.storyTwistCard.hidden = true;
 });
 el.prepSkip?.addEventListener("click", () => {
