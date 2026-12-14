@@ -356,6 +356,14 @@
                 </button>
               </div>
             </fieldset>
+
+            <div class="story-edgy-row" id="storyEdgyRow" hidden>
+              <button type="button" class="story-edgy-toggle" id="storyEdgyToggle" aria-pressed="false">
+                <span class="story-edgy-label">Edgy deck</span>
+                <span class="story-edgy-state" id="storyEdgyState">Off</span>
+              </button>
+              <p class="story-edgy-blurb">Uncanny twists. Psychological, no gore. You have been warned.</p>
+            </div>
             <fieldset class="choice-block story-duration-block">
               <legend>Story length</legend>
               <div class="card-row" role="radiogroup" aria-label="Story duration">
@@ -493,9 +501,14 @@
           </ol>
         </div>
         <div class="story-words" id="storyWords" hidden role="group" aria-label="Words to weave in — tap when used"></div>
-        <p class="story-twist-pinned" id="storyTwistPinned" hidden></p>
+        <p class="story-twist-pinned" id="storyTwistPinned" hidden>
+          <canvas class="story-twist-pixel-icon" id="storyTwistPixelIcon" width="16" height="16" aria-hidden="true"></canvas>
+          <span id="storyTwistPinnedText"></span>
+        </p>
         <div class="story-twist-card" id="storyTwistCard" hidden role="alertdialog" aria-labelledby="storyTwistTitle">
+          <div class="story-twist-burst" id="storyTwistBurst" aria-hidden="true"></div>
           <span class="story-twist-kicker">Twist!</span>
+          <canvas class="story-twist-pixel" id="storyTwistPixel" width="16" height="16" aria-hidden="true"></canvas>
           <strong id="storyTwistTitle"></strong>
           <button class="button primary" id="storyTwistDismiss" type="button">Got it — keep going</button>
         </div>
