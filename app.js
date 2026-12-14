@@ -389,6 +389,7 @@ const state = {
   // a built challenge waiting for generateChallenge to consume it.
   storyFormat: "personal",
   storyDuration: 120,
+  storyEdgy: false,
   storyChallenge: null,
   storyRound: null,
   planChallenge: null
@@ -430,6 +431,13 @@ const el = {
   storyTwistCard: document.querySelector("#storyTwistCard"),
   storyTwistTitle: document.querySelector("#storyTwistTitle"),
   storyTwistDismiss: document.querySelector("#storyTwistDismiss"),
+  storyTwistPixel: document.querySelector("#storyTwistPixel"),
+  storyTwistPixelIcon: document.querySelector("#storyTwistPixelIcon"),
+  storyTwistPinnedText: document.querySelector("#storyTwistPinnedText"),
+  storyTwistBurst: document.querySelector("#storyTwistBurst"),
+  storyEdgyRow: document.querySelector("#storyEdgyRow"),
+  storyEdgyToggle: document.querySelector("#storyEdgyToggle"),
+  storyEdgyState: document.querySelector("#storyEdgyState"),
   storyResult: document.querySelector("#storyResult"),
   storyResultSource: document.querySelector("#storyResultSource"),
   storyRubricGrid: document.querySelector("#storyRubricGrid"),
@@ -1772,6 +1780,14 @@ function updateRoundSetupCopy() {
 function setStoryFormat(format) {
   state.storyFormat = window.SpeakUpStory?.getFormat(format).id || "personal";
   selectChoice("[data-story-format]", "data-story-format", state.storyFormat);
+  if (el.storyEdgyRow) el.storyEdgyRow.hidden = state.storyFormat !== "twist";
+}
+
+function setStoryEdgy(on) {
+  state.storyEdgy = Boolean(on);
+  el.storyEdgyToggle?.setAttribute("aria-pressed", String(state.storyEdgy));
+  el.storyEdgyToggle?.classList.toggle("is-on", state.storyEdgy);
+  if (el.storyEdgyState) el.storyEdgyState.textContent = state.storyEdgy ? "On" : "Off";
 }
 
 function setStoryDuration(duration) {
@@ -1788,6 +1804,7 @@ function buildStoryChallenge(format, duration, fixed) {
   let words = fixed?.words || null;
   let twist = fixed?.twist || null;
   let twistScene = fixed?.twistScene || null;
+  const edgy = fixed?.edgy ?? state.storyEdgy;
   let pool = personalPrompts;
   if (fmt.id === "fiction") {
     pool = story?.FICTION_STARTERS || personalPrompts;
@@ -1802,7 +1819,8 @@ function buildStoryChallenge(format, duration, fixed) {
   } else {
     if (!text) text = pick(personalPrompts.length ? personalPrompts : ["Tell a story about a day that changed you."]);
     if (fmt.id === "twist" && !twist) {
-      const card = pick(story?.TWIST_CARDS || [{ text: "Now something goes wrong.", scene: "burst" }]);
+      const deck = edgy && story?.EDGY_TWIST_CARDS?.length ? story.EDGY_TWIST_CARDS : story?.TWIST_CARDS;
+      const card = pick(deck || [{ text: "Now something goes wrong.", scene: "burst" }]);
       twist = card.text;
       twistScene = card.scene;
     }
@@ -1815,7 +1833,7 @@ function buildStoryChallenge(format, duration, fixed) {
     text,
     label: fmt.label,
     packId: "storytelling",
-    story: { format: fmt.id, words, twist, twistScene },
+    story: { format: fmt.id, words, twist, twistScene, edgy: Boolean(edgy) },
     storyPool: pool
   };
 }
@@ -1944,6 +1962,7 @@ function generateChallenge(forceMode, forceDifficulty) {
       usedWords: new Set(),
       twist: state.challenge.story.twist || null,
       twistScene: state.challenge.story.twistScene || null,
+      edgy: Boolean(state.challenge.story.edgy),
       twistShown: false
     };
     state.remaining = state.challenge.duration;
@@ -6038,6 +6057,7 @@ bindChoiceGroup("[data-duration]", (button) => setDuration(button.dataset.durati
 bindChoiceGroup("[data-pack]", (button) => setPack(button.dataset.pack));
 bindChoiceGroup("[data-story-format]", (button) => setStoryFormat(button.dataset.storyFormat));
 bindChoiceGroup("[data-story-duration]", (button) => setStoryDuration(button.dataset.storyDuration));
+el.storyEdgyToggle?.addEventListener("click", () => setStoryEdgy(!state.storyEdgy));
 el.startStory?.addEventListener("click", () => beginStorySession());
 el.storyStartWithoutMic?.addEventListener("click", beginTypedSession);
 bindChoiceGroup("[data-live-coach-intensity]", (button) => setLiveCoachIntensity(button.dataset.liveCoachIntensity));
@@ -6084,7 +6104,8 @@ el.storyRetell?.addEventListener("click", () => {
     text: challenge.text,
     words: challenge.story.words,
     twist: challenge.story.twist,
-    twistScene: challenge.story.twistScene
+    twistScene: challenge.story.twistScene,
+    edgy: challenge.story.edgy
   });
 });
 el.storyNew?.addEventListener("click", () => showPage("storytelling"));
