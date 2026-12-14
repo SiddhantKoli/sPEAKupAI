@@ -11,7 +11,7 @@
  */
 "use strict";
 
-const CACHE_VERSION = "speakup-v11";
+const CACHE_VERSION = "speakup-v12";
 const CACHE_NAME = "speakup-" + CACHE_VERSION;
 
 // App shell: the minimum needed to open the app offline. The small button
@@ -24,6 +24,8 @@ const PRECACHE_URLS = [
   "/comic-theme.css",
   "/app.js",
   "/mode-shift.js",
+  "/packs.js",
+  "/story.js",
   "/firebase-auth.bundle.js",
   "/coach/coach.bundle.js",
   "/coach/coach.css",
