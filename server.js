@@ -837,15 +837,63 @@ async function analyzeSpeech(request, response) {
 // does not invent a pace verdict from a meaningless duration.
 function buildAnalyzeUserPrompt(transcript, challenge, duration, isTyped) {
   const header = isTyped ? "Typed answer to evaluate" : "Speech Transcript to evaluate";
+  const text = String(transcript || "");
+  const wordCount = (text.match(/\b[\w']+\b/g) || []).length;
+  const target = Number(challenge?.duration) || 0;
   const durationLine = isTyped
     ? "This answer was typed, not spoken — there is no speech duration and no speaking pace to judge. Do not comment on pace, speed, or delivery."
-    : `Speech Duration: ${duration} seconds.`;
-  const storyLine = challenge?.mode === "story"
-    ? `\nStory format: ${challenge?.story?.format || "personal"}.` +
-      (challenge?.story?.words?.length ? ` Words to weave in: ${challenge.story.words.join(", ")}.` : "") +
-      (challenge?.story?.twist ? ` Twist revealed halfway: "${challenge.story.twist}". Judge whether the story absorbed it.` : "")
-    : "";
-  return `${header}: "${transcript}"\n${durationLine}\nChallenge difficulty: ${challenge?.difficulty || "Medium"}.${storyLine}`;
+    : `Speech Duration: ${duration} seconds` +
+      (target ? ` (target length was ${target} seconds; judge completeness against that target, and note if they stopped far short or ran long)` : "") +
+      `. Word count: ${wordCount}` +
+      (duration > 0 ? `, measured pace about ${Math.round((wordCount / duration) * 60)} words per minute (typical clear speech is 110-160)` : "") + ".";
+  // Measured filler count so the judge does not have to guess: hard
+  // fillers only, matching what the client reports to the user.
+  const fillerCount = (text.match(/\b(uh+|um+|er+|ah+|hmm+)\b/gi) || []).length
+    + (text.match(/\byou know\b/gi) || []).length;
+  const metricsLine = isTyped
+    ? `\nMeasured from the text: ${wordCount} words, ${fillerCount} filler words.`
+    : `\nMeasured from the transcript: ${fillerCount} filler words (${wordCount ? Math.round((fillerCount / wordCount) * 1000) / 10 : 0}% of words). Use these measured numbers; do not invent different counts.`;
+  const usedWord = (word) =>
+    new RegExp(`\\b${String(word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text);
+  const mode = challenge?.mode || "word";
+  const promptText = String(challenge?.text || "");
+  let modeLine = "";
+  if (mode === "word") {
+    const targets = promptText.split(/[^A-Za-z']+/).filter(Boolean);
+    modeLine = targets.length <= 3
+      ? `\nMode: random word. The speaker had to build a speech around the word "${promptText}". Measured: the word was ${targets.every(usedWord) ? "used" : "NOT used"} in the transcript. Judge relevance to that word; a speech that never touches it is off-topic.`
+      : `\nMode: random word (expert). The speaker had to connect every concept named in the prompt into one speech with one clear point. Judge whether all named concepts appear and are genuinely connected, not just listed.`;
+  } else if (mode === "debate") {
+    const stance = /argue against/i.test(promptText) ? "AGAINST" : /argue for/i.test(promptText) ? "FOR" : null;
+    modeLine = `\nMode: debate.` + (stance
+      ? ` Assigned side: argue ${stance} the motion, even if that is not the speaker's personal view. Judge how well they defended the assigned side; arguing the opposite side is a relevance failure, and do not penalize them for the position itself.`
+      : ` Judge how well they took and defended one clear side.`);
+  } else if (mode === "situation") {
+    modeLine = `\nMode: situation. The prompt sets a real-life scenario with an implied listener and goal. Judge whether the speaker actually addressed that listener and goal (tone, persuasion, appropriateness), not just talked about the topic in general.`;
+  } else if (mode === "topic" && challenge?.packId === "presentation") {
+    modeLine = `\nMode: presentation. Goal: open with a hook, explain one idea clearly to a general audience, and end with one clear takeaway or action. Judge hook, clarity of the single idea, and whether the closing takeaway lands.`;
+  } else if (mode === "topic") {
+    modeLine = `\nMode: random topic. Judge whether they answered the actual question directly with a clear position, examples, and a conclusion.`;
+  } else if (mode === "followup") {
+    modeLine = `\nMode: follow-up. The speaker gave a short opening answer and then had to handle a follow-up on it. Judge both the opening answer and how directly and calmly they handled being challenged.`;
+  } else if (mode === "interview") {
+    modeLine = `\nMode: interview practice question. Judge like a hiring manager: direct answer first, concrete evidence (situation, action, result), and no rambling. This is a practice question, not a live interview with resume context.`;
+  } else if (mode === "story") {
+    const story = challenge?.story || {};
+    const words = Array.isArray(story.words) ? story.words : [];
+    const used = words.filter(usedWord);
+    const missed = words.filter((word) => !usedWord(word));
+    modeLine = `\nStory format: ${story.format || "personal"}.` +
+      (target ? ` Target story length was ${target} seconds.` : "") +
+      (words.length ? ` Words to weave in: ${words.join(", ")}. Measured: used ${used.length ? used.join(", ") : "none"}${missed.length ? `; missed ${missed.join(", ")}` : ""}. Judge whether used words feel woven into the story or just dropped in.` : "") +
+      (story.twist
+        ? ` Twist ${isTyped ? "dealt face-up before writing" : "revealed halfway through the telling"}: "${story.twist}". The setup before the twist could not know about it — do not penalize the opening for not foreshadowing it. Judge whether the second half absorbed the twist and changed direction because of it.`
+        : "") +
+      (story.edgy
+        ? ` This was the EDGY (uncanny) deck: a dark, psychological twist was intentional. Reward absorbing the uncanny tone; do not penalize the story for being unsettling, and do not treat fictional dark content as a real-world claim.`
+        : "");
+  }
+  return `${header}: "${transcript}"\n${durationLine}\nChallenge difficulty: ${challenge?.difficulty || "Medium"}.${modeLine}${metricsLine}`;
 }
 
 function buildEvaluationSystemInstruction(challenge, isTyped) {
