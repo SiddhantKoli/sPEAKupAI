@@ -4700,12 +4700,30 @@ function renderTrends() {
 
   const attempts = state.history.filter((item) => Number.isFinite(item.overall) && item.overall > 0).reverse();
   if (!attempts.length) {
-    container.innerHTML = '<div class="trend-empty"><p>Complete a few sessions to see your curves take shape.</p></div>';
+    container.innerHTML = `
+      <div class="growth-empty">
+        <span class="growth-empty-ghost" aria-hidden="true">00</span>
+        <p class="growth-empty-sticker">Issue #01 — unwritten</p>
+        <h3>No reps<br>yet.</h3>
+        <p class="growth-empty-copy">Your first curve starts with one loud minute. Speak, get scored,
+          and this page fills up with proof.</p>
+        <a class="button primary growth-empty-cta" href="#practice">Start your first speech \u2192</a>
+        <ul class="growth-empty-tracks" aria-label="What this page tracks">
+          <li>01 \u00b7 Score</li>
+          <li>02 \u00b7 Pace</li>
+          <li>03 \u00b7 Fillers</li>
+        </ul>
+      </div>`;
     return;
   }
 
   const overall = attempts.map((item) => item.overall);
-  const wpm = attempts.map((item) => item.metrics.wpm || 0);
+  // Typed rounds and sessions saved before pace tracking have no measured
+  // pace: plot a gap (null), never a fake 0 WPM cliff.
+  const wpm = attempts.map((item) => {
+    const value = item.metrics.wpm;
+    return Number.isFinite(value) && value > 0 ? value : null;
+  });
   // Sessions saved before filler metrics existed have no filler data:
   // plot a gap (null), never a fake 0% that looks like a perfect round.
   const fillers = attempts.map((item) => {
@@ -4716,60 +4734,122 @@ function renderTrends() {
     return null;
   });
 
-  container.innerHTML = [
-    trendCard("Overall score", overall, { min: 0, max: 10, unit: "" }),
-    trendCard("Speaking pace", wpm, { unit: " WPM" }),
-    trendCard("Filler rate", fillers, { unit: "%" })
-  ].join("");
+  const cards = [
+    { title: "Overall score", values: overall, opts: { min: 0, max: 10, unit: "", kind: "overall", bestLabel: "Best", note: "Scored out of 10" } },
+    { title: "Speaking pace", values: wpm, opts: { unit: " WPM", kind: "pace", bestLabel: "Fastest", floorZero: true, gapNote: "typed rounds have no pace" } },
+    { title: "Filler rate", values: fillers, opts: { unit: "%", kind: "filler", bestLabel: "Best", lowerBetter: true, floorZero: true, note: "Lower is better" } }
+  ];
+  container.innerHTML = cards.map((card) => trendCard(card.title, card.values, card.opts)).join("");
+  // Charts are drawn at the card's real pixel size so labels stay crisp and
+  // legible at any viewport instead of scaling a fixed viewBox.
+  container.querySelectorAll(".trend-plot").forEach((plot, index) => {
+    const card = cards[index];
+    if (!card || !card.values.some((value) => Number.isFinite(value))) return;
+    plot.innerHTML = buildTrendSvg(card.values, card.opts, card.title, plot.clientWidth, plot.clientHeight);
+  });
+}
+
+// Charts are measured, not scaled, so redraw when their box changes size:
+// window resizes, the page becoming visible, font swaps settling layout.
+let trendBoxSize = "";
+if (typeof ResizeObserver === "function" && el.trends) {
+  new ResizeObserver((entries) => {
+    const box = entries[0]?.contentRect;
+    if (!box || box.width < 50 || box.height < 50) return;
+    const size = `${Math.round(box.width)}x${Math.round(box.height)}`;
+    if (size === trendBoxSize) return;
+    trendBoxSize = size;
+    if (document.querySelector("#progress.active")) requestAnimationFrame(renderTrends);
+  }).observe(el.trends);
 }
 
 function trendCard(title, values, opts) {
-  const hasData = values.some((value) => Number.isFinite(value));
+  const finite = values.filter((value) => Number.isFinite(value));
+  const hasData = finite.length > 0;
+  const latest = hasData ? finite[finite.length - 1] : null;
+  const best = hasData ? (opts.lowerBetter ? Math.min(...finite) : Math.max(...finite)) : null;
+  const chips = hasData ? `
+      <div class="trend-chips">
+        <span class="trend-chip trend-chip-latest">Latest <strong>${fmtAxis(latest)}${opts.unit}</strong></span>
+        <span class="trend-chip">${opts.bestLabel} <strong>${fmtAxis(best)}${opts.unit}</strong></span>
+      </div>` : "";
+  const plot = hasData
+    ? '<div class="trend-plot"></div>'
+    : `<div class="trend-plot trend-plot-empty"><p><strong>No data yet</strong><span>${opts.gapNote ? `Every round so far was typed — ${opts.gapNote}.` : "Speak a round and this curve appears."}</span></p></div>`;
   return `
-    <article class="trend-card">
-      <h3>${title}</h3>
-      ${hasData ? buildTrendSvg(values, opts, title) : '<p class="trend-empty">No data for this yet.</p>'}
-      <p class="trend-summary">${summarizeTrend(values, opts.unit)}</p>
+    <article class="trend-card trend-card-${opts.kind}">
+      <div class="trend-head">
+        <h3>${title}</h3>
+        ${chips}
+      </div>
+      ${plot}
+      <p class="trend-summary">${summarizeTrend(values, opts)}</p>
     </article>
   `;
 }
 
-function summarizeTrend(values, unit) {
+function summarizeTrend(values, opts) {
   const finite = values.filter((value) => Number.isFinite(value));
   if (!finite.length) return "No sessions with this metric yet.";
-  const last = finite[finite.length - 1];
-  const best = Math.max(...finite);
-  const count = finite.length;
-  return `Latest ${fmtAxis(last)}${unit} · Best ${fmtAxis(best)}${unit} · ${count} session${count === 1 ? "" : "s"}`;
+  const gaps = values.length - finite.length;
+  const parts = [`${finite.length} session${finite.length === 1 ? "" : "s"} plotted`];
+  if (finite.length === 1) parts.push("one more draws the line");
+  else if (gaps > 0 && opts.gapNote) parts.push(opts.gapNote);
+  else if (opts.note) parts.push(opts.note);
+  return parts.join(" \u00b7 ");
 }
 
 function fmtAxis(value) {
   return String(Number(Number(value).toFixed(1)));
 }
 
-function buildTrendSvg(values, opts, title) {
-  const W = 340;
-  const H = 128;
-  const pad = { l: 30, r: 12, t: 14, b: 20 };
+// Round axis ticks (0 / 25 / 50 / 75 / 100 / 125, never 26.5 / 53 / 79.5):
+// pick the 1 / 2 / 2.5 / 5 / 10 step closest to a quarter of the span, then
+// snap the axis ends outward to whole steps.
+function trendAxis(values, opts) {
+  const finite = values.filter((value) => Number.isFinite(value));
+  let lo = opts.min != null ? opts.min : Math.min(...finite);
+  let hi = opts.max != null ? opts.max : Math.max(...finite);
+  if (opts.floorZero) lo = Math.min(0, lo);
+  if (!(hi > lo)) hi = lo + 1;
+  const rawStep = (hi - lo) / 4;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const step = [1, 2, 2.5, 5, 10]
+    .map((factor) => factor * magnitude)
+    .reduce((best, candidate) => (Math.abs(candidate - rawStep) < Math.abs(best - rawStep) ? candidate : best));
+  if (opts.min == null) lo = Math.floor(lo / step) * step;
+  if (opts.max == null) hi = Math.ceil(hi / step) * step;
+  if (!(hi > lo)) hi = lo + step;
+  const ticks = [];
+  for (let tick = lo; tick <= hi + step / 1000; tick += step) {
+    ticks.push(Math.round(tick * 1000) / 1000);
+  }
+  return { lo, hi, ticks };
+}
+
+function buildTrendSvg(values, opts, title, width, height) {
+  const W = Math.max(Math.round(width) || 640, 280);
+  const H = Math.max(Math.round(height) || 300, 90);
+  const compact = H < 160;
+  const pad = { l: 46, r: 20, t: compact ? 22 : 30, b: compact ? 20 : 26 };
   const plotW = W - pad.l - pad.r;
   const plotH = H - pad.t - pad.b;
   const n = values.length;
-  const finite = values.filter((value) => Number.isFinite(value));
-  const minValue = opts.min != null ? opts.min : Math.floor(Math.min(...finite));
-  const maxValue = opts.max != null ? opts.max : Math.ceil(Math.max(...finite));
-  const span = Math.max(maxValue - minValue, 0.0001);
+  const axis = trendAxis(values, opts);
+  const span = axis.hi - axis.lo;
   const x = (i) => (n === 1 ? pad.l + plotW / 2 : pad.l + (i / (n - 1)) * plotW);
-  const y = (v) => pad.t + plotH - ((v - minValue) / span) * plotH;
+  const y = (v) => pad.t + plotH - ((v - axis.lo) / span) * plotH;
+  const baseY = pad.t + plotH;
 
-  const gridLines = [0.25, 0.5, 0.75].map((t) => {
-    const gy = pad.t + plotH * t;
-    const gv = minValue + span * (1 - t);
+  const gridLines = axis.ticks.map((tick) => {
+    const gy = y(tick).toFixed(1);
     return `<line class="chart-grid" x1="${pad.l}" y1="${gy}" x2="${W - pad.r}" y2="${gy}"/>
-      <text x="${pad.l - 5}" y="${gy + 3}" text-anchor="end">${fmtAxis(gv)}</text>`;
+      <text class="chart-axis" x="${pad.l - 8}" y="${Number(gy) + 4}" text-anchor="end">${fmtAxis(tick)}</text>`;
   }).join("");
 
-  // Null values are gaps (metric not recorded for that session): split
-  // the line into contiguous runs instead of plotting them as zero.
+  // Null values are gaps (metric not recorded for that session): solid line
+  // over measured runs, a dashed bridge across the gap so the curve still
+  // reads left-to-right without pretending the missing round was zero.
   const runs = [];
   let run = [];
   values.forEach((v, i) => {
@@ -4778,24 +4858,50 @@ function buildTrendSvg(values, opts, title) {
   });
   if (run.length) runs.push(run);
   const point = (i) => `${x(i).toFixed(1)},${y(values[i]).toFixed(1)}`;
+  const finiteIndexes = values.map((v, i) => (Number.isFinite(v) ? i : -1)).filter((i) => i >= 0);
+  const bridges = [];
+  for (let k = 1; k < finiteIndexes.length; k += 1) {
+    if (finiteIndexes[k] - finiteIndexes[k - 1] > 1) {
+      bridges.push(`<line class="chart-bridge" x1="${x(finiteIndexes[k - 1]).toFixed(1)}" y1="${y(values[finiteIndexes[k - 1]]).toFixed(1)}" x2="${x(finiteIndexes[k]).toFixed(1)}" y2="${y(values[finiteIndexes[k]]).toFixed(1)}"/>`);
+    }
+  }
   const areas = runs.filter((indexes) => indexes.length > 1).map((indexes) => {
     const pts = indexes.map(point);
-    return `<path class="chart-area" d="M${pts[0]} L${pts.join(" L")} L${x(indexes[indexes.length - 1]).toFixed(1)},${(pad.t + plotH).toFixed(1)} L${x(indexes[0]).toFixed(1)},${(pad.t + plotH).toFixed(1)} Z"/>`;
+    return `<path class="chart-area" d="M${pts[0]} L${pts.join(" L")} L${x(indexes[indexes.length - 1]).toFixed(1)},${baseY.toFixed(1)} L${x(indexes[0]).toFixed(1)},${baseY.toFixed(1)} Z"/>`;
   }).join("");
   const lines = runs.filter((indexes) => indexes.length > 1)
-    .map((indexes) => `<polyline class="chart-line" stroke-width="3" points="${indexes.map(point).join(" ")}"/>`).join("");
-  const valueLabels = n <= 12
-    ? values.map((v, i) => Number.isFinite(v) ? `<text class="chart-value" x="${x(i)}" y="${y(v) - 8}" text-anchor="middle">${fmtAxis(v)}</text>` : "").join("")
-    : "";
-  const dots = values.map((v, i) => Number.isFinite(v)
-    ? `<circle class="chart-dot" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.5"/>` : "").join("");
+    .map((indexes) => `<polyline class="chart-line" points="${indexes.map(point).join(" ")}"/>`).join("");
 
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${title} — ${titleForTrend(values)}">
+  const latestIndex = finiteIndexes[finiteIndexes.length - 1];
+  // Poster ghost numeral: the latest value, huge and faint behind the line,
+  // so a chart whose data sits low still fills its block.
+  const ghostSize = Math.round(Math.min(plotH * 0.86, plotW * 0.36));
+  const ghost = `<text class="chart-ghost" x="${W - pad.r - 4}" y="${baseY - 2}" text-anchor="end" font-size="${ghostSize}">${fmtAxis(values[latestIndex])}</text>`;
+  const showValue = (i) => n <= 12 || i === latestIndex || i === finiteIndexes[0];
+  const valueLabels = values.map((v, i) => {
+    if (!Number.isFinite(v) || !showValue(i)) return "";
+    const above = y(v) > pad.t + 12;
+    const ly = above ? y(v) - 14 : y(v) + 26;
+    const lx = Math.min(Math.max(x(i), pad.l + 26), W - pad.r - 22);
+    return `<text class="chart-value${i === latestIndex ? " chart-value-latest" : ""}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${fmtAxis(v)}</text>`;
+  }).join("");
+  const dots = values.map((v, i) => Number.isFinite(v)
+    ? `<circle class="chart-dot${i === latestIndex ? " chart-dot-latest" : ""}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${i === latestIndex ? 8 : 6}"/>` : "").join("");
+  const xLabels = values.map((v, i) => {
+    if (n > 12 && i !== 0 && i !== n - 1 && i !== Math.floor((n - 1) / 2)) return "";
+    return `<text class="chart-session" x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="middle">${String(i + 1).padStart(2, "0")}</text>`;
+  }).join("");
+
+  return `<svg class="${compact ? "chart-compact" : ""}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${title} — ${titleForTrend(values)}">
     ${gridLines}
+    <line class="chart-baseline" x1="${pad.l}" y1="${baseY}" x2="${W - pad.r}" y2="${baseY}"/>
     ${areas}
+    ${ghost}
+    ${bridges.join("")}
     ${lines}
     ${dots}
     ${valueLabels}
+    ${xLabels}
   </svg>`;
 }
 
@@ -6049,6 +6155,10 @@ function showPage(pageName) {
   el.pages.forEach((page) => {
     page.classList.toggle("active", page.dataset.page === safePage);
   });
+
+  // Growth charts are drawn at their card's measured size, so redraw once
+  // the page is actually on screen (the boot render happens while hidden).
+  if (safePage === "progress") requestAnimationFrame(renderTrends);
 
   // A busy START label ("Starting…") never survives a return to Setup.
   if (safePage === "setup" && el.startSession) el.startSession.textContent = "Start";

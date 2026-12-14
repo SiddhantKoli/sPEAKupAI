@@ -1304,3 +1304,339 @@ html[data-entry-mode="storytelling"] .setup-inner > .story-setup { display: grid
   .story-twist-burst { display: none; }
   .story-twist-pixel.is-glitching { transform: none; }
 }
+
+/* ================= Growth page ("Your growth") =================
+   Full-bleed poster layout in the home-card language: flat colour blocks,
+   thick ink, hard shadows, Bebas headlines. Desktop fits one screen —
+   header row, stat strip, chart grid and a slim coach strip share the
+   viewport height instead of scrolling. Scoped to #progress throughout,
+   and Bebas/Inter are forced so the interview side's serif/typewriter
+   treatment never leaks onto this page. */
+body:has(#progress.active) main { padding: 12px clamp(14px, 2.2vw, 36px) 14px; }
+#progress.growth-screen.active {
+  width: min(1760px, 100%);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 1.3vh, 18px);
+}
+#progress :is(h1, h2, h3, .stat strong, .growth-tag, .trend-chip strong, .growth-empty-ghost) {
+  font-family: "Bebas Neue", Impact, sans-serif;
+  font-weight: 400;
+  text-transform: uppercase;
+}
+html[data-side="interview"] #progress :is(h1, h2, h3) { font-family: "Bebas Neue", Impact, sans-serif; }
+#progress :is(.kicker, .stat span, .trend-summary, .trend-chip, .coach p) { font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+
+/* Header row: sticker + huge title left, poster tag right. */
+.growth-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.growth-title { display: flex; align-items: center; gap: clamp(14px, 2vw, 28px); min-width: 0; }
+.growth-sticker {
+  display: inline-block;
+  margin: 0;
+  padding: 6px 11px;
+  border: 3px solid var(--ink);
+  background: var(--red);
+  color: #fff;
+  box-shadow: 4px 4px 0 var(--ink);
+  font-size: .74rem;
+  font-weight: 900;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  transform: rotate(-3deg);
+  white-space: nowrap;
+}
+#progress h1 { margin: 0; font-size: clamp(3.1rem, 7.4vh, 5.8rem); line-height: .85; letter-spacing: -.01em; }
+#progress h1 em { color: var(--blue); font-style: normal; }
+.growth-tag {
+  margin: 0;
+  color: var(--muted);
+  font-size: clamp(1.35rem, 2.9vh, 2rem);
+  line-height: .95;
+  text-align: right;
+}
+.growth-tag span { color: var(--red); }
+
+/* Stat strip: four flat colour blocks, huge Bebas numbers. */
+#progress .progress-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(10px, 1.2vw, 18px); margin: 0; }
+#progress .stat {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: clamp(12px, 1.4vw, 22px);
+  overflow: hidden;
+  padding: clamp(6px, 1.1vh, 14px) 18px;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 6px 6px 0 var(--ink);
+  color: #111;
+}
+#progress .stat::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 150px;
+  height: 100%;
+  background-image: radial-gradient(circle, rgba(17, 17, 17, .18) 1.5px, transparent 1.7px);
+  background-size: 9px 9px;
+  -webkit-mask-image: linear-gradient(255deg, #000 25%, transparent 78%);
+  mask-image: linear-gradient(255deg, #000 25%, transparent 78%);
+  pointer-events: none;
+}
+#progress .stat-speeches { background: #f7a8b4; }
+#progress .stat-best { background: #ffd166; }
+#progress .stat-time { background: #a3d8be; }
+#progress .stat-pace { background: #a8b4ff; }
+#progress .stat strong { position: relative; order: 1; margin: 0; color: #111; font-size: clamp(2.6rem, 6.4vh, 4.4rem); line-height: .9; }
+#progress .stat span {
+  position: relative;
+  order: 2;
+  max-width: 92px;
+  color: #111;
+  font-size: .72rem;
+  font-weight: 900;
+  letter-spacing: .12em;
+  line-height: 1.35;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+/* Chart grid: overall hero left, pace + filler stacked right. No white box. */
+#progress .trends { flex: 1; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+#progress .trend-grid {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: clamp(10px, 1.2vw, 18px);
+  height: 100%;
+  min-height: 0;
+}
+#progress .trend-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  overflow: hidden;
+  padding: clamp(9px, 1.4vh, 18px) 18px clamp(7px, 1vh, 14px);
+  border: 3px solid var(--ink);
+  box-shadow: 7px 7px 0 var(--ink);
+  color: #111;
+}
+#progress .trend-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 220px;
+  height: 130px;
+  background-image: radial-gradient(circle, rgba(17, 17, 17, .16) 1.5px, transparent 1.7px);
+  background-size: 9px 9px;
+  -webkit-mask-image: linear-gradient(225deg, #000 20%, transparent 75%);
+  mask-image: linear-gradient(225deg, #000 20%, transparent 75%);
+  pointer-events: none;
+}
+#progress .trend-card-overall { grid-row: 1 / -1; background: #ffd166; }
+#progress .trend-card-pace { background: #a8b4ff; }
+#progress .trend-card-filler { background: #a3d8be; }
+.trend-head { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: nowrap; }
+#progress .trend-card h3 { margin: 0; font-size: clamp(1.45rem, 3vh, 2.3rem); line-height: .95; white-space: nowrap; }
+.trend-chips { display: flex; gap: 7px; flex-wrap: nowrap; flex: none; }
+.trend-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 2px 8px;
+  white-space: nowrap;
+  border: 2px solid #111;
+  background: #fffdf7;
+  color: #111;
+  box-shadow: 3px 3px 0 #111;
+  font-size: .66rem;
+  font-weight: 900;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.trend-chip strong { font-size: 1.05rem; letter-spacing: .02em; line-height: 1; }
+.trend-chip-latest { background: #111; color: #fffdf7; }
+.trend-plot { position: relative; flex: 1; min-height: 0; }
+.trend-plot svg { display: block; width: 100%; height: 100%; }
+#progress .trend-summary {
+  position: relative;
+  margin: 2px 0 0;
+  padding-top: 5px;
+  border-top: 2px solid rgba(17, 17, 17, .28);
+  color: rgba(17, 17, 17, .78);
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.trend-plot-empty { display: grid; place-items: center; text-align: center; }
+.trend-plot-empty p { display: grid; gap: 6px; margin: 0; }
+.trend-plot-empty strong { font-family: "Bebas Neue", Impact, sans-serif; font-size: 2rem; font-weight: 400; text-transform: uppercase; }
+.trend-plot-empty span { font-size: .85rem; font-weight: 650; }
+
+/* Chart ink: fixed near-black on the colour blocks in both themes. */
+#progress .trend-card text { font-family: Inter, ui-sans-serif, system-ui, sans-serif; fill: rgba(17, 17, 17, .78); }
+#progress .chart-axis { font-size: 12px; font-weight: 800; }
+#progress .chart-session { font-size: 11px; font-weight: 800; letter-spacing: .06em; }
+#progress .chart-value {
+  fill: #111;
+  font-family: "Bebas Neue", Impact, sans-serif;
+  font-size: 21px;
+  stroke: #fffdf7;
+  stroke-width: 4px;
+  paint-order: stroke;
+}
+#progress .trend-card-overall .chart-value { font-size: 27px; }
+#progress .chart-value-latest { fill: #ed3447; }
+#progress .chart-grid { stroke: rgba(17, 17, 17, .34); stroke-width: 2; stroke-dasharray: 2 6; stroke-linecap: round; }
+#progress .chart-baseline { stroke: #111; stroke-width: 3; }
+#progress .chart-area { fill: #fffdf7; opacity: .42; }
+#progress .chart-line { fill: none; stroke: #111; stroke-width: 4.5; stroke-linejoin: round; stroke-linecap: round; }
+#progress .chart-bridge { stroke: #111; stroke-width: 3; stroke-dasharray: 2 7; stroke-linecap: round; opacity: .5; }
+#progress .chart-dot { fill: #fffdf7; stroke: #111; stroke-width: 3; }
+#progress .chart-dot-latest { fill: #ed3447; }
+#progress .trend-card .chart-ghost { fill: rgba(17, 17, 17, .09); font-family: "Bebas Neue", Impact, sans-serif; }
+#progress .chart-compact .chart-value { font-size: 16px; }
+#progress .chart-compact .chart-axis { font-size: 10.5px; }
+#progress .chart-compact .chart-session { font-size: 10px; }
+
+/* Empty state: poster panel instead of a blank white box. */
+.growth-empty {
+  position: relative;
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(10px, 2vh, 20px);
+  overflow: hidden;
+  padding: clamp(22px, 4vh, 48px) clamp(22px, 4vw, 64px);
+  border: 3px solid var(--ink);
+  background: #ffd166;
+  box-shadow: 7px 7px 0 var(--ink);
+  color: #111;
+}
+.growth-empty::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 46%;
+  height: 70%;
+  background-image: radial-gradient(circle, rgba(17, 17, 17, .2) 2px, transparent 2.2px);
+  background-size: 12px 12px;
+  -webkit-mask-image: linear-gradient(225deg, #000 15%, transparent 72%);
+  mask-image: linear-gradient(225deg, #000 15%, transparent 72%);
+  pointer-events: none;
+}
+.growth-empty-ghost {
+  position: absolute;
+  right: clamp(8px, 3vw, 48px);
+  bottom: -0.16em;
+  color: transparent;
+  -webkit-text-stroke: 3px rgba(17, 17, 17, .4);
+  font-size: clamp(11rem, 46vh, 27rem);
+  line-height: .8;
+  pointer-events: none;
+}
+.growth-empty-sticker {
+  position: relative;
+  margin: 0;
+  padding: 6px 11px;
+  border: 3px solid #111;
+  background: #fffdf7;
+  box-shadow: 4px 4px 0 #111;
+  font-size: .74rem;
+  font-weight: 900;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  transform: rotate(-2deg);
+}
+#progress .growth-empty h3 { position: relative; margin: 0; font-size: clamp(3.6rem, 11vh, 7.5rem); line-height: .85; }
+.growth-empty-copy { position: relative; max-width: 52ch; margin: 0; font-size: clamp(.95rem, 1.8vh, 1.1rem); font-weight: 650; line-height: 1.5; }
+.growth-empty-cta { position: relative; display: inline-flex; align-items: center; text-decoration: none; font-size: 1.05rem; letter-spacing: .04em; }
+.growth-empty-tracks { position: relative; display: flex; gap: 10px; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
+.growth-empty-tracks li {
+  padding: 7px 12px;
+  border: 3px solid #111;
+  box-shadow: 4px 4px 0 #111;
+  font-size: .74rem;
+  font-weight: 900;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.growth-empty-tracks li:nth-child(1) { background: #f7a8b4; transform: rotate(-1.5deg); }
+.growth-empty-tracks li:nth-child(2) { background: #a8b4ff; transform: rotate(1deg); }
+.growth-empty-tracks li:nth-child(3) { background: #a3d8be; transform: rotate(-1deg); }
+
+/* Coach strip: ink band, headline + body side by side, button right. */
+#progress .coach {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 2vw, 30px);
+  margin: 0;
+  padding: clamp(8px, 1.3vh, 16px) 18px;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--ink);
+  box-shadow: 7px 7px 0 var(--red);
+  color: var(--paper);
+}
+#progress .coach-sticker { flex: none; box-shadow: 4px 4px 0 var(--paper); }
+.coach-copy { display: flex; align-items: baseline; gap: clamp(12px, 1.6vw, 26px); flex: 1; min-width: 0; }
+#progress .coach h2 { flex: none; max-width: 300px; margin: 0; font-size: clamp(1.35rem, 2.6vh, 1.9rem); line-height: .95; }
+#progress .coach p { margin: 0; color: color-mix(in srgb, var(--paper) 86%, transparent); font-size: .88rem; font-weight: 600; line-height: 1.45; }
+#progress .coach .button { flex: none; font-size: 1.05rem; letter-spacing: .04em; }
+
+/* Dark mode: colour blocks stay, ink/paper swap like the home cards. */
+html[data-theme="dark"] #progress :is(.stat, .trend-card, .growth-empty) {
+  border-color: #f7f3e9;
+  box-shadow: 7px 7px 0 #f7f3e9;
+}
+html[data-theme="dark"] #progress .stat { box-shadow: 6px 6px 0 #f7f3e9; }
+html[data-theme="dark"] #progress .growth-sticker { border-color: #f7f3e9; box-shadow: 4px 4px 0 #f7f3e9; }
+html[data-theme="dark"] #progress .coach-sticker { box-shadow: 4px 4px 0 var(--paper); }
+
+/* Desktop: one screen, no scroll. 74px topbar + 43px ticker + main padding. */
+@media (min-width: 1024px) {
+  #progress.growth-screen.active { height: calc(100dvh - 143px); min-height: 0; }
+}
+
+/* Tablet: overall spans the row, pace + filler share the next. */
+@media (max-width: 1023px) {
+  #progress .trend-grid { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; height: auto; }
+  #progress .trend-card-overall { grid-column: 1 / -1; grid-row: auto; }
+  .trend-plot { min-height: 230px; }
+  #progress .trend-card-overall .trend-plot { min-height: 280px; }
+  .growth-empty { min-height: 420px; }
+  .coach-copy { flex-direction: column; gap: 4px; }
+  #progress .coach h2 { max-width: none; }
+}
+
+/* Mobile: compact stack, scroll allowed. */
+@media (max-width: 700px) {
+  .growth-tag { display: none; }
+  .growth-title { flex-direction: column; align-items: flex-start; gap: 8px; }
+  #progress h1 { font-size: 3.4rem; }
+  #progress .progress-stats { grid-template-columns: 1fr 1fr; }
+  #progress .stat strong { font-size: 2.3rem; white-space: nowrap; }
+  #progress .stat { padding-inline: 14px; gap: 10px; }
+  .trend-chip { font-size: .6rem; padding: 2px 6px; }
+  .trend-chip strong { font-size: .95rem; }
+  #progress .trend-grid { grid-template-columns: 1fr; }
+  .trend-plot { min-height: 210px; }
+  #progress .trend-card-overall .trend-plot { min-height: 250px; }
+  #progress .coach { flex-direction: column; align-items: stretch; }
+  #progress .coach-sticker { align-self: flex-start; }
+  #progress .coach .button { width: 100%; }
+  .trend-head { flex-wrap: wrap; }
+  .growth-empty { min-height: 380px; }
+  .growth-empty-ghost { font-size: 8rem; }
+}
