@@ -1610,12 +1610,75 @@ function updateRoundSetupCopy() {
   const lead = document.querySelector("#roundSetupLead");
   const pack = getActivePack();
   if (!title || !lead) return;
-  title.textContent = pack?.id === "storytelling" ? "Set your story" : pack?.id === "presentation" ? "Set your presentation" : "Set your round";
-  lead.textContent = pack?.id === "storytelling"
-    ? "Pick a difficulty and a time. Then tell a story with a beginning, turn, and ending."
+  const isStory = state.entryMode === "storytelling";
+  title.textContent = isStory ? "Set your story" : pack?.id === "presentation" ? "Set your presentation" : "Set your round";
+  lead.textContent = isStory
+    ? "Pick a format and a time. Then tell a story with a beginning, turn, and ending."
     : pack?.id === "presentation"
       ? "Pick a difficulty and a time. Then hook your audience, explain, and land your point."
       : "Pick a difficulty, a section, and a time. Then start.";
+}
+
+// ==========================================
+// Storytelling mode: format tiles + time picker replace the generic
+// round setup. A built story challenge rides the normal flow
+// (tumbler -> prep -> speaking -> evaluate -> history); only the
+// prompt draw, prep beats, phase bar, twist/words, and rubric differ.
+// ==========================================
+function setStoryFormat(format) {
+  state.storyFormat = window.SpeakUpStory?.getFormat(format).id || "personal";
+  selectChoice("[data-story-format]", "data-story-format", state.storyFormat);
+}
+
+function setStoryDuration(duration) {
+  const value = Number(duration);
+  state.storyDuration = [60, 120, 180].includes(value) ? value : 120;
+  selectChoice("[data-story-duration]", "data-story-duration", String(state.storyDuration));
+}
+
+function buildStoryChallenge(format, duration, fixed) {
+  const story = window.SpeakUpStory;
+  const fmt = story?.getFormat(format) || { id: "personal", label: "Storytelling" };
+  const personalPrompts = window.SpeakUpPacks?.getPack("storytelling")?.prompts || [];
+  let text = fixed?.text || "";
+  let words = fixed?.words || null;
+  let twist = fixed?.twist || null;
+  let pool = personalPrompts;
+  if (fmt.id === "fiction") {
+    pool = story?.FICTION_STARTERS || personalPrompts;
+    if (!text) text = pick(pool);
+  } else if (fmt.id === "words") {
+    if (!words?.length) {
+      const shuffled = [...(story?.STORY_WORDS || [])].sort(() => Math.random() - 0.5);
+      words = shuffled.slice(0, 3);
+    }
+    if (!text) text = `Tell a story that weaves in these three words: ${words.join(", ")}.`;
+    pool = [text];
+  } else {
+    if (!text) text = pick(personalPrompts.length ? personalPrompts : ["Tell a story about a day that changed you."]);
+    if (fmt.id === "twist" && !twist) twist = pick(story?.TWIST_CARDS || ["Now something goes wrong."]);
+  }
+  return {
+    mode: "story",
+    difficulty: "Story",
+    duration,
+    text,
+    label: fmt.label,
+    packId: "storytelling",
+    story: { format: fmt.id, words, twist },
+    storyPool: pool
+  };
+}
+
+function beginStorySession(fixed) {
+  if (!window.SpeakUpStory) {
+    if (el.storySetupStatus) el.storySetupStatus.textContent = "Story mode couldn't load — reload the page and try again.";
+    return;
+  }
+  const format = fixed?.format || state.storyFormat;
+  const duration = fixed?.duration || state.storyDuration;
+  state.storyChallenge = buildStoryChallenge(format, duration, fixed);
+  beginSession();
 }
 
 // ==========================================
@@ -1721,6 +1784,22 @@ function restoreSetupPicks() {
 }
 
 function generateChallenge(forceMode, forceDifficulty) {
+  // A built story challenge wins: format, words, and twist are fixed.
+  if (state.storyChallenge) {
+    state.challenge = state.storyChallenge;
+    state.storyChallenge = null;
+    state.storyRound = {
+      format: state.challenge.story.format,
+      words: state.challenge.story.words || [],
+      usedWords: new Set(),
+      twist: state.challenge.story.twist || null,
+      twistShown: false
+    };
+    state.remaining = state.challenge.duration;
+    el.timer.textContent = formatTime(state.challenge.duration);
+    setTopicDisplays(state.challenge.text);
+    return;
+  }
   // A tapped daily-plan prompt wins: the round uses that exact prompt.
   if (state.planChallenge) {
     const item = state.planChallenge;
@@ -5619,7 +5698,11 @@ function showPage(pageName) {
       setMode("interview");
     } else {
       delete document.documentElement.dataset.side;
-      if (pageName === "storytelling" || pageName === "presentation") {
+      if (pageName === "storytelling") {
+        setPack(null);
+        setStoryFormat(state.storyFormat);
+        setStoryDuration(state.storyDuration);
+      } else if (pageName === "presentation") {
         setPack(pageName);
         if (!el.difficulty.value) setDifficulty("Medium");
         if (!el.duration.value) setDuration("120");
@@ -5732,6 +5815,10 @@ bindChoiceGroup("[data-difficulty]", (button) => setDifficulty(button.dataset.di
 bindChoiceGroup("[data-mode]", (button) => { if (state.activePackId) setPack(null); setMode(button.dataset.mode); });
 bindChoiceGroup("[data-duration]", (button) => setDuration(button.dataset.duration));
 bindChoiceGroup("[data-pack]", (button) => setPack(button.dataset.pack));
+bindChoiceGroup("[data-story-format]", (button) => setStoryFormat(button.dataset.storyFormat));
+bindChoiceGroup("[data-story-duration]", (button) => setStoryDuration(button.dataset.storyDuration));
+el.startStory?.addEventListener("click", () => beginStorySession());
+el.storyStartWithoutMic?.addEventListener("click", beginTypedSession);
 bindChoiceGroup("[data-live-coach-intensity]", (button) => setLiveCoachIntensity(button.dataset.liveCoachIntensity));
 el.liveCoachToggle?.addEventListener("click", () => setLiveCoachEnabled(!loadLiveCoachSettings().enabled));
 el.liveCoachVoice?.addEventListener("change", () => {
