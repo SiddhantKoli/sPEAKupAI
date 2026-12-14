@@ -292,6 +292,7 @@ const PROFILE_DEFAULTS = {
 };
 const MASCOT_DEFAULTS = PROFILE_DEFAULTS.mascot;
 const PREP_SECONDS = 10;
+const STORY_PREP_SECONDS = 30;
 const PREP_RING = 2 * Math.PI * 52;
 const FLOW_PAGES = new Set(["tumbler", "prepare", "speaking", "processing", "interviewAnalyzing", "interviewRoom"]);
 // Hard fillers are disfluencies wherever they appear. Soft "crutch" words
@@ -2501,6 +2502,9 @@ function startPrepare() {
   showPage("prepare");
   backgroundMusic.resumeFrom("tumbler");
   setTopicDisplays(state.challenge.text);
+  const isStory = state.challenge?.mode === "story";
+  if (el.storyBeats) el.storyBeats.hidden = !isStory;
+  if (el.prepSkip) el.prepSkip.hidden = !isStory;
   if (el.prepDrillGoal) {
     if (state.drill) {
       el.prepDrillGoal.textContent = `Drill goal: ${state.drill.goal}`;
@@ -2509,7 +2513,8 @@ function startPrepare() {
       el.prepDrillGoal.hidden = true;
     }
   }
-  let remaining = PREP_SECONDS;
+  const prepSeconds = isStory ? STORY_PREP_SECONDS : PREP_SECONDS;
+  let remaining = prepSeconds;
   el.prepCount.textContent = String(remaining);
   el.prepCount.classList.remove("low");
 
@@ -2517,7 +2522,7 @@ function startPrepare() {
     el.prepBar.style.transition = "none";
     el.prepBar.style.transform = "scaleX(1)";
     void el.prepBar.offsetWidth;
-    el.prepBar.style.transition = `transform ${PREP_SECONDS}s linear`;
+    el.prepBar.style.transition = `transform ${prepSeconds}s linear`;
     el.prepBar.style.transform = "scaleX(0)";
   }
 
@@ -5876,6 +5881,11 @@ el.evaluateTyped?.addEventListener("click", () => {
 });
 el.cancelTyped?.addEventListener("click", exitTypedMode);
 el.stopRecording.addEventListener("click", () => stopRecording(true));
+el.prepSkip?.addEventListener("click", () => {
+  clearInterval(state.prepId);
+  playStartChime();
+  beginSpeaking();
+});
 el.cancelProcessing?.addEventListener("click", cancelProcessing);
 el.typeAnswerInstead?.addEventListener("click", typeInterviewAnswerInstead);
 // Typing (or editing) an interview answer must surface Submit/Skip
