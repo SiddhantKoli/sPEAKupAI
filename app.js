@@ -1070,6 +1070,89 @@ function clearDrill() {
   if (el.prepDrillGoal) el.prepDrillGoal.hidden = true;
 }
 
+// Story live aids on the speaking screen: phase bar, pinned 3-words
+// chips, and the halfway twist card. All driven from state.storyRound
+// plus the existing speaking timer.
+function hideStoryLive() {
+  if (el.storyPhase) el.storyPhase.hidden = true;
+  if (el.storyWords) el.storyWords.hidden = true;
+  if (el.storyTwistPinned) el.storyTwistPinned.hidden = true;
+  if (el.storyTwistCard) el.storyTwistCard.hidden = true;
+}
+
+function showStoryLive() {
+  const round = state.storyRound;
+  if (!round || state.challenge?.mode !== "story") {
+    hideStoryLive();
+    return;
+  }
+  if (el.storyPhase) el.storyPhase.hidden = false;
+  if (el.storyTwistPinned) el.storyTwistPinned.hidden = true;
+  if (el.storyTwistCard) el.storyTwistCard.hidden = true;
+  if (el.storyWords) {
+    el.storyWords.hidden = !round.words.length;
+    el.storyWords.innerHTML = round.words
+      .map((word) => `<button type="button" class="story-word-chip${round.usedWords.has(word) ? " is-used" : ""}" data-story-word="${escapeHtml(word)}" aria-pressed="${round.usedWords.has(word)}">${escapeHtml(word)}</button>`)
+      .join("");
+    el.storyWords.querySelectorAll("[data-story-word]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const word = chip.dataset.storyWord;
+        if (round.usedWords.has(word)) round.usedWords.delete(word);
+        else round.usedWords.add(word);
+        chip.classList.toggle("is-used", round.usedWords.has(word));
+        chip.setAttribute("aria-pressed", String(round.usedWords.has(word)));
+      });
+    });
+  }
+  updateStoryLive();
+  // Typed stories have no halfway moment, so the twist is dealt face-up.
+  if (state.typedOnly && round.twist && !round.twistShown) revealStoryTwist();
+}
+
+function updateStoryLive() {
+  const round = state.storyRound;
+  if (!round || state.challenge?.mode !== "story") return;
+  const duration = Math.max(state.challenge.duration || 1, 1);
+  const elapsed = Math.max(0, Math.min(duration, duration - state.remaining));
+  const fraction = state.typedOnly ? 0 : elapsed / duration;
+  if (el.storyPhaseFill) el.storyPhaseFill.style.width = `${Math.round(fraction * 100)}%`;
+  const phase = fraction < 1 / 3 ? "beginning" : fraction < 2 / 3 ? "turn" : "ending";
+  document.querySelectorAll("[data-story-phase]").forEach((label) => {
+    const order = ["beginning", "turn", "ending"];
+    label.classList.toggle("is-active", label.dataset.storyPhase === phase);
+    label.classList.toggle("is-done", order.indexOf(label.dataset.storyPhase) < order.indexOf(phase));
+  });
+  // Auto-check 3-words as they appear in the live transcript.
+  if (round.words.length) {
+    const heard = ` ${String(transcriptTarget().value || "").toLowerCase()} `;
+    round.words.forEach((word) => {
+      if (!round.usedWords.has(word) && heard.includes(word.toLowerCase())) {
+        round.usedWords.add(word);
+        const chip = el.storyWords?.querySelector(`[data-story-word="${word}"]`);
+        chip?.classList.add("is-used");
+        chip?.setAttribute("aria-pressed", "true");
+      }
+    });
+  }
+  if (round.twist && !round.twistShown && !state.typedOnly && fraction >= 0.5) {
+    revealStoryTwist();
+  }
+}
+
+function revealStoryTwist() {
+  const round = state.storyRound;
+  if (!round?.twist || round.twistShown) return;
+  round.twistShown = true;
+  if (el.storyTwistTitle) el.storyTwistTitle.textContent = round.twist;
+  if (el.storyTwistCard) el.storyTwistCard.hidden = false;
+  if (el.storyTwistPinned) {
+    el.storyTwistPinned.textContent = `Twist: ${round.twist}`;
+    el.storyTwistPinned.hidden = false;
+  }
+  try { navigator.vibrate?.(200); } catch { /* Vibration is a bonus. */ }
+  playModeShiftPop(true);
+}
+
 function showDrillLive() {
   const drill = state.drill;
   if (!drill || !el.drillLive) return;
@@ -1988,6 +2071,7 @@ function clearTypedMode() {
   // starts; hiding it here keeps a finished typed drill from leaking its
   // panel into the next round.
   if (el.drillLive) el.drillLive.hidden = true;
+  hideStoryLive();
 }
 
 async function beginSession() {
@@ -2099,6 +2183,7 @@ function beginTypedSession() {
   // A drill keeps its live panel while typing, too: the filler count and
   // structure steps are read from the typed text as it is written. The
   // pace meter is replaced by a typed note (see updateDrillLive).
+  showStoryLive();
   if (state.drill) {
     showDrillLive();
     if (el.typedTranscript) {
@@ -2553,6 +2638,7 @@ function startPrepare() {
 async function beginSpeaking() {
   showPage("speaking");
   setTopicDisplays(state.challenge.text);
+  showStoryLive();
   showDrillLive();
   showLiveCoach();
   await startRecording();
@@ -2856,6 +2942,7 @@ function startTimer() {
     state.remaining -= 1;
     if (timerTarget) timerTarget.textContent = formatTime(Math.max(state.remaining, 0));
     if (state.drill) updateDrillLive();
+    if (state.storyRound) updateStoryLive();
     if (state.liveCoach?.active) updateLiveCoach();
     if (interviewRecording && state.remaining <= 10 && el.roomRecordingLabel) {
       el.roomRecordingLabel.textContent = `${Math.max(0, state.remaining)} SECONDS LEFT · RECORDING`;
@@ -5881,6 +5968,9 @@ el.evaluateTyped?.addEventListener("click", () => {
 });
 el.cancelTyped?.addEventListener("click", exitTypedMode);
 el.stopRecording.addEventListener("click", () => stopRecording(true));
+el.storyTwistDismiss?.addEventListener("click", () => {
+  if (el.storyTwistCard) el.storyTwistCard.hidden = true;
+});
 el.prepSkip?.addEventListener("click", () => {
   clearInterval(state.prepId);
   playStartChime();
