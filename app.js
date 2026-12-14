@@ -4734,10 +4734,14 @@ function renderTrends() {
     return null;
   });
 
+  const sessions = attempts.map((item) => ({
+    date: item.date || "",
+    label: (item.challenge && (item.challenge.label || item.challenge.text)) || ""
+  }));
   const cards = [
-    { title: "Overall score", values: overall, opts: { min: 0, max: 10, unit: "", kind: "overall", bestLabel: "Best", note: "Scored out of 10" } },
-    { title: "Speaking pace", values: wpm, opts: { unit: " WPM", kind: "pace", bestLabel: "Fastest", floorZero: true, gapNote: "typed rounds have no pace" } },
-    { title: "Filler rate", values: fillers, opts: { unit: "%", kind: "filler", bestLabel: "Best", lowerBetter: true, floorZero: true, note: "Lower is better" } }
+    { title: "Overall score", values: overall, sessions, opts: { min: 0, max: 10, unit: "", kind: "overall", bestLabel: "Best", note: "Scored out of 10" } },
+    { title: "Speaking pace", values: wpm, sessions, opts: { unit: " WPM", kind: "pace", bestLabel: "Fastest", floorZero: true, gapNote: "typed rounds have no pace" } },
+    { title: "Filler rate", values: fillers, sessions, opts: { unit: "%", kind: "filler", bestLabel: "Best", lowerBetter: true, floorZero: true, note: "Lower is better" } }
   ];
   container.innerHTML = cards.map((card) => trendCard(card.title, card.values, card.opts)).join("");
   // Charts are drawn at the card's real pixel size so labels stay crisp and
@@ -4745,7 +4749,8 @@ function renderTrends() {
   container.querySelectorAll(".trend-plot").forEach((plot, index) => {
     const card = cards[index];
     if (!card || !card.values.some((value) => Number.isFinite(value))) return;
-    plot.innerHTML = buildTrendSvg(card.values, card.opts, card.title, plot.clientWidth, plot.clientHeight);
+    plot.innerHTML = buildTrendSvg(card.values, card.opts, card.title, plot.clientWidth, plot.clientHeight, card.sessions);
+    wireTrendInteractions(plot, card);
   });
 }
 
@@ -4796,6 +4801,7 @@ function summarizeTrend(values, opts) {
   if (finite.length === 1) parts.push("one more draws the line");
   else if (gaps > 0 && opts.gapNote) parts.push(opts.gapNote);
   else if (opts.note) parts.push(opts.note);
+  if (finite.length > 1) parts.push("scrub the curve");
   return parts.join(" \u00b7 ");
 }
 
@@ -4827,7 +4833,7 @@ function trendAxis(values, opts) {
   return { lo, hi, ticks };
 }
 
-function buildTrendSvg(values, opts, title, width, height) {
+function buildTrendSvg(values, opts, title, width, height, sessions = []) {
   const W = Math.max(Math.round(width) || 640, 280);
   const H = Math.max(Math.round(height) || 300, 90);
   const compact = H < 160;
@@ -4873,36 +4879,176 @@ function buildTrendSvg(values, opts, title, width, height) {
     .map((indexes) => `<polyline class="chart-line" points="${indexes.map(point).join(" ")}"/>`).join("");
 
   const latestIndex = finiteIndexes[finiteIndexes.length - 1];
-  // Poster ghost numeral: the latest value, huge and faint behind the line,
-  // so a chart whose data sits low still fills its block.
-  const ghostSize = Math.round(Math.min(plotH * 0.86, plotW * 0.36));
-  const ghost = `<text class="chart-ghost" x="${W - pad.r - 4}" y="${baseY - 2}" text-anchor="end" font-size="${ghostSize}">${fmtAxis(values[latestIndex])}</text>`;
+  // Poster ghost numeral: huge and faint behind the line. It rests on the
+  // latest value and follows whichever session the user scrubs to, so the
+  // big number is live data, not decoration.
+  const ghost = `<text class="chart-ghost" x="${W - pad.r - 4}" y="${baseY - 2}" text-anchor="end" font-size="${ghostFontSize(fmtAxis(values[latestIndex]), plotW, plotH)}">${fmtAxis(values[latestIndex])}</text>`;
+  const crosshair = `<line class="chart-crosshair" x1="0" y1="${pad.t}" x2="0" y2="${baseY}" hidden/>`;
   const showValue = (i) => n <= 12 || i === latestIndex || i === finiteIndexes[0];
   const valueLabels = values.map((v, i) => {
     if (!Number.isFinite(v) || !showValue(i)) return "";
     const above = y(v) > pad.t + 12;
     const ly = above ? y(v) - 14 : y(v) + 26;
     const lx = Math.min(Math.max(x(i), pad.l + 26), W - pad.r - 22);
-    return `<text class="chart-value${i === latestIndex ? " chart-value-latest" : ""}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${fmtAxis(v)}</text>`;
+    return `<text class="chart-value${i === latestIndex ? " chart-value-latest" : ""}" data-index="${i}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${fmtAxis(v)}</text>`;
   }).join("");
   const dots = values.map((v, i) => Number.isFinite(v)
-    ? `<circle class="chart-dot${i === latestIndex ? " chart-dot-latest" : ""}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${i === latestIndex ? 8 : 6}"/>` : "").join("");
+    ? `<circle class="chart-dot${i === latestIndex ? " chart-dot-latest" : ""}" data-index="${i}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${i === latestIndex ? 8 : 6}"/>` : "").join("");
+  // Generous invisible hit targets: hover, tap and keyboard all land here.
+  const hits = values.map((v, i) => {
+    if (!Number.isFinite(v)) return "";
+    const when = sessions[i] && sessions[i].date ? `, ${formatSessionDate(sessions[i].date)}` : "";
+    const what = sessions[i] && sessions[i].label ? `, ${sessions[i].label}` : "";
+    return `<circle class="chart-hit" data-index="${i}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${compact ? 17 : 20}" tabindex="0" focusable="true" role="button" aria-label="${escapeHtml(`${title}, session ${i + 1} of ${n}: ${fmtAxis(v)}${opts.unit}${when}${what}`)}"/>`;
+  }).join("");
   const xLabels = values.map((v, i) => {
     if (n > 12 && i !== 0 && i !== n - 1 && i !== Math.floor((n - 1) / 2)) return "";
     return `<text class="chart-session" x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="middle">${String(i + 1).padStart(2, "0")}</text>`;
   }).join("");
 
-  return `<svg class="${compact ? "chart-compact" : ""}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${title} — ${titleForTrend(values)}">
+  return `<svg class="chart-svg${compact ? " chart-compact" : ""}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-plot-w="${plotW}" data-plot-h="${plotH}" data-pad-l="${pad.l}" data-pad-r="${pad.r}" role="img" aria-label="${title} — ${titleForTrend(values)}. Hover, tap or tab to a point to inspect a session.">
     ${gridLines}
     <line class="chart-baseline" x1="${pad.l}" y1="${baseY}" x2="${W - pad.r}" y2="${baseY}"/>
     ${areas}
     ${ghost}
+    ${crosshair}
     ${bridges.join("")}
     ${lines}
     ${dots}
     ${valueLabels}
     ${xLabels}
+    ${hits}
   </svg>`;
+}
+
+function ghostFontSize(text, plotW, plotH) {
+  // Bebas numerals are narrow; shrink as the value gains characters so
+  // 106 / 3.2 sit inside the block instead of bleeding over the axis.
+  const chars = Math.max(String(text).length, 1);
+  return Math.round(Math.min(plotH * 0.86, (plotW * 0.42) / (0.52 * chars) * 1.9, plotW * 0.36 * (chars === 1 ? 1 : 1.55 / chars + 0.45)));
+}
+
+function formatSessionDate(iso) {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return "";
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+// Scrubbing a chart: ghost numeral, crosshair, highlighted point and a
+// sticker tooltip all follow the session under the cursor / finger /
+// keyboard focus. Leaving the chart rests everything back on the latest.
+function wireTrendInteractions(plot, card) {
+  const svg = plot.querySelector(".chart-svg");
+  if (!svg) return;
+  const ghost = svg.querySelector(".chart-ghost");
+  const crosshair = svg.querySelector(".chart-crosshair");
+  const hits = [...svg.querySelectorAll(".chart-hit")];
+  if (!ghost || !hits.length) return;
+  const values = card.values;
+  const finiteIndexes = values.map((v, i) => (Number.isFinite(v) ? i : -1)).filter((i) => i >= 0);
+  const latestIndex = finiteIndexes[finiteIndexes.length - 1];
+  const plotW = Number(svg.dataset.plotW) || 600;
+  const plotH = Number(svg.dataset.plotH) || 240;
+  const W = svg.viewBox.baseVal.width || plot.clientWidth;
+  const H = svg.viewBox.baseVal.height || plot.clientHeight;
+
+  const tooltip = document.createElement("div");
+  tooltip.className = "chart-tooltip";
+  tooltip.hidden = true;
+  tooltip.setAttribute("aria-hidden", "true");
+  plot.appendChild(tooltip);
+
+  let pinnedIndex = null;
+
+  const dotFor = (i) => svg.querySelector(`.chart-dot[data-index="${i}"]`);
+  const labelFor = (i) => svg.querySelector(`.chart-value[data-index="${i}"]`);
+
+  function activate(index) {
+    const value = values[index];
+    if (!Number.isFinite(value)) return;
+    const dot = dotFor(index);
+    if (!dot) return;
+    const cx = Number(dot.getAttribute("cx"));
+    const cy = Number(dot.getAttribute("cy"));
+    ghost.textContent = fmtAxis(value);
+    ghost.setAttribute("font-size", String(ghostFontSize(fmtAxis(value), plotW, plotH)));
+    plot.classList.add("is-scrubbing");
+    svg.querySelectorAll(".chart-dot.is-active, .chart-value.is-active")
+      .forEach((node) => node.classList.remove("is-active"));
+    dot.classList.add("is-active");
+    const label = labelFor(index);
+    if (label) label.classList.add("is-active");
+    if (crosshair) {
+      crosshair.setAttribute("x1", cx);
+      crosshair.setAttribute("x2", cx);
+      crosshair.hidden = false;
+    }
+    const session = (card.sessions && card.sessions[index]) || {};
+    const bits = [`Session ${String(index + 1).padStart(2, "0")}`, `${fmtAxis(value)}${card.opts.unit}`];
+    if (session.date) bits.push(formatSessionDate(session.date));
+    if (session.label) bits.push(session.label.length > 30 ? `${session.label.slice(0, 30)}\u2026` : session.label);
+    tooltip.textContent = bits.join(" \u00b7 ");
+    tooltip.style.top = `${(cy / H) * 100}%`;
+    tooltip.classList.toggle("is-below", cy < H * 0.34);
+    tooltip.hidden = false;
+    // Clamp by the tooltip's real width so session 01 / latest never clip.
+    const halfPct = plot.clientWidth ? (tooltip.offsetWidth / 2 / plot.clientWidth) * 100 : 14;
+    tooltip.style.left = `${Math.min(99 - halfPct, Math.max(1 + halfPct, (cx / W) * 100))}%`;
+  }
+
+  function reset() {
+    pinnedIndex = null;
+    ghost.textContent = fmtAxis(values[latestIndex]);
+    ghost.setAttribute("font-size", String(ghostFontSize(fmtAxis(values[latestIndex]), plotW, plotH)));
+    plot.classList.remove("is-scrubbing");
+    svg.querySelectorAll(".chart-dot.is-active, .chart-value.is-active")
+      .forEach((node) => node.classList.remove("is-active"));
+    if (crosshair) crosshair.hidden = true;
+    tooltip.hidden = true;
+  }
+
+  function nearestIndex(clientX) {
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return latestIndex;
+    const px = ((clientX - rect.left) / rect.width) * W;
+    let best = finiteIndexes[0];
+    let bestDist = Infinity;
+    finiteIndexes.forEach((i) => {
+      const dot = dotFor(i);
+      if (!dot) return;
+      const dist = Math.abs(Number(dot.getAttribute("cx")) - px);
+      if (dist < bestDist) { bestDist = dist; best = i; }
+    });
+    return best;
+  }
+
+  // Mouse / pen: scrub anywhere across the plot, ghost follows live.
+  svg.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "touch") return;
+    activate(nearestIndex(event.clientX));
+  });
+  svg.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "touch") return;
+    if (pinnedIndex == null) reset();
+  });
+
+  hits.forEach((hit) => {
+    const index = Number(hit.dataset.index);
+    hit.addEventListener("focus", () => activate(index));
+    hit.addEventListener("blur", () => { if (pinnedIndex == null) reset(); });
+    hit.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (pinnedIndex === index) reset();
+      else { pinnedIndex = index; activate(index); }
+    });
+  });
+
+  // Tap elsewhere on the page unpins (touch has no hover-out).
+  plot.addEventListener("pointerdown", (event) => event.stopPropagation());
+  document.addEventListener("pointerdown", (event) => {
+    if (!plot.isConnected) return;
+    if (pinnedIndex != null && !plot.contains(event.target)) reset();
+  });
 }
 
 function titleForTrend(values) {
