@@ -4156,6 +4156,37 @@ function normalizeHistoryItem(item, index = 0) {
       footer: String(item.drill.footer || "").slice(0, 500)
     };
   } else delete normalized.drill;
+  if (item.story && typeof item.story === "object") {
+    const storyScores = {};
+    ["hook", "arc", "detail", "payoff"].forEach((key) => {
+      const value = cleanNumber(item.story.scores?.[key], 0, 10);
+      if (value != null) storyScores[key] = Math.round(value * 10) / 10;
+    });
+    const map = item.story.map && typeof item.story.map === "object" ? item.story.map : {};
+    normalized.story = {
+      format: String(item.story.format || "personal").slice(0, 50),
+      words: cleanStringList(item.story.words, 10, 100),
+      wordsUsed: cleanStringList(item.story.wordsUsed, 10, 100),
+      twist: typeof item.story.twist === "string" ? item.story.twist.slice(0, 500) : null,
+      twistShown: Boolean(item.story.twistShown),
+      scores: storyScores,
+      source: String(item.story.source || "local").slice(0, 50),
+      map: {
+        beginning: String(map.beginning || "").slice(0, 10000),
+        turn: String(map.turn || "").slice(0, 10000),
+        ending: String(map.ending || "").slice(0, 10000),
+        weakest: ["beginning", "turn", "ending"].includes(map.weakest) ? map.weakest : "turn",
+        fix: String(map.fix || "").slice(0, 500)
+      }
+    };
+    // Keep the challenge's story meta (format/words/twist) in sync.
+    normalized.challenge.story = {
+      format: normalized.story.format,
+      words: normalized.story.words,
+      twist: normalized.story.twist
+    };
+    delete normalized.challenge.storyPool;
+  } else delete normalized.story;
   if (item.liveCoach && typeof item.liveCoach === "object") {
     normalized.liveCoach = {
       enabled: Boolean(item.liveCoach.enabled),
