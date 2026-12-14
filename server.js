@@ -27,6 +27,7 @@ const servableFiles = new Set([
   "index.html",
   "app.js",
   "packs.js",
+  "story.js",
   "mode-shift.js",
   "firebase-auth.bundle.js",
   "styles.css",
