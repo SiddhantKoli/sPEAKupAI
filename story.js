@@ -58,24 +58,34 @@
     "He bought the umbrella from a stranger who said, 'You'll know when to open it.'"
   ];
 
-  // Twist cards, revealed halfway through a Twist Mode story.
+  // Twist cards, revealed halfway through a Twist Mode story. Each
+  // twist maps to a pixel-animation scene (see TWIST_SCENES below);
+  // several twists share a scene. Text is unchanged from the
+  // original plain-text cards so saved history still matches.
   const TWIST_CARDS = [
-    "Now something goes wrong — badly wrong.",
-    "A stranger arrives who knows your name.",
-    "The thing you were counting on disappears.",
-    "You realise you misunderstood everything so far.",
-    "Someone you trusted was lying all along.",
-    "The clock is suddenly against you — you have minutes left.",
-    "You find something that changes what this story is about.",
-    "The person you were avoiding walks straight toward you.",
-    "It starts raining — and that changes the plan completely.",
-    "You have to choose: save one thing, lose the other.",
-    "A phone call brings news you never expected.",
-    "The door you came through is now locked.",
-    "Everyone else knew the secret except you.",
-    "Your biggest problem turns out to be your only way out.",
-    "You wake up — but only half of it was a dream."
+    { text: "Now something goes wrong — badly wrong.", scene: "burst" },
+    { text: "A stranger arrives who knows your name.", scene: "stranger" },
+    { text: "The thing you were counting on disappears.", scene: "poof" },
+    { text: "You realise you misunderstood everything so far.", scene: "burst" },
+    { text: "Someone you trusted was lying all along.", scene: "burst" },
+    { text: "The clock is suddenly against you — you have minutes left.", scene: "clock" },
+    { text: "You find something that changes what this story is about.", scene: "poof" },
+    { text: "The person you were avoiding walks straight toward you.", scene: "stranger" },
+    { text: "It starts raining — and that changes the plan completely.", scene: "rain" },
+    { text: "You have to choose: save one thing, lose the other.", scene: "choice" },
+    { text: "A phone call brings news you never expected.", scene: "phone" },
+    { text: "The door you came through is now locked.", scene: "door" },
+    { text: "Everyone else knew the secret except you.", scene: "poof" },
+    { text: "Your biggest problem turns out to be your only way out.", scene: "door" },
+    { text: "You wake up — but only half of it was a dream.", scene: "clock" }
   ];
+
+  // Scene for a twist text (retells and old saved history carry only
+  // the text). Unknown twists fall back to the burst scene.
+  function twistSceneFor(text) {
+    const card = TWIST_CARDS.find((item) => item.text === text);
+    return card ? card.scene : "burst";
+  }
 
   // Concrete nouns for 3 Words: easy to picture, easy to weave in.
   // (The generic word pool is abstract — Freedom, Trust — which makes
@@ -232,6 +242,7 @@
     STORY_DURATIONS,
     FICTION_STARTERS,
     TWIST_CARDS,
+    twistSceneFor,
     STORY_WORDS,
     getFormat,
     splitStoryMap,

@@ -1787,6 +1787,7 @@ function buildStoryChallenge(format, duration, fixed) {
   let text = fixed?.text || "";
   let words = fixed?.words || null;
   let twist = fixed?.twist || null;
+  let twistScene = fixed?.twistScene || null;
   let pool = personalPrompts;
   if (fmt.id === "fiction") {
     pool = story?.FICTION_STARTERS || personalPrompts;
@@ -1800,7 +1801,12 @@ function buildStoryChallenge(format, duration, fixed) {
     pool = [text];
   } else {
     if (!text) text = pick(personalPrompts.length ? personalPrompts : ["Tell a story about a day that changed you."]);
-    if (fmt.id === "twist" && !twist) twist = pick(story?.TWIST_CARDS || ["Now something goes wrong."]);
+    if (fmt.id === "twist" && !twist) {
+      const card = pick(story?.TWIST_CARDS || [{ text: "Now something goes wrong.", scene: "burst" }]);
+      twist = card.text;
+      twistScene = card.scene;
+    }
+    if (twist && !twistScene) twistScene = story?.twistSceneFor(twist) || "burst";
   }
   return {
     mode: "story",
@@ -1809,7 +1815,7 @@ function buildStoryChallenge(format, duration, fixed) {
     text,
     label: fmt.label,
     packId: "storytelling",
-    story: { format: fmt.id, words, twist },
+    story: { format: fmt.id, words, twist, twistScene },
     storyPool: pool
   };
 }
@@ -1937,6 +1943,7 @@ function generateChallenge(forceMode, forceDifficulty) {
       words: state.challenge.story.words || [],
       usedWords: new Set(),
       twist: state.challenge.story.twist || null,
+      twistScene: state.challenge.story.twistScene || null,
       twistShown: false
     };
     state.remaining = state.challenge.duration;
@@ -6076,7 +6083,8 @@ el.storyRetell?.addEventListener("click", () => {
     duration: Math.max(30, Math.round((challenge.duration || 120) / 2)),
     text: challenge.text,
     words: challenge.story.words,
-    twist: challenge.story.twist
+    twist: challenge.story.twist,
+    twistScene: challenge.story.twistScene
   });
 });
 el.storyNew?.addEventListener("click", () => showPage("storytelling"));
