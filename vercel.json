@@ -14,6 +14,10 @@
       "use": "@vercel/static"
     },
     {
+      "src": "story.js",
+      "use": "@vercel/static"
+    },
+    {
       "src": "version.json",
       "use": "@vercel/static"
     },

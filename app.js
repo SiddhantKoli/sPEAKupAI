@@ -270,7 +270,7 @@ const STREAK_AGGREGATES_KEY = "speakup-streak-aggregates-v1";
 const STREAK_AGGREGATES_BACKUP_KEY = "speakup-streak-aggregates-backup-v1";
 // Defined up here (not with SCORE_LABELS) because loadHistory() runs during
 // state initialisation, before later const declarations are evaluated.
-const KNOWN_SCORE_KEYS = ["content", "relevance", "coherence", "vocabulary", "fluency", "structure", "argument", "accuracy", "depth", "reasoning", "clarity"];
+const KNOWN_SCORE_KEYS = ["content", "relevance", "coherence", "vocabulary", "fluency", "structure", "argument", "accuracy", "depth", "reasoning", "clarity", "hook", "arc", "detail", "payoff"];
 const THEME_KEY = "speakup-theme";
 const INTERVIEW_DRAFT_KEY = "speakup-interview-draft";
 const BUILT_RESUME_KEY = "speakup-built-resume-v1";
@@ -292,6 +292,7 @@ const PROFILE_DEFAULTS = {
 };
 const MASCOT_DEFAULTS = PROFILE_DEFAULTS.mascot;
 const PREP_SECONDS = 10;
+const STORY_PREP_SECONDS = 30;
 const PREP_RING = 2 * Math.PI * 52;
 const FLOW_PAGES = new Set(["tumbler", "prepare", "speaking", "processing", "interviewAnalyzing", "interviewRoom"]);
 // Hard fillers are disfluencies wherever they appear. Soft "crutch" words
@@ -383,6 +384,14 @@ const state = {
   // generateChallenge call, so the round uses that exact prompt).
   activePackId: null,
   entryMode: "practice",
+  // Storytelling picks (format + length) and the live story round
+  // (words to weave in, twist card, what has fired). storyChallenge is
+  // a built challenge waiting for generateChallenge to consume it.
+  storyFormat: "personal",
+  storyDuration: 120,
+  storyEdgy: false,
+  storyChallenge: null,
+  storyRound: null,
   planChallenge: null
 };
 // Seed/migrate aggregates from existing history on first load.
@@ -410,6 +419,32 @@ const el = {
   showTourAgain: document.querySelector("#showTourAgain"),
   startWithoutMic: document.querySelector("#startWithoutMic"),
   packHint: document.querySelector("#packHint"),
+  storySetupStatus: document.querySelector("#storySetupStatus"),
+  startStory: document.querySelector("#startStory"),
+  storyStartWithoutMic: document.querySelector("#storyStartWithoutMic"),
+  storyBeats: document.querySelector("#storyBeats"),
+  prepSkip: document.querySelector("#prepSkip"),
+  storyPhase: document.querySelector("#storyPhase"),
+  storyPhaseFill: document.querySelector("#storyPhaseFill"),
+  storyWords: document.querySelector("#storyWords"),
+  storyTwistPinned: document.querySelector("#storyTwistPinned"),
+  storyTwistCard: document.querySelector("#storyTwistCard"),
+  storyTwistTitle: document.querySelector("#storyTwistTitle"),
+  storyTwistDismiss: document.querySelector("#storyTwistDismiss"),
+  storyTwistPixel: document.querySelector("#storyTwistPixel"),
+  storyTwistPixelIcon: document.querySelector("#storyTwistPixelIcon"),
+  storyTwistPinnedText: document.querySelector("#storyTwistPinnedText"),
+  storyTwistBurst: document.querySelector("#storyTwistBurst"),
+  storyEdgyRow: document.querySelector("#storyEdgyRow"),
+  storyEdgyToggle: document.querySelector("#storyEdgyToggle"),
+  storyEdgyState: document.querySelector("#storyEdgyState"),
+  storyResult: document.querySelector("#storyResult"),
+  storyResultSource: document.querySelector("#storyResultSource"),
+  storyRubricGrid: document.querySelector("#storyRubricGrid"),
+  storyMap: document.querySelector("#storyMap"),
+  storyMapFix: document.querySelector("#storyMapFix"),
+  storyRetell: document.querySelector("#storyRetell"),
+  storyNew: document.querySelector("#storyNew"),
   dailyPlanCard: document.querySelector("#dailyPlanCard"),
   dailyPlanDate: document.querySelector("#dailyPlanDate"),
   dailyPlanList: document.querySelector("#dailyPlanList"),
@@ -1043,6 +1078,159 @@ function clearDrill() {
   if (el.prepDrillGoal) el.prepDrillGoal.hidden = true;
 }
 
+// Story live aids on the speaking screen: phase bar, pinned 3-words
+// chips, and the halfway twist card. All driven from state.storyRound
+// plus the existing speaking timer.
+function hideStoryLive() {
+  stopStoryTwistPixel();
+  if (el.storyPhase) el.storyPhase.hidden = true;
+  if (el.storyWords) el.storyWords.hidden = true;
+  if (el.storyTwistPinned) el.storyTwistPinned.hidden = true;
+  if (el.storyTwistCard) el.storyTwistCard.hidden = true;
+}
+
+function showStoryLive() {
+  const round = state.storyRound;
+  if (!round || state.challenge?.mode !== "story") {
+    hideStoryLive();
+    return;
+  }
+  stopStoryTwistPixel();
+  if (el.storyPhase) el.storyPhase.hidden = false;
+  if (el.storyTwistPinned) el.storyTwistPinned.hidden = true;
+  if (el.storyTwistCard) el.storyTwistCard.hidden = true;
+  if (el.storyWords) {
+    el.storyWords.hidden = !round.words.length;
+    el.storyWords.innerHTML = round.words
+      .map((word) => `<button type="button" class="story-word-chip${round.usedWords.has(word) ? " is-used" : ""}" data-story-word="${escapeHtml(word)}" aria-pressed="${round.usedWords.has(word)}">${escapeHtml(word)}</button>`)
+      .join("");
+    el.storyWords.querySelectorAll("[data-story-word]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const word = chip.dataset.storyWord;
+        if (round.usedWords.has(word)) round.usedWords.delete(word);
+        else round.usedWords.add(word);
+        chip.classList.toggle("is-used", round.usedWords.has(word));
+        chip.setAttribute("aria-pressed", String(round.usedWords.has(word)));
+      });
+    });
+  }
+  updateStoryLive();
+  // Typed stories have no halfway moment, so the twist is dealt face-up.
+  if (state.typedOnly && round.twist && !round.twistShown) revealStoryTwist();
+}
+
+function updateStoryLive() {
+  const round = state.storyRound;
+  if (!round || state.challenge?.mode !== "story") return;
+  const duration = Math.max(state.challenge.duration || 1, 1);
+  const elapsed = Math.max(0, Math.min(duration, duration - state.remaining));
+  const fraction = state.typedOnly ? 0 : elapsed / duration;
+  if (el.storyPhaseFill) el.storyPhaseFill.style.width = `${Math.round(fraction * 100)}%`;
+  const phase = fraction < 1 / 3 ? "beginning" : fraction < 2 / 3 ? "turn" : "ending";
+  document.querySelectorAll("[data-story-phase]").forEach((label) => {
+    const order = ["beginning", "turn", "ending"];
+    label.classList.toggle("is-active", label.dataset.storyPhase === phase);
+    label.classList.toggle("is-done", order.indexOf(label.dataset.storyPhase) < order.indexOf(phase));
+  });
+  // Auto-check 3-words as they appear in the live transcript.
+  if (round.words.length) {
+    const heard = ` ${String(transcriptTarget().value || "").toLowerCase()} `;
+    round.words.forEach((word) => {
+      if (!round.usedWords.has(word) && heard.includes(word.toLowerCase())) {
+        round.usedWords.add(word);
+        const chip = el.storyWords?.querySelector(`[data-story-word="${word}"]`);
+        chip?.classList.add("is-used");
+        chip?.setAttribute("aria-pressed", "true");
+      }
+    });
+  }
+  if (round.twist && !round.twistShown && !state.typedOnly && fraction >= 0.5) {
+    revealStoryTwist();
+  }
+}
+
+// Pixel twist scenes: code-drawn 16x16 sprites from story.js, drawn
+// on a tiny canvas scaled up with image-rendering: pixelated. Frame
+// swaps on a slow interval (not rAF) so recording never janks, and
+// everything stops when the card is dismissed or the round ends.
+let storyTwistPixelTimer = null;
+
+function drawStoryPixelFrame(canvas, scene, frameIndex) {
+  const story = window.SpeakUpStory;
+  const frames = story?.TWIST_SCENES?.[scene] || story?.TWIST_SCENES?.burst;
+  if (!canvas || !frames?.length) return;
+  const frame = frames[frameIndex % frames.length];
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.clearRect(0, 0, 16, 16);
+  frame.forEach((row, y) => {
+    [...row].forEach((ch, x) => {
+      const color = story.TWIST_PALETTE[ch];
+      if (!color) return;
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, 1, 1);
+    });
+  });
+}
+
+function stopStoryTwistPixel() {
+  if (storyTwistPixelTimer) clearInterval(storyTwistPixelTimer);
+  storyTwistPixelTimer = null;
+  if (el.storyTwistBurst) el.storyTwistBurst.innerHTML = "";
+}
+
+function spawnStoryTwistBurst() {
+  if (!el.storyTwistBurst) return;
+  el.storyTwistBurst.innerHTML = "";
+  const colors = ["#ffd166", "#ed3447", "#465cf4", "#111111"];
+  for (let i = 0; i < 22; i += 1) {
+    const bit = document.createElement("i");
+    const angle = (i / 22) * Math.PI * 2;
+    const dist = 90 + (i % 5) * 28;
+    bit.style.background = colors[i % colors.length];
+    bit.style.setProperty("--burst-x", `${Math.round(Math.cos(angle) * dist)}px`);
+    bit.style.setProperty("--burst-y", `${Math.round(Math.sin(angle) * dist)}px`);
+    bit.style.animationDelay = `${(i % 4) * 30}ms`;
+    el.storyTwistBurst.appendChild(bit);
+  }
+}
+
+function startStoryTwistPixel(scene, edgy) {
+  stopStoryTwistPixel();
+  drawStoryPixelFrame(el.storyTwistPixel, scene, 0);
+  drawStoryPixelFrame(el.storyTwistPixelIcon, scene, 0);
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (reduced) return; // Static sprite, no shake/particles (CSS too).
+  spawnStoryTwistBurst();
+  let frame = 0;
+  storyTwistPixelTimer = setInterval(() => {
+    frame += 1;
+    drawStoryPixelFrame(el.storyTwistPixel, scene, frame);
+    // Edgy cards glitch: occasional 1px canvas offset via class.
+    el.storyTwistPixel?.classList.toggle("is-glitching", Boolean(edgy) && frame % 4 === 3);
+  }, 190);
+}
+
+
+function revealStoryTwist() {
+  const round = state.storyRound;
+  if (!round?.twist || round.twistShown) return;
+  round.twistShown = true;
+  if (el.storyTwistTitle) el.storyTwistTitle.textContent = round.twist;
+  if (el.storyTwistCard) {
+    el.storyTwistCard.classList.toggle("is-edgy", Boolean(round.edgy));
+    el.storyTwistCard.hidden = false;
+  }
+  if (el.storyTwistPinned) {
+    el.storyTwistPinned.classList.toggle("is-edgy", Boolean(round.edgy));
+    if (el.storyTwistPinnedText) el.storyTwistPinnedText.textContent = `Twist: ${round.twist}`;
+    el.storyTwistPinned.hidden = false;
+  }
+  startStoryTwistPixel(round.twistScene || window.SpeakUpStory?.twistSceneFor(round.twist) || "burst", round.edgy);
+  try { navigator.vibrate?.(200); } catch { /* Vibration is a bonus. */ }
+  playModeShiftPop(true);
+}
+
 function showDrillLive() {
   const drill = state.drill;
   if (!drill || !el.drillLive) return;
@@ -1437,6 +1625,66 @@ function liveCoachSummaryLine(liveCoach) {
   return `live coach: ${shown} nudge${shown === 1 ? "" : "s"}`;
 }
 
+// Story feedback attached to the saved result, like drill feedback.
+// AI story scores are used only when the server actually returned
+// them; otherwise the deterministic local rubric runs and is labelled
+// local. The story map always comes from the transcript itself.
+function attachStoryFeedback(result, transcript) {
+  const challenge = result.challenge || state.challenge;
+  if (challenge?.mode !== "story" || !window.SpeakUpStory) return;
+  const local = window.SpeakUpStory.scoreStoryLocally(transcript);
+  const ai = result.scores || {};
+  const aiStory = ["hook", "arc", "detail", "payoff"].every((key) => Number.isFinite(Number(ai[key])));
+  const scores = aiStory
+    ? { hook: Number(ai.hook), arc: Number(ai.arc), detail: Number(ai.detail), payoff: Number(ai.payoff) }
+    : local.scores;
+  const words = challenge.story?.words || [];
+  const lower = ` ${String(transcript || "").toLowerCase()} `;
+  result.story = {
+    format: challenge.story?.format || "personal",
+    words,
+    wordsUsed: words.filter((word) => lower.includes(word.toLowerCase())),
+    twist: challenge.story?.twist || null,
+    twistShown: Boolean(state.storyRound?.twistShown),
+    scores,
+    source: aiStory ? (result.provider || "api") : "local",
+    map: local.map
+  };
+  // The headline rubric for a story is the story rubric (+ fluency,
+  // so fillers still count). Local overall is the story average.
+  result.scores = { ...scores, fluency: Number.isFinite(Number(ai.fluency)) ? Number(ai.fluency) : scores.arc };
+  if (!aiStory) {
+    result.overall = round1((scores.hook + scores.arc + scores.detail + scores.payoff) / 4);
+  }
+}
+
+function renderStoryResult(result) {
+  if (!el.storyResult) return;
+  const story = result.story;
+  if (!story) {
+    el.storyResult.hidden = true;
+    return;
+  }
+  el.storyResult.hidden = false;
+  const sourceLabel = story.source === "local"
+    ? "Local scoring — story-shape heuristics, no AI ran"
+    : `Scored by ${labelForProvider(story.source)} — story rubric`;
+  const extras = [];
+  if (story.words?.length) extras.push(`${story.wordsUsed.length} of ${story.words.length} words woven in`);
+  if (story.twist) extras.push(story.twistShown ? `Twist faced: ${story.twist}` : "Twist never reached");
+  if (el.storyResultSource) el.storyResultSource.textContent = [sourceLabel, ...extras].join(" · ");
+  if (el.storyRubricGrid) el.storyRubricGrid.innerHTML = rubricItemsHtml(story.scores);
+  if (el.storyMap) {
+    const parts = [["beginning", "Beginning"], ["turn", "Turn"], ["ending", "Ending"]];
+    el.storyMap.innerHTML = parts.map(([key, label]) => `
+      <article class="story-map-part${story.map?.weakest === key ? " is-weakest" : ""}">
+        <strong>${label}</strong>
+        <p>${escapeHtml(story.map?.[key] || "Nothing landed here — this part of the story is missing.")}</p>
+      </article>`).join("");
+  }
+  if (el.storyMapFix) el.storyMapFix.textContent = story.map?.fix ? `One fix: ${story.map.fix}` : "";
+}
+
 function renderDrillResult(result) {
   if (!el.drillResult) return;
   const drill = result.drill;
@@ -1584,12 +1832,91 @@ function updateRoundSetupCopy() {
   const lead = document.querySelector("#roundSetupLead");
   const pack = getActivePack();
   if (!title || !lead) return;
-  title.textContent = pack?.id === "storytelling" ? "Set your story" : pack?.id === "presentation" ? "Set your presentation" : "Set your round";
-  lead.textContent = pack?.id === "storytelling"
-    ? "Pick a difficulty and a time. Then tell a story with a beginning, turn, and ending."
+  const isStory = state.entryMode === "storytelling";
+  title.textContent = isStory ? "Set your story" : pack?.id === "presentation" ? "Set your presentation" : "Set your round";
+  lead.textContent = isStory
+    ? "Pick a format and a time. Then tell a story with a beginning, turn, and ending."
     : pack?.id === "presentation"
       ? "Pick a difficulty and a time. Then hook your audience, explain, and land your point."
       : "Pick a difficulty, a section, and a time. Then start.";
+}
+
+// ==========================================
+// Storytelling mode: format tiles + time picker replace the generic
+// round setup. A built story challenge rides the normal flow
+// (tumbler -> prep -> speaking -> evaluate -> history); only the
+// prompt draw, prep beats, phase bar, twist/words, and rubric differ.
+// ==========================================
+function setStoryFormat(format) {
+  state.storyFormat = window.SpeakUpStory?.getFormat(format).id || "personal";
+  selectChoice("[data-story-format]", "data-story-format", state.storyFormat);
+  if (el.storyEdgyRow) el.storyEdgyRow.hidden = state.storyFormat !== "twist";
+}
+
+function setStoryEdgy(on) {
+  state.storyEdgy = Boolean(on);
+  el.storyEdgyToggle?.setAttribute("aria-pressed", String(state.storyEdgy));
+  el.storyEdgyToggle?.classList.toggle("is-on", state.storyEdgy);
+  if (el.storyEdgyState) el.storyEdgyState.textContent = state.storyEdgy ? "On" : "Off";
+}
+
+function setStoryDuration(duration) {
+  const value = Number(duration);
+  state.storyDuration = [60, 120, 180].includes(value) ? value : 120;
+  selectChoice("[data-story-duration]", "data-story-duration", String(state.storyDuration));
+}
+
+function buildStoryChallenge(format, duration, fixed) {
+  const story = window.SpeakUpStory;
+  const fmt = story?.getFormat(format) || { id: "personal", label: "Storytelling" };
+  const personalPrompts = window.SpeakUpPacks?.getPack("storytelling")?.prompts || [];
+  let text = fixed?.text || "";
+  let words = fixed?.words || null;
+  let twist = fixed?.twist || null;
+  let twistScene = fixed?.twistScene || null;
+  const edgy = fixed?.edgy ?? state.storyEdgy;
+  let pool = personalPrompts;
+  if (fmt.id === "fiction") {
+    pool = story?.FICTION_STARTERS || personalPrompts;
+    if (!text) text = pick(pool);
+  } else if (fmt.id === "words") {
+    if (!words?.length) {
+      const shuffled = [...(story?.STORY_WORDS || [])].sort(() => Math.random() - 0.5);
+      words = shuffled.slice(0, 3);
+    }
+    if (!text) text = `Tell a story that weaves in these three words: ${words.join(", ")}.`;
+    pool = [text];
+  } else {
+    if (!text) text = pick(personalPrompts.length ? personalPrompts : ["Tell a story about a day that changed you."]);
+    if (fmt.id === "twist" && !twist) {
+      const deck = edgy && story?.EDGY_TWIST_CARDS?.length ? story.EDGY_TWIST_CARDS : story?.TWIST_CARDS;
+      const card = pick(deck || [{ text: "Now something goes wrong.", scene: "burst" }]);
+      twist = card.text;
+      twistScene = card.scene;
+    }
+    if (twist && !twistScene) twistScene = story?.twistSceneFor(twist) || "burst";
+  }
+  return {
+    mode: "story",
+    difficulty: "Story",
+    duration,
+    text,
+    label: fmt.label,
+    packId: "storytelling",
+    story: { format: fmt.id, words, twist, twistScene, edgy: Boolean(edgy) },
+    storyPool: pool
+  };
+}
+
+function beginStorySession(fixed) {
+  if (!window.SpeakUpStory) {
+    if (el.storySetupStatus) el.storySetupStatus.textContent = "Story mode couldn't load — reload the page and try again.";
+    return;
+  }
+  const format = fixed?.format || state.storyFormat;
+  const duration = fixed?.duration || state.storyDuration;
+  state.storyChallenge = buildStoryChallenge(format, duration, fixed);
+  beginSession();
 }
 
 // ==========================================
@@ -1695,6 +2022,24 @@ function restoreSetupPicks() {
 }
 
 function generateChallenge(forceMode, forceDifficulty) {
+  // A built story challenge wins: format, words, and twist are fixed.
+  if (state.storyChallenge) {
+    state.challenge = state.storyChallenge;
+    state.storyChallenge = null;
+    state.storyRound = {
+      format: state.challenge.story.format,
+      words: state.challenge.story.words || [],
+      usedWords: new Set(),
+      twist: state.challenge.story.twist || null,
+      twistScene: state.challenge.story.twistScene || null,
+      edgy: Boolean(state.challenge.story.edgy),
+      twistShown: false
+    };
+    state.remaining = state.challenge.duration;
+    el.timer.textContent = formatTime(state.challenge.duration);
+    setTopicDisplays(state.challenge.text);
+    return;
+  }
   // A tapped daily-plan prompt wins: the round uses that exact prompt.
   if (state.planChallenge) {
     const item = state.planChallenge;
@@ -1882,29 +2227,47 @@ function clearTypedMode() {
   // starts; hiding it here keeps a finished typed drill from leaking its
   // panel into the next round.
   if (el.drillLive) el.drillLive.hidden = true;
+  hideStoryLive();
 }
 
 async function beginSession() {
   clearTypedMode();
   clearDrill();
   state.liveCoach = null;
-  if (!setupReady()) {
+  // Story rounds carry their own format/time; no generic picks needed.
+  const isStory = Boolean(state.storyChallenge);
+  if (!isStory) state.storyRound = null;
+  if (!isStory && !setupReady()) {
     setSetupStatus("Pick a difficulty, a section, and a time first.", true);
     return;
   }
   setSetupStatus("Checking your microphone…");
+  if (isStory && el.storySetupStatus) el.storySetupStatus.textContent = "Checking your microphone…";
   setStartBusy(true);
+  if (el.startStory) el.startStory.disabled = true;
   generateChallenge();
   const micReady = await primeMicrophone();
   if (!micReady) {
     setStartBusy(false);
+    if (el.startStory) el.startStory.disabled = false;
     if (state.challenge?.planDate) state.planChallenge = state.challenge;
+    if (isStory) {
+      // Keep the built story so the typed fallback tells the same one.
+      state.storyChallenge = state.challenge;
+      if (!el.setup.classList.contains("active")) showPage("storytelling");
+      if (el.storySetupStatus) el.storySetupStatus.textContent = "Microphone is unavailable or blocked. Type your story instead below, or allow the mic and press Start story again.";
+      if (el.storyStartWithoutMic) el.storyStartWithoutMic.hidden = false;
+      return;
+    }
     if (!el.setup.classList.contains("active")) showPage("setup");
     showMicFallback("Microphone is unavailable or blocked. You can still practice by typing your answer — continue without a mic below, or allow the mic and press Start again.");
     return;
   }
   setSetupStatus("");
+  if (el.storySetupStatus) el.storySetupStatus.textContent = "";
+  if (el.storyStartWithoutMic) el.storyStartWithoutMic.hidden = true;
   setStartBusy(false);
+  if (el.startStory) el.startStory.disabled = false;
 
   let started = false;
   const go = () => {
@@ -1934,7 +2297,7 @@ async function beginSession() {
 // (evaluateCurrentSpeech reads #transcript). The typed answer is shown on the
 // speaking screen and fed into #transcript only when the user evaluates it.
 function beginTypedSession() {
-  if (!state.drill && !setupReady()) {
+  if (!state.drill && !state.storyChallenge && !setupReady()) {
     setSetupStatus("Pick a difficulty, a section, and a time first.", true);
     return;
   }
@@ -1943,7 +2306,9 @@ function beginTypedSession() {
   state.liveCoach = null;
   // A drill keeps its own prompt: the typed fallback must not regenerate a
   // practice challenge and lose the drill.
-  if (state.drill) {
+  if (state.storyChallenge) {
+    generateChallenge();
+  } else if (state.drill) {
     state.challenge = {
       mode: "drill",
       difficulty: "Medium",
@@ -1974,6 +2339,7 @@ function beginTypedSession() {
   // A drill keeps its live panel while typing, too: the filler count and
   // structure steps are read from the typed text as it is written. The
   // pace meter is replaced by a typed note (see updateDrillLive).
+  showStoryLive();
   if (state.drill) {
     showDrillLive();
     if (el.typedTranscript) {
@@ -2317,7 +2683,10 @@ function runTumbler() {
   if (state.tumblerFrame) cancelAnimationFrame(state.tumblerFrame);
   const challenge = state.challenge;
   const pack = challenge.packId ? window.SpeakUpPacks?.getPack(challenge.packId) : null;
-  const pool = state.drill ? [...state.drill.prompts] : pack ? [...pack.prompts] : [...prompts[challenge.mode][effectiveDifficulty()]];
+  const pool = state.drill ? [...state.drill.prompts]
+    : challenge.storyPool?.length ? [...challenge.storyPool]
+    : pack ? [...pack.prompts]
+    : [...prompts[challenge.mode][effectiveDifficulty()]];
   const winner = challenge.text;
   const others = pool.filter((item) => item !== winner);
 
@@ -2374,6 +2743,9 @@ function startPrepare() {
   showPage("prepare");
   backgroundMusic.resumeFrom("tumbler");
   setTopicDisplays(state.challenge.text);
+  const isStory = state.challenge?.mode === "story";
+  if (el.storyBeats) el.storyBeats.hidden = !isStory;
+  if (el.prepSkip) el.prepSkip.hidden = !isStory;
   if (el.prepDrillGoal) {
     if (state.drill) {
       el.prepDrillGoal.textContent = `Drill goal: ${state.drill.goal}`;
@@ -2382,7 +2754,8 @@ function startPrepare() {
       el.prepDrillGoal.hidden = true;
     }
   }
-  let remaining = PREP_SECONDS;
+  const prepSeconds = isStory ? STORY_PREP_SECONDS : PREP_SECONDS;
+  let remaining = prepSeconds;
   el.prepCount.textContent = String(remaining);
   el.prepCount.classList.remove("low");
 
@@ -2390,7 +2763,7 @@ function startPrepare() {
     el.prepBar.style.transition = "none";
     el.prepBar.style.transform = "scaleX(1)";
     void el.prepBar.offsetWidth;
-    el.prepBar.style.transition = `transform ${PREP_SECONDS}s linear`;
+    el.prepBar.style.transition = `transform ${prepSeconds}s linear`;
     el.prepBar.style.transform = "scaleX(0)";
   }
 
@@ -2421,6 +2794,7 @@ function startPrepare() {
 async function beginSpeaking() {
   showPage("speaking");
   setTopicDisplays(state.challenge.text);
+  showStoryLive();
   showDrillLive();
   showLiveCoach();
   await startRecording();
@@ -2724,6 +3098,7 @@ function startTimer() {
     state.remaining -= 1;
     if (timerTarget) timerTarget.textContent = formatTime(Math.max(state.remaining, 0));
     if (state.drill) updateDrillLive();
+    if (state.storyRound) updateStoryLive();
     if (state.liveCoach?.active) updateLiveCoach();
     if (interviewRecording && state.remaining <= 10 && el.roomRecordingLabel) {
       el.roomRecordingLabel.textContent = `${Math.max(0, state.remaining)} SECONDS LEFT · RECORDING`;
@@ -3244,6 +3619,7 @@ async function evaluateCurrentSpeech() {
     };
 
     attachDrillFeedback(finalResult, transcript, duration, wasTyped);
+    attachStoryFeedback(finalResult, transcript);
     attachLiveCoachFeedback(finalResult);
     saveAttempt(finalResult);
     renderProgress();
@@ -3265,6 +3641,7 @@ function completeLocalEvaluation(transcript, duration, message, isTyped) {
   const localResult = evaluateTranscript(transcript, duration, state.challenge, state.pauseSamples, isTyped);
   localResult.provider = "local";
   attachDrillFeedback(localResult, transcript, duration, isTyped);
+  attachStoryFeedback(localResult, transcript);
   attachLiveCoachFeedback(localResult);
   saveAttempt(localResult);
   renderProgress();
@@ -3447,7 +3824,11 @@ const SCORE_LABELS = {
   accuracy: "Accuracy",
   depth: "Depth",
   reasoning: "Reasoning",
-  clarity: "Clarity"
+  clarity: "Clarity",
+  hook: "Hook",
+  arc: "Arc",
+  detail: "Detail",
+  payoff: "Payoff"
 };
 
 function labelFor(key) {
@@ -3473,7 +3854,7 @@ function rubricItemsHtml(scores, itemClass = "rubric-item", meterClass = "meter"
 
 function renderResult(result) {
   state.activeResult = result;
-  if (el.practiceAgain) el.practiceAgain.textContent = result.drill ? "Choose another drill" : "Practice again";
+  if (el.practiceAgain) el.practiceAgain.textContent = result.drill ? "Choose another drill" : result.story ? "New story" : "Practice again";
   const challenge = result.challenge || {};
   const hasSpeech = hasUsableResultSpeech(result);
   const hasScore = hasSpeech && Number.isFinite(result.overall) && result.overall > 0;
@@ -3522,6 +3903,9 @@ function renderResult(result) {
     ? result.advice
     : "I could not assess this attempt because the transcript contained no usable speech. Check your microphone and record a short test before trying again.";
   renderDrillResult(result);
+  renderStoryResult(result);
+  const rubricSection = el.rubricGrid.closest(".report-rubric");
+  if (rubricSection) rubricSection.hidden = Boolean(result.story);
   renderDeepAnalysis(result);
   renderLiveCoachResult(result);
   renderNextRep(result, hasSpeech && hasScore);
@@ -3577,7 +3961,11 @@ function renderNextRep(result, hasAssessment) {
     fluency: "Use a short pause between ideas instead of filling the gap with repeated words.",
     structure: "Try a clear opening, one supporting example, and a one sentence close.",
     argument: "State your position, give one reason, and address one reasonable counterpoint.",
-    content: "Add one concrete detail or example that makes the main point easier to trust."
+    content: "Add one concrete detail or example that makes the main point easier to trust.",
+    hook: "Open mid-scene — start at the moment something happened, not with background.",
+    arc: "Give the middle a turn: a problem, a surprise, or a choice that changes things.",
+    detail: "Add sensory specifics — what it looked, sounded, or felt like.",
+    payoff: "Land the ending with one line that shows what changed or what you learned."
   };
 
   if (!weakest) {
@@ -3864,6 +4252,37 @@ function normalizeHistoryItem(item, index = 0) {
       footer: String(item.drill.footer || "").slice(0, 500)
     };
   } else delete normalized.drill;
+  if (item.story && typeof item.story === "object") {
+    const storyScores = {};
+    ["hook", "arc", "detail", "payoff"].forEach((key) => {
+      const value = cleanNumber(item.story.scores?.[key], 0, 10);
+      if (value != null) storyScores[key] = Math.round(value * 10) / 10;
+    });
+    const map = item.story.map && typeof item.story.map === "object" ? item.story.map : {};
+    normalized.story = {
+      format: String(item.story.format || "personal").slice(0, 50),
+      words: cleanStringList(item.story.words, 10, 100),
+      wordsUsed: cleanStringList(item.story.wordsUsed, 10, 100),
+      twist: typeof item.story.twist === "string" ? item.story.twist.slice(0, 500) : null,
+      twistShown: Boolean(item.story.twistShown),
+      scores: storyScores,
+      source: String(item.story.source || "local").slice(0, 50),
+      map: {
+        beginning: String(map.beginning || "").slice(0, 10000),
+        turn: String(map.turn || "").slice(0, 10000),
+        ending: String(map.ending || "").slice(0, 10000),
+        weakest: ["beginning", "turn", "ending"].includes(map.weakest) ? map.weakest : "turn",
+        fix: String(map.fix || "").slice(0, 500)
+      }
+    };
+    // Keep the challenge's story meta (format/words/twist) in sync.
+    normalized.challenge.story = {
+      format: normalized.story.format,
+      words: normalized.story.words,
+      twist: normalized.story.twist
+    };
+    delete normalized.challenge.storyPool;
+  } else delete normalized.story;
   if (item.liveCoach && typeof item.liveCoach === "object") {
     normalized.liveCoach = {
       enabled: Boolean(item.liveCoach.enabled),
@@ -5589,7 +6008,11 @@ function showPage(pageName) {
       setMode("interview");
     } else {
       delete document.documentElement.dataset.side;
-      if (pageName === "storytelling" || pageName === "presentation") {
+      if (pageName === "storytelling") {
+        setPack(null);
+        setStoryFormat(state.storyFormat);
+        setStoryDuration(state.storyDuration);
+      } else if (pageName === "presentation") {
         setPack(pageName);
         if (!el.difficulty.value) setDifficulty("Medium");
         if (!el.duration.value) setDuration("120");
@@ -5702,6 +6125,11 @@ bindChoiceGroup("[data-difficulty]", (button) => setDifficulty(button.dataset.di
 bindChoiceGroup("[data-mode]", (button) => { if (state.activePackId) setPack(null); setMode(button.dataset.mode); });
 bindChoiceGroup("[data-duration]", (button) => setDuration(button.dataset.duration));
 bindChoiceGroup("[data-pack]", (button) => setPack(button.dataset.pack));
+bindChoiceGroup("[data-story-format]", (button) => setStoryFormat(button.dataset.storyFormat));
+bindChoiceGroup("[data-story-duration]", (button) => setStoryDuration(button.dataset.storyDuration));
+el.storyEdgyToggle?.addEventListener("click", () => setStoryEdgy(!state.storyEdgy));
+el.startStory?.addEventListener("click", () => beginStorySession());
+el.storyStartWithoutMic?.addEventListener("click", beginTypedSession);
 bindChoiceGroup("[data-live-coach-intensity]", (button) => setLiveCoachIntensity(button.dataset.liveCoachIntensity));
 el.liveCoachToggle?.addEventListener("click", () => setLiveCoachEnabled(!loadLiveCoachSettings().enabled));
 el.liveCoachVoice?.addEventListener("change", () => {
@@ -5737,6 +6165,29 @@ el.evaluateTyped?.addEventListener("click", () => {
 });
 el.cancelTyped?.addEventListener("click", exitTypedMode);
 el.stopRecording.addEventListener("click", () => stopRecording(true));
+el.storyRetell?.addEventListener("click", () => {
+  const challenge = state.activeResult?.challenge;
+  if (!challenge?.story) return;
+  beginStorySession({
+    format: challenge.story.format,
+    duration: Math.max(30, Math.round((challenge.duration || 120) / 2)),
+    text: challenge.text,
+    words: challenge.story.words,
+    twist: challenge.story.twist,
+    twistScene: challenge.story.twistScene,
+    edgy: challenge.story.edgy
+  });
+});
+el.storyNew?.addEventListener("click", () => showPage("storytelling"));
+el.storyTwistDismiss?.addEventListener("click", () => {
+  stopStoryTwistPixel();
+  if (el.storyTwistCard) el.storyTwistCard.hidden = true;
+});
+el.prepSkip?.addEventListener("click", () => {
+  clearInterval(state.prepId);
+  playStartChime();
+  beginSpeaking();
+});
 el.cancelProcessing?.addEventListener("click", cancelProcessing);
 el.typeAnswerInstead?.addEventListener("click", typeInterviewAnswerInstead);
 // Typing (or editing) an interview answer must surface Submit/Skip
