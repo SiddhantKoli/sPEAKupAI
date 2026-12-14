@@ -1993,23 +1993,40 @@ async function beginSession() {
   clearTypedMode();
   clearDrill();
   state.liveCoach = null;
-  if (!setupReady()) {
+  // Story rounds carry their own format/time; no generic picks needed.
+  const isStory = Boolean(state.storyChallenge);
+  if (!isStory) state.storyRound = null;
+  if (!isStory && !setupReady()) {
     setSetupStatus("Pick a difficulty, a section, and a time first.", true);
     return;
   }
   setSetupStatus("Checking your microphone…");
+  if (isStory && el.storySetupStatus) el.storySetupStatus.textContent = "Checking your microphone…";
   setStartBusy(true);
+  if (el.startStory) el.startStory.disabled = true;
   generateChallenge();
   const micReady = await primeMicrophone();
   if (!micReady) {
     setStartBusy(false);
+    if (el.startStory) el.startStory.disabled = false;
     if (state.challenge?.planDate) state.planChallenge = state.challenge;
+    if (isStory) {
+      // Keep the built story so the typed fallback tells the same one.
+      state.storyChallenge = state.challenge;
+      if (!el.setup.classList.contains("active")) showPage("storytelling");
+      if (el.storySetupStatus) el.storySetupStatus.textContent = "Microphone is unavailable or blocked. Type your story instead below, or allow the mic and press Start story again.";
+      if (el.storyStartWithoutMic) el.storyStartWithoutMic.hidden = false;
+      return;
+    }
     if (!el.setup.classList.contains("active")) showPage("setup");
     showMicFallback("Microphone is unavailable or blocked. You can still practice by typing your answer — continue without a mic below, or allow the mic and press Start again.");
     return;
   }
   setSetupStatus("");
+  if (el.storySetupStatus) el.storySetupStatus.textContent = "";
+  if (el.storyStartWithoutMic) el.storyStartWithoutMic.hidden = true;
   setStartBusy(false);
+  if (el.startStory) el.startStory.disabled = false;
 
   let started = false;
   const go = () => {
@@ -2039,7 +2056,7 @@ async function beginSession() {
 // (evaluateCurrentSpeech reads #transcript). The typed answer is shown on the
 // speaking screen and fed into #transcript only when the user evaluates it.
 function beginTypedSession() {
-  if (!state.drill && !setupReady()) {
+  if (!state.drill && !state.storyChallenge && !setupReady()) {
     setSetupStatus("Pick a difficulty, a section, and a time first.", true);
     return;
   }
@@ -2048,7 +2065,9 @@ function beginTypedSession() {
   state.liveCoach = null;
   // A drill keeps its own prompt: the typed fallback must not regenerate a
   // practice challenge and lose the drill.
-  if (state.drill) {
+  if (state.storyChallenge) {
+    generateChallenge();
+  } else if (state.drill) {
     state.challenge = {
       mode: "drill",
       difficulty: "Medium",
@@ -2422,7 +2441,10 @@ function runTumbler() {
   if (state.tumblerFrame) cancelAnimationFrame(state.tumblerFrame);
   const challenge = state.challenge;
   const pack = challenge.packId ? window.SpeakUpPacks?.getPack(challenge.packId) : null;
-  const pool = state.drill ? [...state.drill.prompts] : pack ? [...pack.prompts] : [...prompts[challenge.mode][effectiveDifficulty()]];
+  const pool = state.drill ? [...state.drill.prompts]
+    : challenge.storyPool?.length ? [...challenge.storyPool]
+    : pack ? [...pack.prompts]
+    : [...prompts[challenge.mode][effectiveDifficulty()]];
   const winner = challenge.text;
   const others = pool.filter((item) => item !== winner);
 
