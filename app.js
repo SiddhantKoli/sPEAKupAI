@@ -1547,6 +1547,66 @@ function liveCoachSummaryLine(liveCoach) {
   return `live coach: ${shown} nudge${shown === 1 ? "" : "s"}`;
 }
 
+// Story feedback attached to the saved result, like drill feedback.
+// AI story scores are used only when the server actually returned
+// them; otherwise the deterministic local rubric runs and is labelled
+// local. The story map always comes from the transcript itself.
+function attachStoryFeedback(result, transcript) {
+  const challenge = result.challenge || state.challenge;
+  if (challenge?.mode !== "story" || !window.SpeakUpStory) return;
+  const local = window.SpeakUpStory.scoreStoryLocally(transcript);
+  const ai = result.scores || {};
+  const aiStory = ["hook", "arc", "detail", "payoff"].every((key) => Number.isFinite(Number(ai[key])));
+  const scores = aiStory
+    ? { hook: Number(ai.hook), arc: Number(ai.arc), detail: Number(ai.detail), payoff: Number(ai.payoff) }
+    : local.scores;
+  const words = challenge.story?.words || [];
+  const lower = ` ${String(transcript || "").toLowerCase()} `;
+  result.story = {
+    format: challenge.story?.format || "personal",
+    words,
+    wordsUsed: words.filter((word) => lower.includes(word.toLowerCase())),
+    twist: challenge.story?.twist || null,
+    twistShown: Boolean(state.storyRound?.twistShown),
+    scores,
+    source: aiStory ? (result.provider || "api") : "local",
+    map: local.map
+  };
+  // The headline rubric for a story is the story rubric (+ fluency,
+  // so fillers still count). Local overall is the story average.
+  result.scores = { ...scores, fluency: Number.isFinite(Number(ai.fluency)) ? Number(ai.fluency) : scores.arc };
+  if (!aiStory) {
+    result.overall = round1((scores.hook + scores.arc + scores.detail + scores.payoff) / 4);
+  }
+}
+
+function renderStoryResult(result) {
+  if (!el.storyResult) return;
+  const story = result.story;
+  if (!story) {
+    el.storyResult.hidden = true;
+    return;
+  }
+  el.storyResult.hidden = false;
+  const sourceLabel = story.source === "local"
+    ? "Local scoring — story-shape heuristics, no AI ran"
+    : `Scored by ${labelForProvider(story.source)} — story rubric`;
+  const extras = [];
+  if (story.words?.length) extras.push(`${story.wordsUsed.length} of ${story.words.length} words woven in`);
+  if (story.twist) extras.push(story.twistShown ? `Twist faced: ${story.twist}` : "Twist never reached");
+  if (el.storyResultSource) el.storyResultSource.textContent = [sourceLabel, ...extras].join(" · ");
+  if (el.storyRubricGrid) el.storyRubricGrid.innerHTML = rubricItemsHtml(story.scores);
+  if (el.storyMap) {
+    const parts = [["beginning", "Beginning"], ["turn", "Turn"], ["ending", "Ending"]];
+    el.storyMap.innerHTML = parts.map(([key, label]) => `
+      <article class="story-map-part${story.map?.weakest === key ? " is-weakest" : ""}">
+        <strong>${label}</strong>
+        <p>${escapeHtml(story.map?.[key] || "Nothing landed here — this part of the story is missing.")}</p>
+      </article>`).join("");
+  }
+  if (el.storyMapFix) el.storyMapFix.textContent = story.map?.fix ? `One fix: ${story.map.fix}` : "";
+}
+
 function renderDrillResult(result) {
   if (!el.drillResult) return;
   const drill = result.drill;
@@ -3463,6 +3523,7 @@ async function evaluateCurrentSpeech() {
     };
 
     attachDrillFeedback(finalResult, transcript, duration, wasTyped);
+    attachStoryFeedback(finalResult, transcript);
     attachLiveCoachFeedback(finalResult);
     saveAttempt(finalResult);
     renderProgress();
@@ -3484,6 +3545,7 @@ function completeLocalEvaluation(transcript, duration, message, isTyped) {
   const localResult = evaluateTranscript(transcript, duration, state.challenge, state.pauseSamples, isTyped);
   localResult.provider = "local";
   attachDrillFeedback(localResult, transcript, duration, isTyped);
+  attachStoryFeedback(localResult, transcript);
   attachLiveCoachFeedback(localResult);
   saveAttempt(localResult);
   renderProgress();
@@ -3696,7 +3758,7 @@ function rubricItemsHtml(scores, itemClass = "rubric-item", meterClass = "meter"
 
 function renderResult(result) {
   state.activeResult = result;
-  if (el.practiceAgain) el.practiceAgain.textContent = result.drill ? "Choose another drill" : "Practice again";
+  if (el.practiceAgain) el.practiceAgain.textContent = result.drill ? "Choose another drill" : result.story ? "New story" : "Practice again";
   const challenge = result.challenge || {};
   const hasSpeech = hasUsableResultSpeech(result);
   const hasScore = hasSpeech && Number.isFinite(result.overall) && result.overall > 0;
@@ -3745,6 +3807,9 @@ function renderResult(result) {
     ? result.advice
     : "I could not assess this attempt because the transcript contained no usable speech. Check your microphone and record a short test before trying again.";
   renderDrillResult(result);
+  renderStoryResult(result);
+  const rubricSection = el.rubricGrid.closest(".report-rubric");
+  if (rubricSection) rubricSection.hidden = Boolean(result.story);
   renderDeepAnalysis(result);
   renderLiveCoachResult(result);
   renderNextRep(result, hasSpeech && hasScore);
@@ -3800,7 +3865,11 @@ function renderNextRep(result, hasAssessment) {
     fluency: "Use a short pause between ideas instead of filling the gap with repeated words.",
     structure: "Try a clear opening, one supporting example, and a one sentence close.",
     argument: "State your position, give one reason, and address one reasonable counterpoint.",
-    content: "Add one concrete detail or example that makes the main point easier to trust."
+    content: "Add one concrete detail or example that makes the main point easier to trust.",
+    hook: "Open mid-scene — start at the moment something happened, not with background.",
+    arc: "Give the middle a turn: a problem, a surprise, or a choice that changes things.",
+    detail: "Add sensory specifics — what it looked, sounded, or felt like.",
+    payoff: "Land the ending with one line that shows what changed or what you learned."
   };
 
   if (!weakest) {
@@ -5968,6 +6037,18 @@ el.evaluateTyped?.addEventListener("click", () => {
 });
 el.cancelTyped?.addEventListener("click", exitTypedMode);
 el.stopRecording.addEventListener("click", () => stopRecording(true));
+el.storyRetell?.addEventListener("click", () => {
+  const challenge = state.activeResult?.challenge;
+  if (!challenge?.story) return;
+  beginStorySession({
+    format: challenge.story.format,
+    duration: Math.max(30, Math.round((challenge.duration || 120) / 2)),
+    text: challenge.text,
+    words: challenge.story.words,
+    twist: challenge.story.twist
+  });
+});
+el.storyNew?.addEventListener("click", () => showPage("storytelling"));
 el.storyTwistDismiss?.addEventListener("click", () => {
   if (el.storyTwistCard) el.storyTwistCard.hidden = true;
 });
