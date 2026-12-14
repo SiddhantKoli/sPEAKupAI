@@ -839,10 +839,16 @@ function buildAnalyzeUserPrompt(transcript, challenge, duration, isTyped) {
   const durationLine = isTyped
     ? "This answer was typed, not spoken — there is no speech duration and no speaking pace to judge. Do not comment on pace, speed, or delivery."
     : `Speech Duration: ${duration} seconds.`;
-  return `${header}: "${transcript}"\n${durationLine}\nChallenge difficulty: ${challenge?.difficulty || "Medium"}.`;
+  const storyLine = challenge?.mode === "story"
+    ? `\nStory format: ${challenge?.story?.format || "personal"}.` +
+      (challenge?.story?.words?.length ? ` Words to weave in: ${challenge.story.words.join(", ")}.` : "") +
+      (challenge?.story?.twist ? ` Twist revealed halfway: "${challenge.story.twist}". Judge whether the story absorbed it.` : "")
+    : "";
+  return `${header}: "${transcript}"\n${durationLine}\nChallenge difficulty: ${challenge?.difficulty || "Medium"}.${storyLine}`;
 }
 
 function buildEvaluationSystemInstruction(challenge, isTyped) {
+  if (challenge?.mode === "story") return buildStoryEvaluationInstruction(challenge, isTyped);
   const typedNote = isTyped
     ? "\n\nThis answer was typed, not spoken. Judge the writing on content, structure, and clarity; do not assess speaking pace, pronunciation, or delivery speed."
     : "";
@@ -869,6 +875,40 @@ Respond ONLY in JSON with exactly this structure:
     "vocabulary": number (1.0 to 10.0),
     "fluency": number (1.0 to 10.0),
     "structure": number (1.0 to 10.0)
+  },
+  "strengths": [0-4 concise evidence-based strings],
+  "improvements": [0-4 concise evidence-based strings],
+  "advice": string (one or two direct sentences; may say no major issue needs correction)
+}
+IMPORTANT: Use only standard clean ASCII characters (avoid curly quotes, em-dashes, or special symbols that might generate encoding issues).${typedNote}`;
+}
+
+// Story rounds are judged as stories, not speeches: hook, arc,
+// detail, payoff, plus fluency so fillers still count.
+function buildStoryEvaluationInstruction(challenge, isTyped) {
+  const typedNote = isTyped
+    ? "\n\nThis story was typed, not spoken. Judge the writing; do not assess speaking pace or delivery."
+    : "";
+  return `You are a strict, expert storytelling coach. You are evaluating a REAL story a student just told, word-for-word, on the prompt: "${challenge?.text || ""}".
+
+Rules:
+1. Ground EVERY point in something the teller actually said — quote or paraphrase their exact words. Never give generic advice that could apply to any story.
+2. Be blunt, direct, and fair. Typical overall scores are 4-7. Give 8+ only for genuinely gripping stories; give low scores for rambling, flat, or unfinished ones.
+3. Judge the story shape: hook (does the opening grab attention in the first sentences, or throat-clear?), arc (is there a beginning, a turn where something changes, and an ending — or does it just list events?), detail (sensory specifics and concrete moments versus vague summary), payoff (does the ending land — what changed or was learned — or trail off?).
+4. Count filler words (uh, um, like, you know, so) and penalize fluency accordingly.
+5. Return only the strengths and improvements the story actually earns: each list may contain 0 to 4 specific points. Empty arrays are valid.
+6. If the transcript is empty, contains only noise/silence markers, or has fewer than four usable words, do not assess storytelling skill. Use no strengths, give one direct improvement asking the speaker to check the microphone and retry, and score low.
+7. Advice should be one or two direct sentences tied to the single biggest story weakness. If there is no clear weakness, say that.
+
+Respond ONLY in JSON with exactly this structure:
+{
+  "overall": number (overall score from 1.0 to 10.0),
+  "scores": {
+    "hook": number (1.0 to 10.0),
+    "arc": number (1.0 to 10.0),
+    "detail": number (1.0 to 10.0),
+    "payoff": number (1.0 to 10.0),
+    "fluency": number (1.0 to 10.0)
   },
   "strengths": [0-4 concise evidence-based strings],
   "improvements": [0-4 concise evidence-based strings],
