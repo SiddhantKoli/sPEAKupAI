@@ -270,7 +270,7 @@ const STREAK_AGGREGATES_KEY = "speakup-streak-aggregates-v1";
 const STREAK_AGGREGATES_BACKUP_KEY = "speakup-streak-aggregates-backup-v1";
 // Defined up here (not with SCORE_LABELS) because loadHistory() runs during
 // state initialisation, before later const declarations are evaluated.
-const KNOWN_SCORE_KEYS = ["content", "relevance", "coherence", "vocabulary", "fluency", "structure", "argument", "accuracy", "depth", "reasoning", "clarity"];
+const KNOWN_SCORE_KEYS = ["content", "relevance", "coherence", "vocabulary", "fluency", "structure", "argument", "accuracy", "depth", "reasoning", "clarity", "hook", "arc", "detail", "payoff"];
 const THEME_KEY = "speakup-theme";
 const INTERVIEW_DRAFT_KEY = "speakup-interview-draft";
 const BUILT_RESUME_KEY = "speakup-built-resume-v1";
@@ -383,6 +383,13 @@ const state = {
   // generateChallenge call, so the round uses that exact prompt).
   activePackId: null,
   entryMode: "practice",
+  // Storytelling picks (format + length) and the live story round
+  // (words to weave in, twist card, what has fired). storyChallenge is
+  // a built challenge waiting for generateChallenge to consume it.
+  storyFormat: "personal",
+  storyDuration: 120,
+  storyChallenge: null,
+  storyRound: null,
   planChallenge: null
 };
 // Seed/migrate aggregates from existing history on first load.
@@ -410,6 +417,25 @@ const el = {
   showTourAgain: document.querySelector("#showTourAgain"),
   startWithoutMic: document.querySelector("#startWithoutMic"),
   packHint: document.querySelector("#packHint"),
+  storySetupStatus: document.querySelector("#storySetupStatus"),
+  startStory: document.querySelector("#startStory"),
+  storyStartWithoutMic: document.querySelector("#storyStartWithoutMic"),
+  storyBeats: document.querySelector("#storyBeats"),
+  prepSkip: document.querySelector("#prepSkip"),
+  storyPhase: document.querySelector("#storyPhase"),
+  storyPhaseFill: document.querySelector("#storyPhaseFill"),
+  storyWords: document.querySelector("#storyWords"),
+  storyTwistPinned: document.querySelector("#storyTwistPinned"),
+  storyTwistCard: document.querySelector("#storyTwistCard"),
+  storyTwistTitle: document.querySelector("#storyTwistTitle"),
+  storyTwistDismiss: document.querySelector("#storyTwistDismiss"),
+  storyResult: document.querySelector("#storyResult"),
+  storyResultSource: document.querySelector("#storyResultSource"),
+  storyRubricGrid: document.querySelector("#storyRubricGrid"),
+  storyMap: document.querySelector("#storyMap"),
+  storyMapFix: document.querySelector("#storyMapFix"),
+  storyRetell: document.querySelector("#storyRetell"),
+  storyNew: document.querySelector("#storyNew"),
   dailyPlanCard: document.querySelector("#dailyPlanCard"),
   dailyPlanDate: document.querySelector("#dailyPlanDate"),
   dailyPlanList: document.querySelector("#dailyPlanList"),
@@ -3447,7 +3473,11 @@ const SCORE_LABELS = {
   accuracy: "Accuracy",
   depth: "Depth",
   reasoning: "Reasoning",
-  clarity: "Clarity"
+  clarity: "Clarity",
+  hook: "Hook",
+  arc: "Arc",
+  detail: "Detail",
+  payoff: "Payoff"
 };
 
 function labelFor(key) {
