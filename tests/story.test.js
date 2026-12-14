@@ -43,3 +43,34 @@ test("empty transcript scores floor, never NaN", () => {
   const empty = story.scoreStoryLocally("");
   assert.deepEqual(empty.scores, { hook: 1, arc: 1, detail: 1, payoff: 1 });
 });
+
+test("every twist maps to a valid pixel scene", () => {
+  const decks = [...story.TWIST_CARDS, ...story.EDGY_TWIST_CARDS];
+  assert.ok(story.EDGY_TWIST_CARDS.length >= 10);
+  for (const card of decks) {
+    assert.equal(typeof card.text, "string");
+    assert.ok(card.text.length > 10, card.text);
+    assert.ok(story.TWIST_SCENES[card.scene], `${card.text} -> ${card.scene}`);
+    assert.equal(story.twistSceneFor(card.text), card.scene);
+  }
+  assert.equal(story.twistSceneFor("unknown twist"), "burst");
+});
+
+test("pixel scenes are 16x16 frames in the theme palette", () => {
+  const scenes = Object.entries(story.TWIST_SCENES);
+  assert.ok(scenes.length >= 8);
+  for (const [name, frames] of scenes) {
+    assert.ok(frames.length >= 2 && frames.length <= 4, name);
+    for (const frame of frames) {
+      assert.equal(frame.length, 16, name);
+      for (const row of frame) {
+        assert.equal(row.length, 16, `${name}: ${row}`);
+        for (const ch of row) {
+          assert.ok(ch === "." || story.TWIST_PALETTE[ch], `${name} char ${ch}`);
+        }
+      }
+    }
+    // Frames must actually differ, or there is no animation.
+    assert.ok(new Set(frames.map((f) => f.join(""))).size > 1, name);
+  }
+});
