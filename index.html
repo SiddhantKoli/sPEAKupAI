@@ -26,7 +26,7 @@
     </script>
     <link rel="stylesheet" href="./styles.css?v=center-start-live-coach-20261213">
     <link rel="stylesheet" href="./coach/coach.css?v=big-doodle-gallery-20261028">
-    <link rel="stylesheet" href="./comic-theme.css?v=svg-home-scenes-20261213">
+    <link rel="stylesheet" href="./comic-theme.css?v=pixel-twist-20261214">
     <noscript>
       <style>
         #splashScreen { display: none !important; }
@@ -330,6 +330,55 @@
 
           </div>
 
+          <div class="story-setup" id="storySetup" role="group" aria-label="Story settings">
+            <fieldset class="choice-block story-format-block">
+              <legend>Pick your story</legend>
+              <div class="story-format-grid" role="radiogroup" aria-label="Story format">
+                <button type="button" class="story-format-tile" role="radio" aria-checked="true" data-story-format="personal">
+                  <span class="story-format-number" aria-hidden="true">01</span>
+                  <strong>My Story</strong>
+                  <span>A real memory. Beginning, turn, ending.</span>
+                </button>
+                <button type="button" class="story-format-tile" role="radio" aria-checked="false" data-story-format="fiction">
+                  <span class="story-format-number" aria-hidden="true">02</span>
+                  <strong>Fiction Starter</strong>
+                  <span>We give the opening line. You invent the rest.</span>
+                </button>
+                <button type="button" class="story-format-tile" role="radio" aria-checked="false" data-story-format="words">
+                  <span class="story-format-number" aria-hidden="true">03</span>
+                  <strong>3 Words</strong>
+                  <span>Three random words. Weave all three into one story.</span>
+                </button>
+                <button type="button" class="story-format-tile" role="radio" aria-checked="false" data-story-format="twist">
+                  <span class="story-format-number" aria-hidden="true">04</span>
+                  <strong>Twist Mode</strong>
+                  <span>Start a story. Halfway, a twist card changes everything.</span>
+                </button>
+              </div>
+            </fieldset>
+
+            <div class="story-edgy-row" id="storyEdgyRow" hidden>
+              <button type="button" class="story-edgy-toggle" id="storyEdgyToggle" aria-pressed="false">
+                <span class="story-edgy-label">Edgy deck</span>
+                <span class="story-edgy-state" id="storyEdgyState">Off</span>
+              </button>
+              <p class="story-edgy-blurb">Uncanny twists. Psychological, no gore. You have been warned.</p>
+            </div>
+            <fieldset class="choice-block story-duration-block">
+              <legend>Story length</legend>
+              <div class="card-row" role="radiogroup" aria-label="Story duration">
+                <button type="button" class="choice-card" role="radio" aria-checked="false" data-story-duration="60">1 min</button>
+                <button type="button" class="choice-card" role="radio" aria-checked="true" data-story-duration="120">2 min</button>
+                <button type="button" class="choice-card" role="radio" aria-checked="false" data-story-duration="180">3 min</button>
+              </div>
+            </fieldset>
+            <div class="round-start story-start">
+              <button class="button primary start-btn" id="startStory" type="button">Start story</button>
+              <p class="setup-status" id="storySetupStatus" role="status" aria-live="polite"></p>
+              <button class="button secondary start-without-mic" id="storyStartWithoutMic" type="button" hidden>Continue without a mic — type your story instead</button>
+            </div>
+          </div>
+
         </div>
 
         <select id="mode" class="sr-only" tabindex="-1" aria-hidden="true">
@@ -424,9 +473,17 @@
           <span class="tag">Prepare</span>
           <h2 class="topic" id="prepTopic"></h2>
           <p class="prep-drill-goal" id="prepDrillGoal" hidden></p>
+          <ol class="story-beats" id="storyBeats" hidden aria-label="Story beats">
+            <li><strong>Beginning</strong><span>Drop us into the scene</span></li>
+            <li class="story-beats-arrow" aria-hidden="true">→</li>
+            <li><strong>Turn</strong><span>Something changes</span></li>
+            <li class="story-beats-arrow" aria-hidden="true">→</li>
+            <li><strong>Ending</strong><span>Land what it meant</span></li>
+          </ol>
           <div class="big count" id="prepCount">10</div>
           <div class="bar" aria-hidden="true"><i id="prepBar"></i></div>
           <p class="note">Mic starts automatically when this hits zero.</p>
+          <button class="button secondary prep-skip" id="prepSkip" type="button" hidden>I'm ready — start now</button>
         </div>
       </section>
 
@@ -435,6 +492,26 @@
         <div class="on-air recording" id="recordingState">On air</div>
         <p class="topic-reminder" id="speakTopic"></p>
         <strong class="timer" id="timer">01:00</strong>
+        <div class="story-phase" id="storyPhase" hidden aria-label="Story phase">
+          <div class="story-phase-track" aria-hidden="true"><i id="storyPhaseFill"></i></div>
+          <ol class="story-phase-labels">
+            <li data-story-phase="beginning">Beginning</li>
+            <li data-story-phase="turn">Turn</li>
+            <li data-story-phase="ending">Ending</li>
+          </ol>
+        </div>
+        <div class="story-words" id="storyWords" hidden role="group" aria-label="Words to weave in — tap when used"></div>
+        <p class="story-twist-pinned" id="storyTwistPinned" hidden>
+          <canvas class="story-twist-pixel-icon" id="storyTwistPixelIcon" width="16" height="16" aria-hidden="true"></canvas>
+          <span id="storyTwistPinnedText"></span>
+        </p>
+        <div class="story-twist-card" id="storyTwistCard" hidden role="alertdialog" aria-labelledby="storyTwistTitle">
+          <div class="story-twist-burst" id="storyTwistBurst" aria-hidden="true"></div>
+          <span class="story-twist-kicker">Twist!</span>
+          <canvas class="story-twist-pixel" id="storyTwistPixel" width="16" height="16" aria-hidden="true"></canvas>
+          <strong id="storyTwistTitle"></strong>
+          <button class="button primary" id="storyTwistDismiss" type="button">Got it — keep going</button>
+        </div>
         <div class="waveform" id="waveform" aria-hidden="true">
           <span></span><span></span><span></span><span></span><span></span><span></span>
           <span></span><span></span><span></span><span></span><span></span><span></span>
@@ -562,6 +639,18 @@
           <section class="report-section report-rubric">
             <h2>Rubric</h2>
             <div class="rubric-grid" id="rubricGrid"></div>
+          </section>
+
+          <section class="report-section story-result" id="storyResult" hidden>
+            <h2>Your story</h2>
+            <p class="story-result-source" id="storyResultSource"></p>
+            <div class="rubric-grid story-rubric-grid" id="storyRubricGrid"></div>
+            <div class="story-map" id="storyMap" aria-label="Story map"></div>
+            <p class="story-map-fix" id="storyMapFix"></p>
+            <div class="story-result-actions">
+              <button class="button primary" id="storyRetell" type="button">Retell in half the time</button>
+              <button class="button secondary" id="storyNew" type="button">New story</button>
+            </div>
           </section>
 
           <section class="report-section drill-result" id="drillResult" hidden>
@@ -898,7 +987,8 @@
 
     <script src="./mode-shift.js?v=comic-impact-20261121"></script>
     <script src="./packs.js?v=four-modes-20261213"></script>
-    <script src="./app.js?v=home-scenes-v3-20261213"></script>
+    <script src="./story.js?v=pixel-twist-20261214"></script>
+    <script src="./app.js?v=pixel-twist-20261214"></script>
     <script src="./firebase-auth.bundle.js?v=firebase-standalone-20261020" onerror="window.dispatchEvent(new CustomEvent('speakup:firebase-load-error', { detail: { error: new Error('The local Firebase script could not be loaded.') } }))"></script>
     <script src="./coach/coach.bundle.js?v=curated-doodles-20261028" defer></script>
   </body>
