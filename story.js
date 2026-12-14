@@ -80,10 +80,29 @@
     { text: "You wake up — but only half of it was a dream.", scene: "clock" }
   ];
 
+  // Edgy / uncanny twist deck: psychological, no gore. Drawn only
+  // when the EDGY toggle is on in Twist Mode setup.
+  const EDGY_TWIST_CARDS = [
+    { text: "You are the villain of this story. You just realised.", scene: "shadow" },
+    { text: "The person helping you caused the problem.", scene: "glitch" },
+    { text: "Everyone is acting normal. Too normal. They know.", scene: "stranger" },
+    { text: "You have to betray someone to survive this.", scene: "heart" },
+    { text: "The happy memory was a lie you told yourself.", scene: "glitch" },
+    { text: "You wake up. Same morning. Again. Nobody else remembers.", scene: "loop" },
+    { text: "The stranger has your face.", scene: "shadow" },
+    { text: "You get exactly what you wanted. It costs someone else everything.", scene: "choice" },
+    { text: "Nobody can hear you anymore. Keep talking.", scene: "phone" },
+    { text: "The door opens. You wish it hadn't.", scene: "door" },
+    { text: "You are the only one who remembers it differently.", scene: "glitch" },
+    { text: "Your reflection is smiling. You are not.", scene: "shadow" },
+    { text: "Everyone keeps calling you by the wrong name. The same wrong name.", scene: "stranger" },
+    { text: "The exit sign points back the way you came. Every time.", scene: "loop" }
+  ];
+
   // Scene for a twist text (retells and old saved history carry only
   // the text). Unknown twists fall back to the burst scene.
   function twistSceneFor(text) {
-    const card = TWIST_CARDS.find((item) => item.text === text);
+    const card = [...TWIST_CARDS, ...EDGY_TWIST_CARDS].find((item) => item.text === text);
     return card ? card.scene : "burst";
   }
 
@@ -542,6 +561,230 @@
         "......KYYK......",
         ".......KK......."
       ]
+    ],
+    glitch: [
+      [
+        "................",
+        "....KKKKKKKK....",
+        "..KKSSSSSSSSKK..",
+        "..KSSSSSSSSSSK..",
+        "..KSKKSSSSKKSK..",
+        "..KSSSSSSSSSSK..",
+        "..KSSSKKKKSSSK..",
+        "..KSSSSSSSSSSK..",
+        "...KKSSSSSSKK...",
+        "....KKKKKKKK....",
+        "................",
+        "..KKKKKKKKKKKK..",
+        "..KKK.KKKK.KKK..",
+        "..KKK.KKKK.KKK..",
+        "................",
+        "................"
+      ],
+      [
+        "................",
+        "....KKKKKKKK....",
+        "..KKSSSSSSSSKK..",
+        "..KSSSSSSSSSSK..",
+        "..RSKKSSSSKKSB..",
+        "..KSSSSSSSSSSK..",
+        "..BSSSKKKKSSSR..",
+        "..KSSSSSSSSSSK..",
+        "...KKSSSSSSKK...",
+        "....KKKKKKKK....",
+        "................",
+        "..RKKKKKKKKKKB..",
+        "..KKK.KKKK.KKK..",
+        "..KKK.KKKK.KKK..",
+        "................",
+        "................"
+      ],
+      [
+        "................",
+        "....KKKKKKKK....",
+        "..KKSSSSSSSSKK..",
+        "...KSSSSSSSSSK..",
+        "..KSKKSSSSKKSK..",
+        "...SSSSSSSSSSK..",
+        "..KSSSKKKKSSSK..",
+        "..KSSSSSSSSSSK..",
+        "...KKSSSSSSKK...",
+        "....KKKKKKKK....",
+        "................",
+        "..KKKKKKKKKKKK..",
+        "...KK.KKKK.KKK..",
+        "..KKK.KKKK.KKK..",
+        "................",
+        "................"
+      ]
+    ],
+    loop: [
+      [
+        "..RR.KKKKKK.....",
+        ".RRRKKWWWWWWKK..",
+        "..KWWWWWWWWWWK..",
+        "..KWWWKWWWWWWK..",
+        ".KWWWWKWWWWWWWK.",
+        ".KWWWWKWWWWWWWK.",
+        ".KWWWWKWWWWWWWK.",
+        ".KWWWWKKKKWWWWK.",
+        ".KWWWWWWWWWWWWK.",
+        ".KWWWWWWWWWWWWK.",
+        "..KWWWWWWWWWWK..",
+        "..KWWWWWWWWWWK..",
+        "...KKWWWWWWKK...",
+        ".....KKKKKK.....",
+        "................",
+        "................"
+      ],
+      [
+        ".....KKKKKK.RR..",
+        "...KKWWWWWWKKRRR",
+        "..KWWWWWWWWWWK..",
+        "..KWWWKWWWWWWK..",
+        ".KWWWWKWWWWWWWK.",
+        ".KWWWWKWWWWWWWK.",
+        ".KWWWWKWWWWWWWK.",
+        ".KWWWWKKKKWWWWK.",
+        ".KWWWWWWWWWWWWK.",
+        ".KWWWWWWWWWWWWK.",
+        "..KWWWWWWWWWWK..",
+        "..KWWWWWWWWWWK..",
+        "...KKWWWWWWKK...",
+        ".....KKKKKK.....",
+        "................",
+        "................"
+      ],
+      [
+        ".....KKKKKK.....",
+        "...KKWWWWWWKK...",
+        "..KWWWWWWWWWWK..",
+        "..KWWWKWWWWWWK..",
+        ".KWWWWKWWWWWWWK.",
+        ".KWWWWKWWWWWWWK.",
+        ".KWWWWKWWWWWWWK.",
+        ".KWWWWKKKKWWWWK.",
+        ".KWWWWWWWWWWWWK.",
+        ".KWWWWWWWWWWWWK.",
+        "..KWWWWWWWWWWK..",
+        "..KWWWWWWWWWWK..",
+        "...KKWWWWWWKK...",
+        "...KKWWWWWWKK...",
+        ".....KKKKKK.RR..",
+        "...........RRR.."
+      ]
+    ],
+    shadow: [
+      [
+        "....KKK....KKK..",
+        "...KSSSK..KKKKK.",
+        "...KSKSK..KKKKK.",
+        "...KSSSK..KKKKK.",
+        "....KSK....KKK..",
+        "..KKKKKKK.KKKKK.",
+        "..KKKKKKK.KKKKK.",
+        "..KK.K.KK.KK.KK.",
+        "..KK.K.KK.KK.KK.",
+        "..KK.K.KK.KK.KK.",
+        "..KKKKKKK.KKKKK.",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................"
+      ],
+      [
+        "....KKK....KKK..",
+        "...KSSSK..KKKKK.",
+        "...KSRSK..KRKKK.",
+        "...KSSSK..KKKKK.",
+        "....KSK....KKK..",
+        "..KKKKKKK.KKKKK.",
+        "..KKKKKKK.KKKKK.",
+        "..KK.K.KK.KK.KK.",
+        "..KK.K.KK.KK.KK.",
+        "..KK.K.KK.KK.KK.",
+        "..KKKKKKK.KKKKK.",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................"
+      ],
+      [
+        "....KKK....KKK..",
+        "....KKK...KKK...",
+        "...KSSSK.KKKKK..",
+        "...KSSSK..KKKKK.",
+        "....KSK....KKK..",
+        "..KKKKKKKKKKKK..",
+        "..KKKKKKK.KKKKK.",
+        "..KK.K.KK.KK.KK.",
+        "..KK.K.KK.KK.KK.",
+        "..KK.K.KK.KK.KK.",
+        "..KKKKKKK.KKKKK.",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................"
+      ]
+    ],
+    heart: [
+      [
+        "................",
+        "..KKKK....KKKK..",
+        ".KRRRRK..KRRRRK.",
+        ".KRRRRRKKKRRRRK.",
+        ".KRRRRRRKRRRRRK.",
+        ".KRRRRRKRRRRRRK.",
+        "..KRRRRKRRRRRK..",
+        "..KRRRRKRRRRK...",
+        "...KRRRKRRRK....",
+        "....KRRKRRK.....",
+        ".....KRRRK......",
+        "......KKK.......",
+        ".......K........",
+        "................",
+        "................",
+        "................"
+      ],
+      [
+        "................",
+        "..KKKK....KKKK..",
+        ".KRRRRK..KRRRRK.",
+        ".KRRRRRKKKRRRRK.",
+        ".KRRRRRKKRRRRRK.",
+        ".KRRRRRKRRRRRRK.",
+        "..KRRRRKKRRRRK..",
+        "..KRRRRKRRRRK...",
+        "...KRRRKKRRK....",
+        "....KRRKRRK.....",
+        ".....KRRRK......",
+        "......KKK.......",
+        ".......K........",
+        "................",
+        "................",
+        "................"
+      ],
+      [
+        "................",
+        "..KKKK....KKKK..",
+        ".KRRRRK..KRRRRK.",
+        ".KRRRRK..KRRRRK.",
+        ".KRRRRRRKRRRRRK.",
+        ".KRRRRKKKRRRRRK.",
+        "..KRRRRKRRRRRK..",
+        "..KRRRKKKRRRK...",
+        "...KRRRKRRRK....",
+        "....KRKKKRK.....",
+        ".....KRRRK......",
+        "......KKK.......",
+        ".......K........",
+        "................",
+        "................",
+        "................"
+      ]
     ]
   };
 
@@ -700,6 +943,7 @@
     STORY_DURATIONS,
     FICTION_STARTERS,
     TWIST_CARDS,
+    EDGY_TWIST_CARDS,
     twistSceneFor,
     TWIST_PALETTE,
     TWIST_SCENES,
