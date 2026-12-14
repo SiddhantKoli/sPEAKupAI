@@ -982,3 +982,155 @@ html[data-entry-mode="storytelling"] .story-setup {
   .story-format-grid { grid-template-columns: 1fr; }
   .story-format-tile { min-height: 0; }
 }
+
+/* Story prep beats, phase bar, pinned words, twist card. */
+.story-beats {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+  margin: 18px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.story-beats[hidden] { display: none; }
+.story-beats li:not(.story-beats-arrow) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 128px;
+  padding: 10px 12px;
+  border: 3px solid var(--ink);
+  background: var(--soft);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.story-beats li strong {
+  font-family: "Bebas Neue", Impact, sans-serif;
+  font-size: 1.35rem;
+  font-weight: 400;
+  text-transform: uppercase;
+}
+.story-beats li span { font-size: .8rem; font-weight: 600; }
+.story-beats-arrow { align-self: center; font-size: 1.6rem; font-weight: 900; }
+.prep-skip { margin-top: 14px; }
+.prep-skip[hidden] { display: none; }
+
+.story-phase { width: min(560px, 92vw); margin: 10px auto 4px; }
+.story-phase[hidden] { display: none; }
+.story-phase-track {
+  height: 16px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  box-shadow: 4px 4px 0 var(--ink);
+  overflow: hidden;
+}
+.story-phase-track i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--soft-2);
+  transition: width .9s linear;
+}
+.story-phase-labels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.story-phase-labels li {
+  padding: 4px 2px;
+  font-family: "Bebas Neue", Impact, sans-serif;
+  font-size: 1.15rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  opacity: .45;
+}
+.story-phase-labels li.is-active {
+  opacity: 1;
+  background: var(--ink);
+  color: var(--paper);
+}
+.story-phase-labels li.is-done { opacity: .8; text-decoration: line-through; }
+
+.story-words {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 14px auto 2px;
+}
+.story-words[hidden] { display: none; }
+.story-word-chip {
+  min-height: 48px;
+  padding: 8px 18px;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  font-family: "Bebas Neue", Impact, sans-serif;
+  font-size: 1.4rem;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.story-word-chip.is-used {
+  background: var(--soft-2);
+  color: #111;
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--ink);
+  text-decoration: line-through;
+}
+.story-word-chip:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+
+.story-twist-pinned {
+  width: fit-content;
+  max-width: 92vw;
+  margin: 14px auto 2px;
+  padding: 8px 14px;
+  border: 3px solid var(--ink);
+  background: var(--red);
+  color: #fff;
+  box-shadow: 4px 4px 0 var(--ink);
+  font-weight: 800;
+}
+.story-twist-pinned[hidden] { display: none; }
+.story-twist-card {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(440px, 92vw);
+  padding: 28px 24px;
+  border: 4px solid var(--ink);
+  background: var(--soft-2);
+  color: #111;
+  box-shadow: 10px 10px 0 var(--ink);
+  text-align: center;
+  transform: translate(-50%, -50%) rotate(-2deg);
+  animation: story-twist-slam .38s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+.story-twist-card[hidden] { display: none; }
+.story-twist-kicker {
+  font-family: "Bebas Neue", Impact, sans-serif;
+  font-size: 3rem;
+  line-height: .9;
+  text-transform: uppercase;
+}
+.story-twist-card strong { font-size: 1.25rem; line-height: 1.35; }
+@keyframes story-twist-slam {
+  from { transform: translate(-50%, -72%) rotate(4deg) scale(1.25); opacity: 0; }
+  to { transform: translate(-50%, -50%) rotate(-2deg) scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-twist-card { animation: none; }
+  .story-phase-track i { transition: none; }
+}
+@media (max-width: 640px) {
+  .story-beats { flex-direction: column; align-items: center; }
+  .story-beats-arrow { transform: rotate(90deg); }
+  .story-beats li:not(.story-beats-arrow) { width: min(280px, 88vw); }
+}
