@@ -1178,3 +1178,129 @@ html[data-entry-mode="storytelling"] .story-setup {
 }
 .setup-inner > .story-setup { display: none; }
 html[data-entry-mode="storytelling"] .setup-inner > .story-setup { display: grid; }
+
+/* Pixel twist cards: code-drawn sprite, game-event slam, burst bits. */
+.story-twist-pixel {
+  width: 160px;
+  height: 160px;
+  image-rendering: pixelated;
+  border: 4px solid var(--ink);
+  background: var(--paper);
+  box-shadow: 6px 6px 0 var(--ink);
+}
+.story-twist-pixel.is-glitching { transform: translate(3px, -2px); }
+.story-twist-card { overflow: visible; }
+.story-twist-kicker {
+  letter-spacing: .06em;
+  text-shadow: 3px 3px 0 var(--red), 6px 6px 0 var(--ink);
+}
+.story-twist-card:not([hidden]) {
+  animation:
+    story-twist-slam .38s cubic-bezier(.2, 1.6, .4, 1) both,
+    story-twist-shake .3s steps(2, end) .38s 2;
+}
+@keyframes story-twist-shake {
+  0% { translate: 0 0; }
+  25% { translate: -6px 3px; }
+  50% { translate: 5px -4px; }
+  75% { translate: -4px -2px; }
+  100% { translate: 0 0; }
+}
+.story-twist-burst {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.story-twist-burst i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--ink);
+  opacity: 0;
+  animation: story-twist-bit .7s steps(6, end) forwards;
+}
+@keyframes story-twist-bit {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  100% { transform: translate(var(--burst-x), var(--burst-y)) rotate(90deg); opacity: 0; }
+}
+/* Edgy deck: darker card, glitchier kicker, same brutalist bones. */
+.story-twist-card.is-edgy {
+  background: #111111;
+  color: #fffdf7;
+  box-shadow: 10px 10px 0 var(--red);
+}
+.story-twist-card.is-edgy .story-twist-kicker {
+  color: var(--red);
+  text-shadow: 3px 0 0 var(--blue), -3px 0 0 var(--soft-2);
+}
+.story-twist-card.is-edgy .story-twist-pixel {
+  border-color: #fffdf7;
+  background: #202127;
+  box-shadow: 6px 6px 0 var(--red);
+}
+.story-twist-pinned {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.story-twist-pinned[hidden] { display: none; }
+.story-twist-pinned.is-edgy { background: #111111; box-shadow: 4px 4px 0 var(--red); }
+.story-twist-pixel-icon {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+}
+/* Edgy toggle on story setup (Twist Mode only). */
+.story-edgy-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 4px 0 14px;
+}
+.story-edgy-row[hidden] { display: none; }
+.story-edgy-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 16px;
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  font-family: "Bebas Neue", Impact, sans-serif;
+  font-size: 1.4rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.story-edgy-toggle .story-edgy-state {
+  padding: 2px 10px;
+  border: 3px solid var(--ink);
+  background: var(--soft);
+  font-size: 1.1rem;
+}
+.story-edgy-toggle.is-on {
+  background: #111111;
+  color: #fffdf7;
+  box-shadow: 4px 4px 0 var(--red);
+  transform: translate(2px, 2px);
+}
+.story-edgy-toggle.is-on .story-edgy-state { background: var(--red); color: #fff; }
+.story-edgy-toggle:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.story-edgy-blurb { margin: 0; font-weight: 700; }
+@media (max-width: 640px) {
+  .story-twist-pixel { width: 128px; height: 128px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-twist-card:not([hidden]) { animation: none; }
+  .story-twist-burst { display: none; }
+  .story-twist-pixel.is-glitching { transform: none; }
+}
