@@ -484,6 +484,21 @@
         <div class="on-air recording" id="recordingState">On air</div>
         <p class="topic-reminder" id="speakTopic"></p>
         <strong class="timer" id="timer">01:00</strong>
+        <div class="story-phase" id="storyPhase" hidden aria-label="Story phase">
+          <div class="story-phase-track" aria-hidden="true"><i id="storyPhaseFill"></i></div>
+          <ol class="story-phase-labels">
+            <li data-story-phase="beginning">Beginning</li>
+            <li data-story-phase="turn">Turn</li>
+            <li data-story-phase="ending">Ending</li>
+          </ol>
+        </div>
+        <div class="story-words" id="storyWords" hidden role="group" aria-label="Words to weave in — tap when used"></div>
+        <p class="story-twist-pinned" id="storyTwistPinned" hidden></p>
+        <div class="story-twist-card" id="storyTwistCard" hidden role="alertdialog" aria-labelledby="storyTwistTitle">
+          <span class="story-twist-kicker">Twist!</span>
+          <strong id="storyTwistTitle"></strong>
+          <button class="button primary" id="storyTwistDismiss" type="button">Got it — keep going</button>
+        </div>
         <div class="waveform" id="waveform" aria-hidden="true">
           <span></span><span></span><span></span><span></span><span></span><span></span>
           <span></span><span></span><span></span><span></span><span></span><span></span>
