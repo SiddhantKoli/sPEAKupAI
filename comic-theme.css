@@ -1176,3 +1176,5 @@ html[data-entry-mode="storytelling"] .story-setup {
   from { transform: translateY(-16vh) rotate(4deg) scale(1.2); opacity: 0; }
   to { transform: rotate(-2deg) scale(1); opacity: 1; }
 }
+.setup-inner > .story-setup { display: none; }
+html[data-entry-mode="storytelling"] .setup-inner > .story-setup { display: grid; }
