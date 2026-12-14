@@ -1162,3 +1162,17 @@ html[data-entry-mode="storytelling"] .story-setup {
 @media (max-width: 640px) {
   .story-result-actions .button { flex: 1 1 100%; }
 }
+
+/* Story setup panels size to content; no ghost numerals. */
+.story-setup .choice-block { min-height: 0; position: relative; }
+.story-setup .choice-block::after { content: none; }
+.story-twist-card {
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  transform: rotate(-2deg);
+}
+@keyframes story-twist-slam {
+  from { transform: translateY(-16vh) rotate(4deg) scale(1.2); opacity: 0; }
+  to { transform: rotate(-2deg) scale(1); opacity: 1; }
+}
