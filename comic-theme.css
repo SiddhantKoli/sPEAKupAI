@@ -2164,3 +2164,7 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   /* Extra clearance: figure idle/loom animation lifts plates a few px. */
   .player-figure, .boss-figure { bottom:21.5%; }
 }
+
+/* Danger menacing fighters (boss-menace): full body head-to-shoes inside the
+   char-select rectangles, never cropped; locked vampire stays a dark silhouette. */
+.char-card img.char-sprite-img { object-fit:contain; object-position:center top; background:#0a0614; }
