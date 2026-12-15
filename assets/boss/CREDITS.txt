@@ -22,15 +22,15 @@ head/heads/human/male/walk.png | authors=bluecarrot16,Benjamin K. Smith (BenCrea
 legs/pants/male/walk.png | authors=bluecarrot16,JaidynReiman,ElizaWy,Matthew Krohn (makrohn),Johannes Sjölund (wulax),Stephen Challener (Redshrike) | licenses=OGA-BY 3.0,GPL 3.0,CC-BY-SA 3.0
 feet/boots/basic/male/walk.png | authors=JaidynReiman,bluecarrot16,Nila122 | licenses=OGA-BY 3.0,CC-BY-SA 3.0,GPL 2.0,GPL 3.0
 torso/clothes/longsleeve/longsleeve2/male/walk.png | authors=ElizaWy,JaidynReiman,Stephen Challener (Redshrike),Johannes Sjölund (wulax) | licenses=OGA-BY 3.0
-torso/jacket/frock/male/walk/purple.png | authors=bluecarrot16 | licenses=CC-BY-SA 3.0
 
 == nail-gunner ==
+hair/long/adult/walk.png | authors=JaidynReiman,Manuel Riecke (MrBeast) | licenses=CC-BY-SA 3.0,GPL 3.0
 body/bodies/male/walk.png | authors=bluecarrot16,JaidynReiman,Benjamin K. Smith (BenCreating),Evert,Eliza Wyatt (ElizaWy),TheraHedwig,MuffinElZangano,Durrani,Johannes Sjölund (wulax),Stephen Challener (Redshrike) | licenses=OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
 head/heads/human/male/walk.png | authors=bluecarrot16,Benjamin K. Smith (BenCreating),Stephen Challener (Redshrike) | licenses=OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
 legs/pants/male/walk.png | authors=bluecarrot16,JaidynReiman,ElizaWy,Matthew Krohn (makrohn),Johannes Sjölund (wulax),Stephen Challener (Redshrike) | licenses=OGA-BY 3.0,GPL 3.0,CC-BY-SA 3.0
 feet/shoes/basic/male/walk.png | authors=JaidynReiman,bluecarrot16,Johannes Sjölund (wulax) | licenses=OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
 torso/clothes/longsleeve/longsleeve2/male/walk.png | authors=ElizaWy,JaidynReiman,Stephen Challener (Redshrike),Johannes Sjölund (wulax) | licenses=OGA-BY 3.0
-torso/jacket/frock/male/walk/blue.png | authors=bluecarrot16 | licenses=CC-BY-SA 3.0
+hair/bangs/adult/walk.png | authors=JaidynReiman,Manuel Riecke (MrBeast) | licenses=CC-BY-SA 3.0,GPL 3.0
 
 == quiet-killer ==
 body/bodies/male/walk.png | authors=bluecarrot16,JaidynReiman,Benjamin K. Smith (BenCreating),Evert,Eliza Wyatt (ElizaWy),TheraHedwig,MuffinElZangano,Durrani,Johannes Sjölund (wulax),Stephen Challener (Redshrike) | licenses=OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
@@ -39,17 +39,17 @@ legs/formal/male/walk.png | authors=bluecarrot16,JaidynReiman,ElizaWy,Johannes S
 feet/shoes/basic/male/walk.png | authors=JaidynReiman,bluecarrot16,Johannes Sjölund (wulax) | licenses=OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
 torso/clothes/longsleeve/formal/male/walk/white.png | authors=bluecarrot16,Thane Brimhall (pennomi),laetissima,Stephen Challener (Redshrike),Johannes Sjölund (wulax) | licenses=CC-BY-SA 3.0,GPL 3.0
 torso/jacket/collared/male/walk/white.png | authors=bluecarrot16 | licenses=CC-BY-SA 3.0,GPL 3.0
-neck/tie/bowtie/adult/walk.png | authors=JaidynReiman,bluecarrot16,Thane Brimhall (pennomi),laetissima,Makrohn | licenses=CC-BY-SA 3.0,GPL 3.0
+neck/tie/necktie/male/walk/red.png | authors=JaidynReiman,bluecarrot16,Thane Brimhall (pennomi),laetissima,Makrohn | licenses=CC-BY-SA 3.0,GPL 3.0
 hair/parted/adult/walk.png | authors=JaidynReiman,Joe White,Manuel Riecke (MrBeast) | licenses=CC-BY-SA 3.0,GPL 3.0
 
 == string-fighter ==
-hair/bunches/adult/bg/walk.png | authors=JaidynReiman,Barbara Riviera,Manuel Riecke (MrBeast) | licenses=CC-BY-SA 3.0,GPL 3.0
+hair/ponytail/adult/bg/walk.png | authors=JaidynReiman,Manuel Riecke (MrBeast) | licenses=CC-BY-SA 3.0,GPL 3.0
 body/bodies/female/walk.png | authors=Benjamin K. Smith (BenCreating),bluecarrot16,TheraHedwig,Evert,MuffinElZangano,Durrani,Pierre Vigier (pvigier),ElizaWy,Matthew Krohn (makrohn),Johannes Sjölund (wulax),Stephen Challener (Redshrike) | licenses=OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
 head/heads/human/female/walk.png | authors=bluecarrot16,Benjamin K. Smith (BenCreating),Stephen Challener (Redshrike) | licenses=OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
 legs/leggings/thin/walk.png | authors=bluecarrot16,ElizaWy,JaidynReiman,Mandi Paugh,William.Thompsonj,Johannes Sjölund (wulax),Stephen Challener (Redshrike) | licenses=OGA-BY 3.0
 feet/shoes/basic/thin/walk.png | authors=JaidynReiman,Joe White,Johannes Sjölund (wulax) | licenses=OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0
 torso/clothes/longsleeve/longsleeve2/female/walk.png | authors=ElizaWy,JaidynReiman,Stephen Challener (Redshrike),Johannes Sjölund (wulax) | licenses=OGA-BY 3.0
-hair/bunches/adult/fg/walk.png | authors=JaidynReiman,Barbara Riviera,Manuel Riecke (MrBeast) | licenses=CC-BY-SA 3.0,GPL 3.0
+hair/bangs/adult/walk.png | authors=JaidynReiman,Manuel Riecke (MrBeast) | licenses=CC-BY-SA 3.0,GPL 3.0
 
 == vampire-lord ==
 body/bodies/male/walk.png | authors=bluecarrot16,JaidynReiman,Benjamin K. Smith (BenCreating),Evert,Eliza Wyatt (ElizaWy),TheraHedwig,MuffinElZangano,Durrani,Johannes Sjölund (wulax),Stephen Challener (Redshrike) | licenses=OGA-BY 3.0,CC-BY-SA 3.0,GPL 3.0

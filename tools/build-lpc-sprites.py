@@ -41,6 +41,33 @@ def compose(sprite, layers):
             base.alpha_composite(layer)
     return base
 
+def pattern(img, fn):
+    """Recolour existing opaque pixels where fn(x, y) returns an RGB tint
+    multiplier tuple, preserving the sprite's own shading."""
+    px = img.load()
+    for y in range(img.height):
+        for x in range(img.width):
+            r, g, b, a = px[x, y]
+            if a:
+                tint = fn(x, y)
+                if tint:
+                    px[x, y] = (min(255, int(r * tint[0])), min(255, int(g * tint[1])),
+                                min(255, int(b * tint[2])), a)
+    return img
+
+def star(d, cx, cy, color, r=2):
+    pts = [(cx, cy - r), (cx, cy + r), (cx - r, cy), (cx + r, cy),
+           (cx - 1, cy - 1), (cx + 1, cy - 1), (cx - 1, cy + 1), (cx + 1, cy + 1),
+           (cx, cy)]
+    for p in pts: d.point(p, fill=color)
+
+def heart(d, cx, cy, color, hi):
+    d.rectangle([cx - 2, cy - 1, cx - 1, cy], fill=color)
+    d.rectangle([cx + 1, cy - 1, cx + 2, cy], fill=color)
+    d.rectangle([cx - 2, cy + 1, cx + 2, cy + 1], fill=color)
+    d.rectangle([cx - 1, cy + 2, cx + 1, cy + 2], fill=color)
+    d.point((cx, cy + 3), fill=color); d.point((cx - 2, cy - 1), fill=hi)
+
 OUT_C = (18, 18, 28, 255)
 G1, G2, G3, G4 = (122,78,16,255), (201,146,42,255), (242,193,78,255), (255,224,138,255)
 
@@ -86,6 +113,9 @@ def cap_crusader():
     d.rectangle([22, 24, 23, 27], fill=D1); d.rectangle([41, 24, 42, 27], fill=D1)
     # chain anchor at cap side (over hair, behind brim edge)
     d.rectangle([19, 19, 21, 21], fill=G2); d.point((19, 19), fill=G4)
+    for by in (36, 40, 44):  # gold coat buttons
+        d.rectangle([24, by, 25, by+1], fill=G2); d.point((24, by), fill=G4)
+        d.rectangle([39, by, 40, by+1], fill=G2); d.point((39, by), fill=G4)
     for i in range(4):  # stern brows
         d.point((25+i, 25+(i > 1)), fill=OUT_C); d.point((25+i, 26+(i > 1)), fill=OUT_C)
         d.point((39-i, 25+(i > 1)), fill=OUT_C); d.point((39-i, 26+(i > 1)), fill=OUT_C)
@@ -94,64 +124,91 @@ def cap_crusader():
 def spin_rider():
     sid = "spin-rider"
     img = compose(sid, [
-        recolor(frame(sid, "hair/long/adult/walk.png"), 0.11, 0.55, 0.25, 0.95),  # back hair
+        recolor(frame(sid, "hair/long/adult/walk.png"), 0.11, 0.55, 0.25, 0.95),
         frame(sid, "body/bodies/male/walk.png"),
         frame(sid, "head/heads/human/male/walk.png"),
-        recolor(frame(sid, "legs/pants/male/walk.png"), 0.07, 0.5, 0.08, 0.45),
-        recolor(frame(sid, "feet/boots/basic/male/walk.png"), 0.07, 0.45, 0.05, 0.35),
-        recolor(frame(sid, "torso/clothes/longsleeve/longsleeve2/male/walk.png"), 0.36, 0.55, 0.1, 0.65),
-        frame(sid, "torso/jacket/frock/male/walk/purple.png"),
+        recolor(frame(sid, "legs/pants/male/walk.png"), 0.08, 0.45, 0.28, 0.72),  # tan pants
+        recolor(frame(sid, "feet/boots/basic/male/walk.png"), 0.07, 0.5, 0.06, 0.32),
+        recolor(frame(sid, "torso/clothes/longsleeve/longsleeve2/male/walk.png"), 0.78, 0.5, 0.12, 0.55),  # purple shirt
         recolor(frame(sid, "hair/long/adult/walk.png"), 0.11, 0.55, 0.3, 1.0),
     ])
     d = ImageDraw.Draw(img)
-    TAN, TAN_D, TAN_L = (150,116,72,255), (104,78,44,255), (196,160,106,255)
-    # wide-brim hat
-    d.rectangle([28, 8, 36, 15], fill=TAN); d.rectangle([28, 8, 36, 9], fill=TAN_L)
-    d.rectangle([26, 11, 38, 15], fill=TAN)
-    d.rectangle([26, 14, 38, 15], fill=TAN_D)
-    d.rectangle([18, 16, 46, 18], fill=TAN); d.rectangle([18, 16, 46, 16], fill=TAN_L)
-    d.rectangle([18, 18, 46, 18], fill=TAN_D)
-    for x in (18, 46):
-        for y in (16, 17, 18): d.point((x, y), fill=OUT_C)
-    # goggles on hat band
-    d.rectangle([25, 11, 39, 13], fill=(80,40,120,255))
-    d.rectangle([26, 11, 30, 13], fill=(170,220,255,255))
-    d.rectangle([34, 11, 38, 13], fill=(170,220,255,255))
-    d.rectangle([31, 12, 33, 12], fill=(40,20,60,255))
-    # toothy grin
-    d.rectangle([28, 29, 36, 30], fill=(255,255,255,255))
-    for x in range(29, 36, 2): d.point((x, 29), fill=(120,120,120,255))
-    # steel ball in viewer-right hand
-    d.ellipse([44, 38, 52, 46], fill=(150,160,175,255), outline=OUT_C)
-    d.ellipse([46, 40, 49, 43], fill=(225,235,245,255))
-    d.arc([44, 38, 52, 46], 20, 160, fill=(90,100,115,255))
+    TAN, TAN_D, TAN_L, TAN_X = (168,132,82,255), (112,84,48,255), (214,178,122,255), (76,56,32,255)
+    # tall rounded crown
+    for y, x0, x1 in [(6,29,35),(7,27,37),(8,26,38),(9,26,38),(10,25,39),(11,25,39),(12,25,39),(13,25,39),(14,25,39)]:
+        d.rectangle([x0, y, x1, y], fill=TAN)
+        d.rectangle([x0, y, x0+1, y], fill=TAN_D); d.rectangle([x1-1, y, x1, y], fill=TAN_D)
+        d.point((x0, y), fill=OUT_C); d.point((x1, y), fill=OUT_C)
+    d.rectangle([28, 7, 32, 9], fill=TAN_L)
+    # goggles pushed up on crown, strap around
+    d.rectangle([24, 10, 40, 10], fill=(70,44,110,255))
+    for gx in (25, 34):
+        d.rectangle([gx, 9, gx+5, 12], fill=(52,36,84,255))
+        d.rectangle([gx+1, 10, gx+4, 11], fill=(165,220,245,255))
+        d.point((gx+1, 10), fill=(255,255,255,255))
+    d.rectangle([31, 10, 33, 11], fill=(52,36,84,255))
+    # curved wide brim, dipped at sides
+    for y, x0, x1 in [(15,20,44),(16,17,47),(17,16,48),(18,17,47)]:
+        d.rectangle([x0, y, x1, y], fill=TAN)
+        d.point((x0, y), fill=OUT_C); d.point((x1, y), fill=OUT_C)
+    d.rectangle([20, 15, 44, 15], fill=TAN_L)
+    d.rectangle([17, 18, 47, 18], fill=TAN_D)
+    d.rectangle([25, 14, 39, 14], fill=TAN_X)  # hat band shadow under goggles
+    # toothy grin, gold tooth, green gum hint
+    d.rectangle([29, 29, 35, 29], fill=(40,80,40,255))
+    d.rectangle([29, 30, 35, 30], fill=(255,255,255,255))
+    d.rectangle([30, 31, 34, 31], fill=(70,120,70,255))
+    for x in range(30, 35, 2): d.point((x, 30), fill=(140,140,140,255))
+    d.point((34, 30), fill=G3)
+    # cape strap diagonal
+    for i in range(9): d.rectangle([24+i, 34+i, 26+i, 35+i], fill=TAN_D)
+    # green steel ball in viewer-right hand
+    d.ellipse([43, 37, 52, 46], fill=(52,140,84,255), outline=OUT_C)
+    d.ellipse([45, 39, 48, 42], fill=(150,230,175,255))
+    d.arc([43, 37, 52, 46], 15, 165, fill=(24,84,48,255))
+    d.arc([45, 37, 50, 46], 90, 270, fill=(24,84,48,255))
     return img
 
 def nail_gunner():
     sid = "nail-gunner"
     img = compose(sid, [
-        recolor(frame(sid, "body/bodies/male/walk.png"), 0.07, 0.45, 0.18, 0.62),
-        recolor(frame(sid, "head/heads/human/male/walk.png"), 0.07, 0.45, 0.18, 0.62),
-        recolor(frame(sid, "legs/pants/male/walk.png"), 0.65, 0.3, 0.04, 0.25),
-        recolor(frame(sid, "feet/shoes/basic/male/walk.png"), 0.75, 0.4, 0.1, 0.5),
-        recolor(frame(sid, "torso/clothes/longsleeve/longsleeve2/male/walk.png"), 0.62, 0.6, 0.12, 0.6),
-        frame(sid, "torso/jacket/frock/male/walk/blue.png"),
+        recolor(frame(sid, "hair/long/adult/walk.png"), 0.12, 0.6, 0.4, 1.0),  # blonde sides
+        frame(sid, "body/bodies/male/walk.png"),
+        frame(sid, "head/heads/human/male/walk.png"),
+        recolor(frame(sid, "legs/pants/male/walk.png"), 0.62, 0.65, 0.18, 0.62),  # blue pants
+        recolor(frame(sid, "feet/shoes/basic/male/walk.png"), 0.6, 0.4, 0.35, 0.9),
+        recolor(frame(sid, "torso/clothes/longsleeve/longsleeve2/male/walk.png"), 0.75, 0.06, 0.72, 1.0),  # white top
+        recolor(frame(sid, "hair/bangs/adult/walk.png"), 0.12, 0.6, 0.45, 1.0),
     ])
+    # purple stripes across white top
+    pattern(img, lambda x, y: (0.55, 0.35, 1.15) if 22 <= x <= 42 and y in (35, 36, 40, 41) else None)
     d = ImageDraw.Draw(img)
-    BLUE, BLUE_D, BLUE_L = (40,70,160,255), (24,44,104,255), (90,130,220,255)
-    # star knit cap
-    for y, x0, x1 in [(10,28,36),(11,26,38),(12,25,39),(13,24,40),(14,24,40),(15,24,40),(16,23,41),(17,23,41)]:
-        d.rectangle([x0, y, x1, y], fill=BLUE)
-        d.rectangle([x0, y, x0+1, y], fill=BLUE_D); d.rectangle([x1-1, y, x1, y], fill=BLUE_D)
-    d.rectangle([23, 18, 41, 20], fill=BLUE_D); d.rectangle([23, 18, 41, 18], fill=BLUE_L)
-    # yellow star centre
-    for (x, y) in [(32,11),(32,12),(31,13),(32,13),(33,13),(30,14),(31,14),(32,14),(33,14),(34,14),
-                   (31,15),(33,15),(30,16),(34,16)]:
-        d.point((x, y), fill=G3)
-    d.point((32, 13), fill=G4)
-    # aim fingers viewer-right
-    d.rectangle([43, 36, 48, 37], fill=(198,134,66,255))
-    d.rectangle([48, 35, 51, 35], fill=(230,238,255,255))
+    W, W_D, W_L = (238,240,248,255), (178,186,214,255), (255,255,255,255)
+    BLUE, BLUE_D = (52,92,196,255), (30,56,132,255)
+    # white knit bandana dome
+    for y, x0, x1 in [(9,29,35),(10,27,37),(11,26,38),(12,25,39),(13,24,40),(14,24,40),(15,24,40),(16,23,41),(17,23,41)]:
+        d.rectangle([x0, y, x1, y], fill=W)
+        d.rectangle([x0, y, x0+1, y], fill=W_D); d.rectangle([x1-1, y, x1, y], fill=W_D)
+        d.point((x0, y), fill=OUT_C); d.point((x1, y), fill=OUT_C)
+    d.rectangle([28, 10, 32, 11], fill=W_L)
+    d.rectangle([23, 18, 41, 20], fill=W); d.rectangle([23, 20, 41, 20], fill=W_D)
+    d.rectangle([23, 18, 41, 18], fill=OUT_C)
+    # blue stars on bandana
+    star(d, 26, 13, BLUE, 1); star(d, 38, 13, BLUE, 1)
+    # gold horseshoe emblem centre front
+    for (x, y) in [(29,13),(29,14),(29,15),(29,16),(30,17),(31,18),(32,18),(33,18),(34,17),(35,16),(35,15),(35,14),(35,13)]:
+        d.rectangle([x, y, x+1, y], fill=G2)
+    d.point((29, 13), fill=G4); d.point((35, 13), fill=G4)
+    # blue heart shoulder pads
+    for cx in (21, 43):
+        d.ellipse([cx-4, 31, cx+4, 38], fill=BLUE, outline=BLUE_D)
+        heart(d, cx, 34, (140,190,255,255), (255,255,255,255))
+    # white stars on blue pants
+    d.point((27,50),fill=W_L); d.point((37,54),fill=W_L); d.point((36,47),fill=W_L)
+    # light blue lips + aim hand with light blue nails
+    d.rectangle([43, 36, 48, 38], fill=(242,194,155,255), outline=OUT_C)
+    d.rectangle([48, 35, 51, 36], fill=(242,194,155,255), outline=OUT_C)
+    d.rectangle([51, 35, 53, 35], fill=(140,215,250,255))
     return img
 
 def quiet_killer():
@@ -159,39 +216,64 @@ def quiet_killer():
     img = compose(sid, [
         frame(sid, "body/bodies/male/walk.png"),
         frame(sid, "head/heads/human/male/walk.png"),
-        recolor(frame(sid, "legs/formal/male/walk.png"), 0.1, 0.25, 0.3, 0.75),
-        recolor(frame(sid, "feet/shoes/basic/male/walk.png"), 0.07, 0.5, 0.08, 0.4),
-        frame(sid, "torso/clothes/longsleeve/formal/male/walk/white.png"),
-        recolor(frame(sid, "torso/jacket/collared/male/walk/white.png"), 0.1, 0.18, 0.45, 0.95),
-        recolor(frame(sid, "neck/tie/bowtie/adult/walk.png"), 0.95, 0.5, 0.3, 0.8),
-        recolor(frame(sid, "hair/parted/adult/walk.png"), 0.12, 0.5, 0.45, 1.0),
+        recolor(frame(sid, "legs/formal/male/walk.png"), 0.75, 0.16, 0.32, 0.72),  # light purple/grey suit
+        recolor(frame(sid, "feet/shoes/basic/male/walk.png"), 0.07, 0.45, 0.06, 0.3),
+        recolor(frame(sid, "torso/clothes/longsleeve/formal/male/walk/white.png"), 0.38, 0.45, 0.2, 0.62),  # green shirt
+        recolor(frame(sid, "torso/jacket/collared/male/walk/white.png"), 0.75, 0.16, 0.42, 0.88),
+        recolor(frame(sid, "neck/tie/necktie/male/walk/red.png"), 0.8, 0.35, 0.08, 0.32),  # dark tie
+        recolor(frame(sid, "hair/parted/adult/walk.png"), 0.12, 0.5, 0.5, 1.0),  # slicked blonde
     ])
+    # green shirt vertical stripes (centre chest only)
+    pattern(img, lambda x, y: (0.55, 0.8, 0.55) if 28 <= x <= 36 and 33 <= y <= 44 and x % 3 == 0 else None)
     d = ImageDraw.Draw(img)
-    # calm smile + raised hand hint
-    d.rectangle([30, 30, 34, 30], fill=(138,75,58,255))
-    d.rectangle([44, 28, 46, 35], fill=(242,194,155,255), outline=OUT_C)
-    for x in (44, 45, 46): d.rectangle([x, 25, x, 28], fill=(242,194,155,255))
+    # gold skull emblem on tie
+    d.ellipse([30, 37, 34, 41], fill=G3, outline=G1)
+    d.point((31, 39), fill=OUT_C); d.point((33, 39), fill=OUT_C)
+    d.rectangle([31, 41, 33, 42], fill=G2)
+    # calm smirk, heavy-lidded eyes
+    d.rectangle([30, 30, 34, 30], fill=(138,75,58,255)); d.point((34, 29), fill=(138,75,58,255))
+    d.rectangle([26, 24, 29, 24], fill=OUT_C); d.rectangle([35, 24, 38, 24], fill=OUT_C)
+    # raised hand, index finger up
+    d.rectangle([42, 32, 44, 37], fill=(242,194,155,255))
+    d.rectangle([43, 27, 44, 32], fill=(242,194,155,255))
     return img
 
 def string_fighter():
     sid = "string-fighter"
     img = compose(sid, [
-        recolor(frame(sid, "hair/bunches/adult/bg/walk.png"), 0.58, 0.6, 0.1, 0.6),
+        recolor(frame(sid, "hair/ponytail/adult/bg/walk.png"), 0.12, 0.6, 0.4, 1.0),  # blonde braid/ponytail
         frame(sid, "body/bodies/female/walk.png"),
         frame(sid, "head/heads/human/female/walk.png"),
-        recolor(frame(sid, "legs/leggings/thin/walk.png"), 0.62, 0.45, 0.12, 0.5),
-        recolor(frame(sid, "feet/shoes/basic/thin/walk.png"), 0.52, 0.6, 0.2, 0.8),
-        recolor(frame(sid, "torso/clothes/longsleeve/longsleeve2/female/walk.png"), 0.6, 0.65, 0.15, 0.75),
-        recolor(frame(sid, "hair/bunches/adult/fg/walk.png"), 0.58, 0.6, 0.15, 0.7),
+        recolor(frame(sid, "legs/leggings/thin/walk.png"), 0.38, 0.55, 0.08, 0.38),  # dark green pants
+        recolor(frame(sid, "feet/shoes/basic/thin/walk.png"), 0.38, 0.5, 0.1, 0.45),
+        recolor(frame(sid, "torso/clothes/longsleeve/longsleeve2/female/walk.png"), 0.38, 0.55, 0.1, 0.45),  # dark green top
+        recolor(frame(sid, "hair/bangs/adult/walk.png"), 0.12, 0.6, 0.45, 1.0),  # blonde fringe
     ])
+    # grid pattern on top + pants
+    pattern(img, lambda x, y: (1.35, 1.6, 1.35) if 32 <= y <= 60 and (x % 4 == 0 or y % 4 == 0) else None)
     d = ImageDraw.Draw(img)
-    # butterfly motif chest
-    d.rectangle([28, 36, 30, 39], fill=(125,211,252,255))
-    d.rectangle([34, 36, 36, 39], fill=(255,143,171,255))
-    d.rectangle([31, 35, 33, 40], fill=OUT_C)
-    # strings from hands
-    d.line([(18, 42), (32, 50), (46, 42)], fill=(232,237,255,255))
-    d.line([(18, 42), (46, 42)], fill=(180,200,230,255))
+    GRN, GRN_D, GRN_L = (28,140,84,255), (14,84,50,255), (90,220,150,255)
+    # two green buns
+    for cx in (23, 41):
+        d.ellipse([cx-4, 10, cx+4, 18], fill=GRN, outline=GRN_D)
+        d.ellipse([cx-2, 12, cx, 14], fill=GRN_L)
+    # green eyes + lips
+    d.point((27, 25), fill=GRN_L); d.point((37, 25), fill=GRN_L)
+    d.rectangle([31, 30, 33, 30], fill=GRN)
+    # butterfly chest emblem, gold + green
+    d.rectangle([27, 35, 30, 38], fill=GRN_L); d.rectangle([34, 35, 37, 38], fill=GRN_L)
+    d.rectangle([28, 39, 30, 41], fill=G3); d.rectangle([34, 39, 36, 41], fill=G3)
+    d.rectangle([31, 34, 33, 42], fill=OUT_C); d.point((32, 34), fill=G3)
+    # arm tattoo butterfly (viewer-left arm)
+    d.rectangle([18, 38, 19, 40], fill=GRN_L); d.rectangle([21, 38, 22, 40], fill=GRN_L)
+    d.point((20, 39), fill=OUT_C)
+    # gold buckles belt
+    for bx in (25, 30, 35):
+        d.rectangle([bx, 44, bx+3, 46], fill=G2, outline=G1)
+    # strings from fingers
+    d.line([(17, 44), (32, 52), (47, 44)], fill=(235,255,240,255))
+    d.line([(17, 44), (47, 44)], fill=(170,230,195,255))
+    d.line([(22, 44), (42, 44)], fill=(235,255,240,255))
     return img
 
 def vampire_lord():
@@ -199,19 +281,28 @@ def vampire_lord():
     img = compose(sid, [
         frame(sid, "body/bodies/male/walk.png"),
         frame(sid, "head/heads/human/male/walk.png"),
-        recolor(frame(sid, "legs/pants/male/walk.png"), 0.12, 0.55, 0.2, 0.7),
-        recolor(frame(sid, "feet/boots/basic/male/walk.png"), 0.0, 0.5, 0.05, 0.3),
-        recolor(frame(sid, "torso/clothes/longsleeve/longsleeve2_vneck/male/walk.png"), 0.0, 0.3, 0.03, 0.2),
+        recolor(frame(sid, "legs/pants/male/walk.png"), 0.12, 0.6, 0.25, 0.78),  # gold pants
+        recolor(frame(sid, "feet/boots/basic/male/walk.png"), 0.0, 0.4, 0.03, 0.22),
+        recolor(frame(sid, "torso/clothes/longsleeve/longsleeve2_vneck/male/walk.png"), 0.0, 0.25, 0.02, 0.16),  # black turtleneck
         frame(sid, "torso/jacket/frock/male/walk/yellow.png"),
-        recolor(frame(sid, "hair/spiked/adult/walk.png"), 0.12, 0.7, 0.4, 1.0),
+        recolor(frame(sid, "hair/spiked/adult/walk.png"), 0.12, 0.7, 0.45, 1.0),
     ])
     d = ImageDraw.Draw(img)
-    # heart belt buckle + pointing hand + smirk
-    d.rectangle([30, 44, 34, 47], fill=(200,30,58,255))
-    d.point((32, 48), fill=(200,30,58,255)); d.point((31, 44), fill=(255,150,170,255))
+    # black turtleneck collar
+    d.rectangle([29, 34, 35, 36], fill=(22,22,30,255))
+    d.rectangle([29, 34, 35, 34], fill=(52,52,68,255))
+    # green heart headband
+    d.rectangle([23, 17, 41, 19], fill=(24,130,74,255))
+    d.rectangle([23, 17, 41, 17], fill=(70,200,125,255))
+    heart(d, 32, 17, (40,200,110,255), (190,255,215,255))
+    # green heart belt buckle
+    heart(d, 32, 45, (40,200,110,255), (190,255,215,255))
+    d.rectangle([24, 45, 29, 46], fill=G2); d.rectangle([35, 45, 40, 46], fill=G2)
+    # pointing hand + smirk + red eyes
     d.rectangle([43, 34, 50, 36], fill=(242,194,155,255), outline=OUT_C)
-    d.rectangle([50, 33, 54, 34], fill=(242,194,155,255), outline=OUT_C)
-    d.rectangle([31, 30, 35, 30], fill=(120,40,40,255)); d.point((35, 29), fill=(120,40,40,255))
+    d.rectangle([50, 34, 53, 35], fill=(242,194,155,255))
+    d.rectangle([30, 30, 35, 30], fill=(120,40,40,255)); d.point((35, 29), fill=(120,40,40,255))
+    d.point((27, 25), fill=(220,40,60,255)); d.point((37, 25), fill=(220,40,60,255))
     return img
 
 def professor(sid, head, hair_recolor, jacket, tie_recolor, glasses, spikes=False, suit_dark=None):
