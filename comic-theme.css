@@ -2119,3 +2119,18 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   .player-figure img.boss-sprite-img { height:36dvh; }
   .boss-figure img.boss-sprite-img { height:39dvh; }
 }
+
+/* Arena labels v2: HP bars sit over their own figures (player left, boss right),
+   name plates are opaque so spotlight/art never wash them out. */
+.boss-hp-wrap.player { text-align:left; }
+.boss-hp-wrap.boss { text-align:right; }
+.boss-hp-wrap > span { justify-self:start; padding:2px 8px; background:#111; color:#fffdf7;
+  border:2px solid #fffdf7; box-shadow:4px 4px 0 rgba(0,0,0,.6); line-height:1.15; }
+.boss-hp-wrap.boss > span { justify-self:end; }
+.player-hp i { margin-left:0; }
+.boss-hp-wrap.boss .boss-hp i { margin-left:auto; }
+@media (max-width:700px) {
+  .boss-head { grid-template-columns:1fr 1fr; gap:10px; }
+  .boss-hp-wrap { font-size:.78rem; }
+  .boss-hp { height:16px; border-width:2px; }
+}
