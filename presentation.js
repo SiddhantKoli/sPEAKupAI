@@ -103,8 +103,8 @@
     const sentences = String(transcript).split(/[.!?]+/).filter((s) => s.trim().length > 3);
     const first = sentences[0] || "";
     const hookWords = ["imagine", "what if", "why", "never", "every", "stop", "problem", "question", "story", "remember"];
-    let hook = 4 + Math.min(3, hookWords.filter((h) => first.toLowerCase().includes(h)).length)
-      + (first.split(/\s+/).length >= 6 && first.split(/\s+/).length <= 22 ? 1.5 : 0);
+    let hook = 4.5 + Math.min(3, hookWords.filter((h) => first.toLowerCase().includes(h)).length * 1.2)
+      + (first.split(/\s+/).length >= 4 && first.split(/\s+/).length <= 22 ? 1.5 : 0);
     const transitions = ["first", "second", "next", "then", "because", "so", "finally", "however", "for example", "in short"];
     const lower = transcript.toLowerCase();
     let flow = 4 + Math.min(3.5, transitions.filter((t) => lower.includes(t)).length * 0.7);
