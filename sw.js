@@ -11,7 +11,7 @@
  */
 "use strict";
 
-const CACHE_VERSION = "speakup-v19";
+const CACHE_VERSION = "speakup-v20";
 const CACHE_NAME = "speakup-" + CACHE_VERSION;
 
 // App shell: the minimum needed to open the app offline. The small button
@@ -37,15 +37,14 @@ const PRECACHE_URLS = [
   "/icons/icon-512.png",
   "/assets/fonts/Inter-Variable-latin.woff2",
   "/assets/fonts/BebasNeue-Regular-latin.woff2",
-  "/assets/boss/cap-crusader.png",
-  "/assets/boss/spin-rider.png",
-  "/assets/boss/nail-gunner.png",
-  "/assets/boss/quiet-killer.png",
-  "/assets/boss/string-fighter.png",
-  "/assets/boss/vampire-lord.png",
-  "/assets/boss/boss-assistant.png",
-  "/assets/boss/boss-professor.png",
-  "/assets/boss/boss-external.png"
+  "/assets/boss-pixel/cap-crusader.png",
+  "/assets/boss-pixel/spin-rider.png",
+  "/assets/boss-pixel/nail-gunner.png",
+  "/assets/boss-pixel/quiet-killer.png",
+  "/assets/boss-pixel/string-fighter.png",
+  "/assets/boss-pixel/vampire-lord.png",
+  "/assets/boss-pixel/boss-professor.png",
+  "/assets/boss-pixel/boss-external.png",
 ];
 
 self.addEventListener("install", (event) => {
