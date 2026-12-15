@@ -2150,3 +2150,9 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   .boss-figure strong { font-size:1.15rem; padding:3px 6px; }
   .boss-figure em { font-size:.78rem; }
 }
+@media (max-width:700px) {
+  /* Plates sit beside the timer, clear of the transcript/buttons below. */
+  .player-figure, .boss-figure { bottom:24%; }
+  .player-figure img.boss-sprite-img { height:27dvh; }
+  .boss-figure img.boss-sprite-img { height:29dvh; }
+}
