@@ -18,6 +18,10 @@
       "use": "@vercel/static"
     },
     {
+      "src": "presentation.js",
+      "use": "@vercel/static"
+    },
+    {
       "src": "version.json",
       "use": "@vercel/static"
     },
