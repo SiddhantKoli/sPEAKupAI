@@ -1859,31 +1859,31 @@ const BOSS_WIN_KEY = "speakup-boss-won-v1";
 function bossUnlocked() { try { return localStorage.getItem(BOSS_WIN_KEY) === "1"; } catch { return false; } }
 
 
-// LPC sprites (assets/boss/*.png): artist parts + recolour + custom
-// signature parts. Credits: assets/boss/CREDITS.txt (Sprite credits).
+// Pixel splash fighters (assets/boss-pixel/*.png, 96x144 waist-up).
+// Home tease: same pixel bosses darkened to silhouettes, red-eye hint.
 function drawBossShadows() {
-  const shades = { assistant: "rgba(23,19,14,.34)", professor: "rgba(23,19,14,.56)",
-    external: "rgba(23,19,14,.85)" };
+  const dark = { assistant: 0.32, professor: 0.18, external: 0.08 };
+  const srcs = { assistant: "assets/boss-pixel/boss-professor.png",
+    professor: "assets/boss-pixel/boss-professor.png",
+    external: "assets/boss-pixel/boss-external.png" };
   (document.querySelectorAll?.("[data-boss-shadow]") || []).forEach((canvas) => {
     const level = canvas.dataset.bossShadow;
     const img = new Image();
     img.onload = () => {
-      canvas.width = 128; canvas.height = 128;
+      canvas.width = 96; canvas.height = 144;
       const ctx = canvas.getContext("2d");
-      ctx.clearRect(0, 0, 128, 128);
-      ctx.drawImage(img, 0, 0);
-      ctx.globalCompositeOperation = "source-in";
-      ctx.fillStyle = shades[level] || shades.professor;
-      ctx.fillRect(0, 0, 128, 128);
-      ctx.globalCompositeOperation = "source-over";
+      ctx.imageSmoothingEnabled = false;
+      ctx.filter = `brightness(${dark[level] ?? 0.18}) saturate(.4)`;
+      ctx.drawImage(img, 0, 0, 96, 144);
+      ctx.filter = "none";
       ctx.fillStyle = "rgba(255,59,87,.95)"; // red eyes hint
-      ctx.fillRect(52, 52, 6, 4); ctx.fillRect(70, 52, 6, 4);
+      ctx.fillRect(40, 34, 5, 3); ctx.fillRect(52, 34, 5, 3);
       if (level !== "assistant") { // faint red tie hint
         ctx.fillStyle = level === "external" ? "rgba(200,30,58,.9)" : "rgba(200,30,58,.55)";
-        ctx.fillRect(61, 74, 6, 20);
+        ctx.fillRect(46, 58, 5, 18);
       }
     };
-    img.src = `assets/boss/boss-${level}.png`;
+    img.src = srcs[level] || srcs.professor;
   });
 }
 drawBossShadows();
@@ -1906,11 +1906,13 @@ function renderCharSelect() {
     return `<button type="button" class="char-card${locked ? " locked" : ""}" role="radio"
       aria-checked="${state.presCharacter === c.id}" data-char="${c.id}" ${locked ? "aria-disabled=\"true\"" : ""}
       style="--char-aura:${c.palette.A}">
-      <span class="char-stand"><img class="char-sprite-img" src="${c.sprite}" alt="" aria-hidden="true"></span>
+      <img class="char-sprite-img" src="${c.sprite}" alt="" aria-hidden="true">
+      <span class="char-overlay">
       <strong>${locked ? "??????" : c.name}</strong>
       <span class="char-ability">${locked ? "Win one boss fight to unlock" : c.ability}</span>
       <span class="char-stats"><span>HP ${c.hp}</span><span>DMG x${c.damage}</span>
       <span>CRIT ${Math.round(c.crit * 100)}%</span><span>COMPOSURE ${c.composure >= 0 ? "+" : ""}${c.composure}s</span></span>
+      </span>
       ${locked ? "<span class=\"char-lock\">🔒 WIN ONCE TO UNLOCK</span>" : ""}
     </button>`;
   }).join("");
@@ -1975,6 +1977,7 @@ function renderBoss(message) {
   $("#playerHpText").textContent = `${Math.max(0, fight.playerHp)} / ${fight.playerMax}`;
   $("#playerSprite").src = fight.character.sprite;
   $("#bossSprite").src = fight.level.sprite;
+  $("#bossSprite").classList.toggle("is-assistant", fight.level.variant === "assistant");
   $("#playerName").textContent = fight.character.name;
   $("#playerFigure").style.setProperty("--char-aura", fight.character.palette.A);
   const q = fight.questions[fight.round];
