@@ -1920,3 +1920,32 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
 .boss-figure canvas { height:min(30dvh,280px); aspect-ratio:32/48; }
 .player-figure canvas { aspect-ratio:32/48; }
 .char-stand canvas { aspect-ratio:32/48; }
+/* DRAMATIC VERSUS ARENA */
+.boss-wrap { position:relative; overflow:hidden;
+  background:
+    repeating-conic-gradient(from 0deg at 50% 42%, rgba(255,210,63,.14) 0deg 3deg, transparent 3deg 9deg),
+    radial-gradient(circle at 18% 80%, rgba(47,107,255,.35), transparent 42%),
+    radial-gradient(circle at 84% 80%, rgba(255,59,87,.4), transparent 44%),
+    #14100c; }
+.boss-versus { position:absolute; inset:64px 0 0; display:block; padding:0; pointer-events:none; }
+.player-figure { position:absolute; left:1.5%; bottom:4%; text-align:center; }
+.player-figure canvas { height:min(58dvh,560px); filter:drop-shadow(0 0 34px var(--char-aura,#ffd23f)) drop-shadow(10px 10px 0 rgba(0,0,0,.7)); }
+.boss-figure { position:absolute; right:1.5%; bottom:4%; text-align:center; }
+.boss-figure canvas { height:min(64dvh,620px); transform:scaleX(-1);
+  filter:drop-shadow(0 0 40px rgba(255,59,87,.8)) drop-shadow(-10px 10px 0 rgba(0,0,0,.7)); }
+.player-figure::after, .boss-figure::after { content:""; display:block; width:78%; height:26px; margin:-8px auto 0;
+  background:radial-gradient(ellipse, rgba(0,0,0,.85), transparent 70%); border-radius:50%; }
+.boss-vs { position:absolute; left:50%; top:6%; transform:translateX(-50%) rotate(-6deg);
+  font-size:clamp(3.4rem,9vh,6rem); z-index:4; text-shadow:5px 5px 0 #ff3b57, -3px -3px 0 #2f6bff; }
+.boss-question, .boss-source, .boss-wave, .boss-timer, .boss-transcript, .boss-controls, .boss-typed {
+  position:relative; z-index:3; width:min(46%,640px); margin-left:auto; margin-right:auto; }
+.boss-question { margin-top:15dvh; font-size:clamp(1.15rem,2.6vh,1.7rem); background:rgba(20,16,12,.72); padding:10px 14px; }
+.boss-wave { height:52px; }
+.boss-damage { z-index:6; }
+@media (max-width:700px) {
+  .player-figure canvas { height:38dvh; }
+  .boss-figure canvas { height:42dvh; }
+  .boss-question, .boss-source, .boss-wave, .boss-timer, .boss-transcript, .boss-controls, .boss-typed { width:88%; }
+  .boss-question { margin-top:11dvh; }
+  .boss-vs { font-size:3rem; top:2%; }
+}
