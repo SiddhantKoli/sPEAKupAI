@@ -2065,3 +2065,37 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   .boss-figure img.boss-sprite-img { height:33dvh; }
   .player-figure, .boss-figure { bottom:12%; }
 }
+
+/* Arena labels: HP bars over their own figures (player left, boss right),
+   opaque name plates so spotlight/art never wash them out. */
+.boss-hp-wrap.player { text-align:left; }
+.boss-hp-wrap.boss { text-align:right; }
+.boss-hp-wrap > span { justify-self:start; padding:2px 8px; background:#111; color:#fffdf7;
+  border:2px solid #fffdf7; box-shadow:4px 4px 0 rgba(0,0,0,.6); line-height:1.15; }
+.boss-hp-wrap.boss > span { justify-self:end; }
+.player-hp i { margin-left:0; }
+.boss-hp-wrap.boss .boss-hp i { margin-left:auto; }
+.player-figure figcaption, .boss-figure strong { position:relative; z-index:3; display:block;
+  margin:8px auto 0; padding:4px 10px; background:#111; border:3px solid #fffdf7;
+  box-shadow:5px 5px 0 rgba(0,0,0,.65); color:#ffd23f; line-height:1.05; text-shadow:none; }
+.player-figure figcaption { font-family:"Bebas Neue",Impact,sans-serif; font-weight:400;
+  font-size:clamp(1.25rem,2.8vh,1.8rem); letter-spacing:.05em; }
+.boss-figure strong { font-size:clamp(1.35rem,3vh,2rem); }
+.boss-figure em { position:relative; z-index:3; display:block; margin-top:6px; padding:2px 8px;
+  background:rgba(17,17,17,.9); color:#fffdf7; font-weight:700; }
+.player-figure::after, .boss-figure::after { display:none; }
+/* VS badge below the VIVA VOCE blackboard lettering, above the question. */
+.boss-vs { top:14.5%; font-size:clamp(2.8rem,7vh,4.6rem); line-height:1; }
+.boss-question { margin-top:15dvh; }
+@media (max-width:700px) {
+  .boss-head { grid-template-columns:1fr 1fr; gap:10px; }
+  .boss-hp-wrap { font-size:.78rem; }
+  .boss-hp { height:16px; border-width:2px; }
+  .player-figure { left:1%; }
+  .boss-figure { right:1%; }
+  .player-figure figcaption { font-size:1.05rem; padding:3px 6px; }
+  .boss-figure strong { font-size:1.15rem; padding:3px 6px; }
+  .boss-figure em { display:none; }
+  .boss-vs { top:12.5%; font-size:2.4rem; }
+  .boss-question { margin-top:12.5dvh; }
+}
