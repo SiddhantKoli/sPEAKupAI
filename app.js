@@ -1859,29 +1859,29 @@ const BOSS_WIN_KEY = "speakup-boss-won-v1";
 function bossUnlocked() { try { return localStorage.getItem(BOSS_WIN_KEY) === "1"; } catch { return false; } }
 
 
-// Pixel splash fighters (assets/boss-pixel/*.png, 224x336 waist-up,
-// grid matched to the LPC reference pixel size on the cards).
-// Home tease: same pixel bosses darkened to silhouettes, red-eye hint.
+// LPC chibi bosses cropped to upper body (assets/boss-upper/*.png).
+// Home tease: same LPC bosses darkened to silhouettes, red-eye hint.
 function drawBossShadows() {
   const dark = { assistant: 0.32, professor: 0.18, external: 0.08 };
-  const srcs = { assistant: "assets/boss-pixel/boss-professor.png",
-    professor: "assets/boss-pixel/boss-professor.png",
-    external: "assets/boss-pixel/boss-external.png" };
+  const srcs = { assistant: "assets/boss-upper/boss-assistant.png",
+    professor: "assets/boss-upper/boss-professor.png",
+    external: "assets/boss-upper/boss-external.png" };
   (document.querySelectorAll?.("[data-boss-shadow]") || []).forEach((canvas) => {
     const level = canvas.dataset.bossShadow;
     const img = new Image();
     img.onload = () => {
-      canvas.width = 224; canvas.height = 336;
+      canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
       const ctx = canvas.getContext("2d");
       ctx.imageSmoothingEnabled = false;
       ctx.filter = `brightness(${dark[level] ?? 0.18}) saturate(.4)`;
-      ctx.drawImage(img, 0, 0, 224, 336);
+      ctx.drawImage(img, 0, 0);
       ctx.filter = "none";
+      const w = canvas.width, h = canvas.height;
       ctx.fillStyle = "rgba(255,59,87,.95)"; // red eyes hint
-      ctx.fillRect(93, 79, 12, 7); ctx.fillRect(121, 79, 12, 7);
+      ctx.fillRect(w * 0.34, h * 0.30, 5, 4); ctx.fillRect(w * 0.56, h * 0.30, 5, 4);
       if (level !== "assistant") { // faint red tie hint
         ctx.fillStyle = level === "external" ? "rgba(200,30,58,.9)" : "rgba(200,30,58,.55)";
-        ctx.fillRect(107, 135, 12, 42);
+        ctx.fillRect(w * 0.46, h * 0.55, 6, h * 0.30);
       }
     };
     img.src = srcs[level] || srcs.professor;
@@ -1907,6 +1907,7 @@ function renderCharSelect() {
     return `<button type="button" class="char-card${locked ? " locked" : ""}" role="radio"
       aria-checked="${state.presCharacter === c.id}" data-char="${c.id}" ${locked ? "aria-disabled=\"true\"" : ""}
       style="--char-aura:${c.palette.A}">
+      <span class="char-flame" aria-hidden="true"></span>
       <img class="char-sprite-img" src="${c.sprite}" alt="" aria-hidden="true">
       <span class="char-overlay">
       <strong>${locked ? "??????" : c.name}</strong>
