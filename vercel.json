@@ -136,6 +136,46 @@
     {
       "src": "assets/fonts/BebasNeue-Regular-latin.woff2",
       "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss/cap-crusader.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss/spin-rider.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss/nail-gunner.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss/quiet-killer.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss/string-fighter.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss/vampire-lord.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss/boss-assistant.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss/boss-professor.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss/boss-external.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss/CREDITS.txt",
+      "use": "@vercel/static"
     }
   ],
   "routes": [

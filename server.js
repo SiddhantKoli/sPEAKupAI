@@ -16,6 +16,7 @@ const types = {
   ".svg": "image/svg+xml",
   ".mp3": "audio/mpeg",
   ".webp": "image/webp",
+  ".txt": "text/plain; charset=utf-8",
   ".woff2": "font/woff2"
 };
 
@@ -56,7 +57,17 @@ const servableFiles = new Set([
   "coach/render.js",
   "coach/state.js",
   "coach/export.js",
-  "coach/coach.css"
+  "coach/coach.css",
+  "assets/boss/cap-crusader.png",
+  "assets/boss/spin-rider.png",
+  "assets/boss/nail-gunner.png",
+  "assets/boss/quiet-killer.png",
+  "assets/boss/string-fighter.png",
+  "assets/boss/vampire-lord.png",
+  "assets/boss/boss-assistant.png",
+  "assets/boss/boss-professor.png",
+  "assets/boss/boss-external.png",
+  "assets/boss/CREDITS.txt"
 ]);
 
 const server = http.createServer(handleRequest);
