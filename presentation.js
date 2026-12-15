@@ -66,7 +66,7 @@
       hp: 105, damage: 0.95, crit: 0.15, composure: 15, defense: 0.35,
       palette: { H:"#123c69", S:"#f2c29b", C:"#2f6bff", P:"#f2e6c9", A:"#7dd3fc", E:"#111111", W:"#fffdf7" } },
     { id: "vampire-lord", sprite: "assets/boss-pixel/vampire-lord.png", name: "Vampire Lord", ability: "「WORLD OF NIGHT」— time stop, final-boss aura",
-      hp: 120, damage: 1.2, crit: 0.3, composure: 10, defense: 0.2, heal: 6, locked: true,
+      hp: 120, damage: 1.2, crit: 0.3, composure: 10, defense: 0.2, heal: 6,
       palette: { H:"#f7d154", S:"#f7d7b5", C:"#8f1020", P:"#17130e", A:"#ff3b57", E:"#8f1020", W:"#fffdf7" } }
   ];
   // 16x22 pixel sprites. H hair S skin C clothes P pants A aura/accent W white E eyes.

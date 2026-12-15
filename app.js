@@ -1855,8 +1855,6 @@ function renderPresResult(result) {
 
 
 // ===== Character select + Boss Fight =====
-const BOSS_WIN_KEY = "speakup-boss-won-v1";
-function bossUnlocked() { try { return localStorage.getItem(BOSS_WIN_KEY) === "1"; } catch { return false; } }
 
 
 // Pixel splash fighters (assets/boss-pixel/*.png, 224x336 waist-up,
@@ -1899,28 +1897,24 @@ document.querySelector?.("#spriteCreditsBtn")?.addEventListener("click", async (
 function renderCharSelect() {
   const grid = document.querySelector("#charGrid");
   if (!grid || !window.SpeakUpPresentation) return;
-  const unlocked = bossUnlocked();
   try { state.presCharacter = localStorage.getItem("speakup-pres-character") || state.presCharacter; } catch { /* ignore */ }
   if (!state.presCharacter) state.presCharacter = "cap-crusader";
   grid.innerHTML = window.SpeakUpPresentation.CHARACTERS.map((c) => {
-    const locked = c.locked && !unlocked;
-    return `<button type="button" class="char-card${locked ? " locked" : ""}" role="radio"
-      aria-checked="${state.presCharacter === c.id}" data-char="${c.id}" ${locked ? "aria-disabled=\"true\"" : ""}
+    return `<button type="button" class="char-card" role="radio"
+      aria-checked="${state.presCharacter === c.id}" data-char="${c.id}"
       style="--char-aura:${c.palette.A}">
       <img class="char-sprite-img" src="${c.sprite}" alt="" aria-hidden="true">
       <span class="char-overlay">
-      <strong>${locked ? "??????" : c.name}</strong>
-      <span class="char-ability">${locked ? "Win one boss fight to unlock" : c.ability}</span>
+      <strong>${c.name}</strong>
+      <span class="char-ability">${c.ability}</span>
       <span class="char-stats"><span>HP ${c.hp}</span><span>DMG x${c.damage}</span>
       <span>CRIT ${Math.round(c.crit * 100)}%</span><span>COMPOSURE ${c.composure >= 0 ? "+" : ""}${c.composure}s</span></span>
       </span>
-      ${locked ? "<span class=\"char-lock\">🔒 WIN ONCE TO UNLOCK</span>" : ""}
     </button>`;
   }).join("");
   grid.querySelectorAll("[data-char]").forEach((card) => {
     card.addEventListener("click", () => {
       const c = window.SpeakUpPresentation.getCharacter(card.dataset.char);
-      if (c.locked && !bossUnlocked()) return;
       state.presCharacter = c.id;
       try { localStorage.setItem("speakup-pres-character", c.id); } catch { /* ignore */ }
       renderCharSelect();
@@ -2071,12 +2065,11 @@ function bossStrike() {
   const done = won || lost || fight.round >= fight.questions.length;
   if (done) {
     const victory = won || (!lost && fight.bossHp < fight.bossMax * 0.45);
-    if (victory) { try { localStorage.setItem(BOSS_WIN_KEY, "1"); } catch { /* ignore */ } }
     setTimeout(() => {
       $("#bossEnd").hidden = false;
       $("#bossEndTitle").textContent = victory ? "TO BE CONTINUED →" : "DEFEATED";
       $("#bossEndBody").textContent = victory
-        ? `Boss defeated as ${fight.character.name}. Vampire Lord ${bossUnlocked() ? "unlocked" : ""}. ゴゴゴ…`
+        ? `Boss defeated as ${fight.character.name}. ゴゴゴ…`
         : `The ${fight.level.name} wins. Questions that killed you: ${fight.kills.join(" | ") || "time itself"}`;
     }, 1300);
   } else {

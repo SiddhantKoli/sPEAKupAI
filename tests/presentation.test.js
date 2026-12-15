@@ -73,7 +73,7 @@ test("character roster six archetypes, stats affect fight", () => {
   assert.equal(P.CHARACTERS.length, 6);
   assert.deepEqual(P.CHARACTERS.map((c) => c.id),
     ["cap-crusader", "spin-rider", "nail-gunner", "quiet-killer", "string-fighter", "vampire-lord"]);
-  assert.equal(P.getCharacter("vampire-lord").locked, true);
+  assert.ok(!P.getCharacter("vampire-lord").locked, "vampire lord unlocked");
   P.CHARACTERS.forEach((c) => {
     const rows = P.characterSprite(c.id);
     assert.equal(rows.length, 22);
