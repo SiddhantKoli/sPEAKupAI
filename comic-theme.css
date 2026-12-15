@@ -2028,3 +2028,9 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   .player-figure img.boss-sprite-img { height:38dvh; }
   .boss-figure img.boss-sprite-img { height:42dvh; }
 }
+@media (max-width:700px) {
+  .player-figure { left:-16%; }
+  .boss-figure { right:-16%; }
+  .player-figure img.boss-sprite-img { height:30dvh; }
+  .boss-figure img.boss-sprite-img { height:33dvh; }
+}
