@@ -46,7 +46,7 @@
 
 
   // Character roster: pixelated menacing fighters (assets/boss-pixel/*.png,
-  // 96x144 waist-up splash pixel art via tools/pixelate-boss.py), JoJo-flavoured
+  // 224x336 waist-up splash pixel art via tools/pixelate-boss.py), JoJo-flavoured
   // dramatic poses / stand-like auras / menacing homage only.
   // Stats genuinely drive boss mechanics.
   const CHARACTERS = [

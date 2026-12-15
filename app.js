@@ -1859,7 +1859,8 @@ const BOSS_WIN_KEY = "speakup-boss-won-v1";
 function bossUnlocked() { try { return localStorage.getItem(BOSS_WIN_KEY) === "1"; } catch { return false; } }
 
 
-// Pixel splash fighters (assets/boss-pixel/*.png, 96x144 waist-up).
+// Pixel splash fighters (assets/boss-pixel/*.png, 224x336 waist-up,
+// grid matched to the LPC reference pixel size on the cards).
 // Home tease: same pixel bosses darkened to silhouettes, red-eye hint.
 function drawBossShadows() {
   const dark = { assistant: 0.32, professor: 0.18, external: 0.08 };
@@ -1870,17 +1871,17 @@ function drawBossShadows() {
     const level = canvas.dataset.bossShadow;
     const img = new Image();
     img.onload = () => {
-      canvas.width = 96; canvas.height = 144;
+      canvas.width = 224; canvas.height = 336;
       const ctx = canvas.getContext("2d");
       ctx.imageSmoothingEnabled = false;
       ctx.filter = `brightness(${dark[level] ?? 0.18}) saturate(.4)`;
-      ctx.drawImage(img, 0, 0, 96, 144);
+      ctx.drawImage(img, 0, 0, 224, 336);
       ctx.filter = "none";
       ctx.fillStyle = "rgba(255,59,87,.95)"; // red eyes hint
-      ctx.fillRect(40, 34, 5, 3); ctx.fillRect(52, 34, 5, 3);
+      ctx.fillRect(93, 79, 12, 7); ctx.fillRect(121, 79, 12, 7);
       if (level !== "assistant") { // faint red tie hint
         ctx.fillStyle = level === "external" ? "rgba(200,30,58,.9)" : "rgba(200,30,58,.55)";
-        ctx.fillRect(46, 58, 5, 18);
+        ctx.fillRect(107, 135, 12, 42);
       }
     };
     img.src = srcs[level] || srcs.professor;
