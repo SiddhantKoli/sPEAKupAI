@@ -1958,6 +1958,168 @@ function beginStorySession(fixed) {
 }
 
 // ==========================================
+// Presentation mode: upload slides / practice topics, notes per
+// slide, presenting stage, slide-aware rubric, Boss Fight Q&A.
+// Deck + notes persist locally; only slide text/notes/transcript
+// go to the AI judge at scoring.
+// ==========================================
+const PRES_DECK_KEY = "speakup-pres-deck-v1";
+
+function setPresPath(path) {
+  state.presPath = path === "topics" ? "topics" : "slides";
+  selectChoice("[data-pres-path]", "data-pres-path", state.presPath);
+  if (el.presUpload) el.presUpload.hidden = state.presPath !== "slides";
+  if (el.presTopics) el.presTopics.hidden = state.presPath !== "topics";
+}
+function setPresFormat(format) {
+  state.presFormat = window.SpeakUpPresentation?.getFormat(format).id || "pitch";
+  selectChoice("[data-pres-format]", "data-pres-format", state.presFormat);
+}
+function setPresTarget(target) {
+  const value = Number(target);
+  state.presTarget = [180, 300, 600].includes(value) ? value : 180;
+  selectChoice("[data-pres-target]", "data-pres-target", String(state.presTarget));
+}
+function setPresBoss(level) {
+  state.presBossLevel = window.SpeakUpPresentation?.getBossLevel(level).id || "professor";
+  selectChoice("[data-pres-boss]", "data-pres-boss", state.presBossLevel);
+}
+
+function savePresDeck() {
+  try {
+    if (!state.presDeck) { localStorage.removeItem(PRES_DECK_KEY); return; }
+    const slim = { name: state.presDeck.name, slides: state.presDeck.slides.map((s) => ({
+      text: (s.text || "").slice(0, 4000), notes: (s.notes || "").slice(0, 2000),
+      image: s.image && s.image.length < 350000 ? s.image : null })) };
+    localStorage.setItem(PRES_DECK_KEY, JSON.stringify(slim));
+  } catch { /* deck too large for localStorage; session-only */ }
+}
+function loadPresDeck() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PRES_DECK_KEY) || "null");
+    if (saved?.slides?.length) { state.presDeck = saved; renderPresNotes(); }
+  } catch { /* ignore corrupt deck */ }
+}
+
+function renderPresNotes() {
+  const deck = state.presDeck;
+  if (!el.presNotes || !el.presNotesList) return;
+  el.presNotes.hidden = !deck?.slides?.length;
+  if (!deck?.slides?.length) return;
+  if (el.presDropTitle) el.presDropTitle.textContent = `${deck.name} — ${deck.slides.length} slides loaded. Drop to replace.`;
+  el.presNotesList.innerHTML = deck.slides.map((slide, i) => `
+    <div class="pres-note-row">
+      <div class="pres-note-slide">${slide.image
+        ? `<img src="${slide.image}" alt="Slide ${i + 1}">`
+        : escapeHtml((slide.text || `Slide ${i + 1}`).slice(0, 140))}<strong>Slide ${i + 1}</strong></div>
+      <textarea data-pres-note="${i}" placeholder="Talking points for slide ${i + 1}…" aria-label="Notes for slide ${i + 1}">${escapeHtml(slide.notes || "")}</textarea>
+    </div>`).join("");
+  el.presNotesList.querySelectorAll("[data-pres-note]").forEach((box) => {
+    box.addEventListener("input", () => {
+      deck.slides[Number(box.dataset.presNote)].notes = box.value;
+      savePresDeck();
+    });
+  });
+}
+
+async function parsePresPdf(file) {
+  // pdf.js loads on demand from CDN only when a PDF is uploaded;
+  // the rest of the app stays offline-capable.
+  if (!window.pdfjsLib) {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+      script.onload = resolve; script.onerror = () => reject(new Error("PDF engine couldn't load — check connection, or export slides as images."));
+      document.head.appendChild(script);
+    });
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
+  const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const slides = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    const viewport = page.getViewport({ scale: 1.4 });
+    const canvas = document.createElement("canvas");
+    canvas.width = viewport.width; canvas.height = viewport.height;
+    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+    const textContent = await page.getTextContent();
+    slides.push({ text: textContent.items.map((i) => i.str).join(" "), notes: "",
+      image: canvas.toDataURL("image/jpeg", 0.72) });
+  }
+  return slides;
+}
+
+async function handlePresFiles(files) {
+  const list = [...(files || [])];
+  if (!list.length) return;
+  const status = (msg) => { if (el.presUploadStatus) el.presUploadStatus.textContent = msg; };
+  try {
+    status("Reading your slides…");
+    let slides = [];
+    const first = list[0];
+    if (/\.pdf$/i.test(first.name) || first.type === "application/pdf") {
+      slides = await parsePresPdf(first);
+    } else if (/\.pptx$/i.test(first.name)) {
+      slides = await window.SpeakUpPresentation.parsePptx(await first.arrayBuffer());
+      status("PPTX imported: slide text + speaker notes. Layout renders as text cards — PDF renders exact.");
+    } else if (list.every((f) => f.type.startsWith("image/"))) {
+      slides = await Promise.all(list.map((f) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve({ text: f.name.replace(/\.[^.]+$/, ""), notes: "", image: reader.result });
+        reader.onerror = reject; reader.readAsDataURL(f);
+      })));
+    } else {
+      status("Upload a PDF, a PPTX, or slide images.");
+      return;
+    }
+    if (!slides.length) { status("No slides found in that file."); return; }
+    state.presDeck = { name: first.name, slides: slides.slice(0, 60) };
+    savePresDeck();
+    renderPresNotes();
+    if (!/PPTX imported/.test(el.presUploadStatus?.textContent || "")) {
+      status(`${slides.length} slides ready. Add notes, then present.`);
+    }
+  } catch (error) {
+    status(error.message || "Couldn't read that file.");
+  }
+}
+
+function buildPresChallenge() {
+  const pres = window.SpeakUpPresentation;
+  if (state.presPath === "slides") {
+    const deck = state.presDeck;
+    const title = (deck.slides[0]?.text || deck.name || "My presentation").split(/\n|\./)[0].slice(0, 90);
+    return {
+      mode: "presentation", difficulty: "Presentation", duration: state.presTarget,
+      text: `Present: ${title}`, label: "Presentation · Your slides",
+      presentation: { path: "slides", format: "slides", deckName: deck.name,
+        bossLevel: state.presBossLevel,
+        slides: deck.slides.map((s) => ({ text: (s.text || "").slice(0, 1500), notes: s.notes || "" })) }
+    };
+  }
+  const fmt = pres.getFormat(state.presFormat);
+  return {
+    mode: "presentation", difficulty: "Presentation", duration: state.presTarget,
+    text: pick(pres.PROMPTS[fmt.id]), label: fmt.label,
+    presentation: { path: "topics", format: fmt.id, bossLevel: state.presBossLevel, slides: [] }
+  };
+}
+
+function beginPresSession() {
+  if (!window.SpeakUpPresentation) {
+    if (el.presSetupStatus) el.presSetupStatus.textContent = "Presentation mode couldn't load — reload and try again.";
+    return;
+  }
+  if (state.presPath === "slides" && !state.presDeck?.slides?.length) {
+    if (el.presSetupStatus) el.presSetupStatus.textContent = "Upload your slides first — or switch to Practice topics.";
+    return;
+  }
+  state.presChallenge = buildPresChallenge();
+  beginSession();
+}
+
+// ==========================================
 // Daily plan
 // ==========================================
 // Today's plan is deterministic per calendar date (see packs.js): the same
