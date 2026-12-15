@@ -1127,6 +1127,106 @@ function hideStoryLive() {
   if (el.storyTwistCard) el.storyTwistCard.hidden = true;
 }
 
+
+function presSlides() {
+  return state.challenge?.presentation?.slides || [];
+}
+function hidePresLive() { if (el.presStage) el.presStage.hidden = true; }
+function showPresLive() {
+  const round = state.presRound;
+  if (!round || state.challenge?.mode !== "presentation") { hidePresLive(); return; }
+  if (el.presStage) el.presStage.hidden = false;
+  round.roundStartedAt = Date.now();
+  round.slideStartedAt = Date.now();
+  renderPresSlide();
+  updatePresLive();
+}
+function renderPresSlide() {
+  const round = state.presRound;
+  if (!round) return;
+  const slides = presSlides();
+  const isSlides = round.path === "slides" && slides.length;
+  if (el.presPhase) el.presPhase.hidden = Boolean(isSlides);
+  const deckSlide = state.presDeck?.slides?.[round.slideIndex];
+  const slide = slides[round.slideIndex];
+  if (el.presSlideImg) {
+    const img = deckSlide?.image || null;
+    el.presSlideImg.hidden = !img;
+    if (img) el.presSlideImg.src = img;
+  }
+  if (el.presSlideText) {
+    el.presSlideText.hidden = Boolean(deckSlide?.image);
+    el.presSlideText.textContent = isSlides
+      ? (slide?.text || `Slide ${round.slideIndex + 1}`)
+      : state.challenge.text;
+  }
+  if (el.presSlideCount) el.presSlideCount.textContent = isSlides
+    ? `${round.slideIndex + 1} / ${slides.length}` : window.SpeakUpPresentation.getFormat(state.challenge.presentation.format).name;
+  if (el.presLiveNotes) {
+    const notes = slide?.notes || "";
+    el.presLiveNotes.hidden = !round.notesVisible || !notes;
+    el.presLiveNotes.textContent = notes ? `Notes: ${notes}` : "";
+  }
+  if (el.presPrev) el.presPrev.disabled = round.slideIndex <= 0;
+  if (el.presNext) el.presNext.disabled = !isSlides || round.slideIndex >= slides.length - 1;
+}
+function presGoSlide(delta) {
+  const round = state.presRound;
+  const slides = presSlides();
+  if (!round || !slides.length) return;
+  const now = Date.now();
+  round.slideSeconds[round.slideIndex] = (round.slideSeconds[round.slideIndex] || 0)
+    + Math.round((now - round.slideStartedAt) / 1000);
+  round.slideTranscriptAt[round.slideIndex] = String(transcriptTarget().value || "").length;
+  round.slideIndex = Math.max(0, Math.min(slides.length - 1, round.slideIndex + delta));
+  round.slideStartedAt = now;
+  renderPresSlide();
+  updatePresLive();
+}
+function updatePresLive() {
+  const round = state.presRound;
+  if (!round || state.challenge?.mode !== "presentation") return;
+  const pres = window.SpeakUpPresentation;
+  const elapsed = Math.round((Date.now() - round.roundStartedAt) / 1000);
+  const slideElapsed = Math.round((Date.now() - round.slideStartedAt) / 1000);
+  if (el.presSlideTime) el.presSlideTime.textContent = `Slide ${formatTime(slideElapsed)}`;
+  const slides = presSlides();
+  if (el.presPace && pres) {
+    const pace = pres.paceState(elapsed, state.challenge.duration, round.slideIndex, Math.max(slides.length, 4));
+    el.presPace.textContent = pace.label;
+    el.presPace.className = `pres-pace ${pace.state === "on" ? "" : pace.state}`;
+  }
+  if (round.path === "topics") {
+    const fraction = Math.min(1, elapsed / Math.max(state.challenge.duration, 1));
+    const phase = Math.min(3, Math.floor(fraction * 4));
+    document.querySelectorAll("[data-pres-phase]").forEach((label) => {
+      label.classList.toggle("is-active", Number(label.dataset.presPhase) === phase);
+    });
+  }
+  // Voice "next slide" from live transcript, debounced.
+  if (round.path === "slides" && !state.typedOnly) {
+    const heard = String(transcriptTarget().value || "").toLowerCase();
+    const tail = heard.slice(-40);
+    if (/\bnext slide\b/.test(tail) && Date.now() - round.lastNextAt > 4000) {
+      round.lastNextAt = Date.now();
+      presGoSlide(1);
+    }
+  }
+}
+function presSlideSegments(transcript) {
+  const round = state.presRound;
+  const slides = presSlides();
+  if (!slides.length) return [];
+  const marks = round?.slideTranscriptAt || [];
+  return slides.map((slide, i) => {
+    const start = i === 0 ? 0 : (marks[i - 1] || 0);
+    const end = marks[i] ?? transcript.length;
+    const seconds = (round?.slideSeconds?.[i] || 0)
+      + (round && i === round.slideIndex ? Math.round((Date.now() - round.slideStartedAt) / 1000) : 0);
+    return { ...slide, seconds, spoken: transcript.slice(start, Math.max(start, end)) };
+  });
+}
+
 function showStoryLive() {
   const round = state.storyRound;
   if (!round || state.challenge?.mode !== "story") {
@@ -2569,6 +2669,7 @@ function beginTypedSession() {
   // pace meter is replaced by a typed note (see updateDrillLive).
   showStoryLive();
   showPresLive();
+  showPresLive();
   if (state.drill) {
     showDrillLive();
     if (el.typedTranscript) {
@@ -2913,6 +3014,7 @@ function runTumbler() {
   const challenge = state.challenge;
   const pack = challenge.packId ? window.SpeakUpPacks?.getPack(challenge.packId) : null;
   const pool = state.drill ? [...state.drill.prompts]
+    : challenge.mode === "presentation" ? [challenge.text]
     : challenge.storyPool?.length ? [...challenge.storyPool]
     : pack ? [...pack.prompts]
     : [...prompts[challenge.mode][effectiveDifficulty()]];
@@ -3024,6 +3126,7 @@ async function beginSpeaking() {
   showPage("speaking");
   setTopicDisplays(state.challenge.text);
   showStoryLive();
+  showPresLive();
   showDrillLive();
   showLiveCoach();
   await startRecording();
@@ -3328,6 +3431,7 @@ function startTimer() {
     if (timerTarget) timerTarget.textContent = formatTime(Math.max(state.remaining, 0));
     if (state.drill) updateDrillLive();
     if (state.storyRound) updateStoryLive();
+    if (state.presRound) updatePresLive();
     if (state.liveCoach?.active) updateLiveCoach();
     if (interviewRecording && state.remaining <= 10 && el.roomRecordingLabel) {
       el.roomRecordingLabel.textContent = `${Math.max(0, state.remaining)} SECONDS LEFT · RECORDING`;
