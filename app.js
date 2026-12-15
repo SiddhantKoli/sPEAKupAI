@@ -270,7 +270,7 @@ const STREAK_AGGREGATES_KEY = "speakup-streak-aggregates-v1";
 const STREAK_AGGREGATES_BACKUP_KEY = "speakup-streak-aggregates-backup-v1";
 // Defined up here (not with SCORE_LABELS) because loadHistory() runs during
 // state initialisation, before later const declarations are evaluated.
-const KNOWN_SCORE_KEYS = ["content", "relevance", "coherence", "vocabulary", "fluency", "structure", "argument", "accuracy", "depth", "reasoning", "clarity", "hook", "arc", "detail", "payoff"];
+const KNOWN_SCORE_KEYS = ["content", "relevance", "coherence", "vocabulary", "fluency", "structure", "argument", "accuracy", "depth", "reasoning", "clarity", "hook", "arc", "detail", "payoff", "slideFlow", "timing", "takeaway"];
 const THEME_KEY = "speakup-theme";
 const INTERVIEW_DRAFT_KEY = "speakup-interview-draft";
 const BUILT_RESUME_KEY = "speakup-built-resume-v1";
@@ -1794,6 +1794,62 @@ function attachStoryFeedback(result, transcript) {
   if (!aiStory) {
     result.overall = round1((scores.hook + scores.arc + scores.detail + scores.payoff) / 4);
   }
+}
+
+
+function attachPresFeedback(result, transcript, duration) {
+  const challenge = result.challenge || state.challenge;
+  if (challenge?.mode !== "presentation" || !window.SpeakUpPresentation) return;
+  const segments = presSlideSegments(transcript);
+  const local = window.SpeakUpPresentation.scorePresentationLocally({
+    transcript, slides: segments,
+    targetSeconds: challenge.duration, durationSeconds: duration
+  });
+  const ai = result.scores || {};
+  const keys = ["hook", "slideFlow", "clarity", "timing", "takeaway"];
+  const aiPres = keys.every((key) => Number.isFinite(Number(ai[key])));
+  const scores = aiPres
+    ? Object.fromEntries(keys.map((key) => [key, Number(ai[key])]))
+    : local.scores;
+  result.presentation = {
+    path: challenge.presentation?.path || "topics",
+    format: challenge.presentation?.format || "pitch",
+    bossLevel: challenge.presentation?.bossLevel || "professor",
+    deckName: challenge.presentation?.deckName || null,
+    scores, source: aiPres ? (result.provider || "api") : "local",
+    coverage: local.coverage, reading: local.reading, rambling: local.rambling,
+    fix: local.fix,
+    slides: segments.map((s) => ({ text: (s.text || "").slice(0, 600), notes: s.notes || "",
+      seconds: s.seconds || 0, spoken: (s.spoken || "").slice(0, 1200) }))
+  };
+  result.scores = { ...scores, fluency: Number.isFinite(Number(ai.fluency)) ? Number(ai.fluency) : scores.clarity };
+  if (!aiPres) result.overall = round1(keys.reduce((sum, k) => sum + scores[k], 0) / keys.length);
+}
+
+function renderPresResult(result) {
+  if (!el.presResult) return;
+  const pres = result.presentation;
+  if (!pres) { el.presResult.hidden = true; return; }
+  el.presResult.hidden = false;
+  const sourceLabel = pres.source === "local"
+    ? "Local scoring — presentation heuristics, no AI ran"
+    : `Scored by ${labelForProvider(pres.source)} — presentation rubric`;
+  const extras = [];
+  if (pres.coverage?.total) extras.push(`Notes covered ${pres.coverage.covered}/${pres.coverage.total}`);
+  if (pres.reading?.length) extras.push(`Reading slides aloud: ${pres.reading.map((r) => r.slide).join(", ")}`);
+  if (el.presResultSource) el.presResultSource.textContent = [sourceLabel, ...extras].join(" · ");
+  if (el.presRubricGrid) el.presRubricGrid.innerHTML = rubricItemsHtml(pres.scores);
+  if (el.presSlideReport) {
+    el.presSlideReport.innerHTML = (pres.slides || []).map((slide, i) => {
+      const warn = pres.rambling?.includes(i + 1) || pres.reading?.some((r) => r.slide === i + 1);
+      const note = pres.coverage?.items?.find((n) => n.slide === i + 1);
+      return `<article class="${warn ? "warn" : ""}">Slide ${i + 1} · ${slide.seconds || 0}s`
+        + `${pres.rambling?.includes(i + 1) ? " · rambling here" : ""}`
+        + `${pres.reading?.some((r) => r.slide === i + 1) ? " · mostly reading the slide" : ""}`
+        + `${note ? ` · notes ${note.covered ? "covered ✓" : "missed ✗"}` : ""}</article>`;
+    }).join("");
+  }
+  if (el.presResultFix) el.presResultFix.textContent = pres.fix ? `One fix: ${pres.fix}` : "";
 }
 
 function renderStoryResult(result) {
@@ -3953,6 +4009,7 @@ async function evaluateCurrentSpeech() {
 
     attachDrillFeedback(finalResult, transcript, duration, wasTyped);
     attachStoryFeedback(finalResult, transcript);
+    attachPresFeedback(finalResult, transcript, duration);
     attachLiveCoachFeedback(finalResult);
     saveAttempt(finalResult);
     renderProgress();
@@ -3975,6 +4032,7 @@ function completeLocalEvaluation(transcript, duration, message, isTyped) {
   localResult.provider = "local";
   attachDrillFeedback(localResult, transcript, duration, isTyped);
   attachStoryFeedback(localResult, transcript);
+  attachPresFeedback(localResult, transcript, duration);
   attachLiveCoachFeedback(localResult);
   saveAttempt(localResult);
   renderProgress();
@@ -4240,8 +4298,9 @@ function renderResult(result) {
     : "I could not assess this attempt because the transcript contained no usable speech. Check your microphone and record a short test before trying again.";
   renderDrillResult(result);
   renderStoryResult(result);
+  renderPresResult(result);
   const rubricSection = el.rubricGrid.closest(".report-rubric");
-  if (rubricSection) rubricSection.hidden = Boolean(result.story);
+  if (rubricSection) rubricSection.hidden = Boolean(result.story || result.presentation);
   renderDeepAnalysis(result);
   renderLiveCoachResult(result);
   renderNextRep(result, hasSpeech && hasScore);
@@ -4619,6 +4678,44 @@ function normalizeHistoryItem(item, index = 0) {
     };
     delete normalized.challenge.storyPool;
   } else delete normalized.story;
+  if (item.presentation && typeof item.presentation === "object") {
+    const presScores = {};
+    ["hook", "slideFlow", "clarity", "timing", "takeaway"].forEach((key) => {
+      const value = cleanNumber(item.presentation.scores?.[key], 0, 10);
+      if (value != null) presScores[key] = Math.round(value * 10) / 10;
+    });
+    normalized.presentation = {
+      path: String(item.presentation.path || "topics").slice(0, 30),
+      format: String(item.presentation.format || "pitch").slice(0, 30),
+      bossLevel: String(item.presentation.bossLevel || "professor").slice(0, 30),
+      deckName: typeof item.presentation.deckName === "string" ? item.presentation.deckName.slice(0, 200) : null,
+      scores: presScores,
+      source: String(item.presentation.source || "local").slice(0, 50),
+      fix: String(item.presentation.fix || "").slice(0, 500),
+      coverage: item.presentation.coverage && typeof item.presentation.coverage === "object"
+        ? { covered: cleanNumber(item.presentation.coverage.covered, 0, 100) || 0,
+            total: cleanNumber(item.presentation.coverage.total, 0, 100) || 0,
+            percent: cleanNumber(item.presentation.coverage.percent, 0, 100),
+            items: (Array.isArray(item.presentation.coverage.items) ? item.presentation.coverage.items : [])
+              .slice(0, 60).map((n) => ({ slide: cleanNumber(n?.slide, 1, 100) || 1,
+                text: String(n?.text || "").slice(0, 500), covered: Boolean(n?.covered) })) }
+        : null,
+      reading: (Array.isArray(item.presentation.reading) ? item.presentation.reading : [])
+        .slice(0, 60).map((r) => ({ slide: cleanNumber(r?.slide, 1, 100) || 1 })),
+      rambling: (Array.isArray(item.presentation.rambling) ? item.presentation.rambling : [])
+        .slice(0, 60).map((n) => cleanNumber(n, 1, 100)).filter(Boolean),
+      slides: (Array.isArray(item.presentation.slides) ? item.presentation.slides : [])
+        .slice(0, 60).map((sl) => ({ text: String(sl?.text || "").slice(0, 600),
+          notes: String(sl?.notes || "").slice(0, 1000),
+          seconds: cleanNumber(sl?.seconds, 0, 3600) || 0,
+          spoken: String(sl?.spoken || "").slice(0, 1200) }))
+    };
+    normalized.challenge.presentation = {
+      path: normalized.presentation.path, format: normalized.presentation.format,
+      bossLevel: normalized.presentation.bossLevel, deckName: normalized.presentation.deckName,
+      slides: normalized.presentation.slides.map((sl) => ({ text: sl.text, notes: sl.notes }))
+    };
+  } else delete normalized.presentation;
   if (item.liveCoach && typeof item.liveCoach === "object") {
     normalized.liveCoach = {
       enabled: Boolean(item.liveCoach.enabled),
