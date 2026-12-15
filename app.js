@@ -1868,19 +1868,19 @@ function drawBossShadows() {
     const level = canvas.dataset.bossShadow;
     const img = new Image();
     img.onload = () => {
-      canvas.width = 64; canvas.height = 64;
+      canvas.width = 128; canvas.height = 128;
       const ctx = canvas.getContext("2d");
-      ctx.clearRect(0, 0, 64, 64);
+      ctx.clearRect(0, 0, 128, 128);
       ctx.drawImage(img, 0, 0);
       ctx.globalCompositeOperation = "source-in";
       ctx.fillStyle = shades[level] || shades.professor;
-      ctx.fillRect(0, 0, 64, 64);
+      ctx.fillRect(0, 0, 128, 128);
       ctx.globalCompositeOperation = "source-over";
       ctx.fillStyle = "rgba(255,59,87,.95)"; // red eyes hint
-      ctx.fillRect(27, 25, 3, 2); ctx.fillRect(35, 25, 3, 2);
+      ctx.fillRect(52, 52, 6, 4); ctx.fillRect(70, 52, 6, 4);
       if (level !== "assistant") { // faint red tie hint
         ctx.fillStyle = level === "external" ? "rgba(200,30,58,.9)" : "rgba(200,30,58,.55)";
-        ctx.fillRect(31, 36, 3, 10);
+        ctx.fillRect(61, 74, 6, 20);
       }
     };
     img.src = `assets/boss/boss-${level}.png`;

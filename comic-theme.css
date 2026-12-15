@@ -2010,7 +2010,7 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   .pres-kicker { font-size:.58rem; letter-spacing:.08em; line-height:1.35; }
 }
 
-/* LPC sprite images (64x64, pixel-perfect) */
+/* LPC sprite images (128x128 detailed, pixel-perfect) */
 .char-stand img.char-sprite-img { position:relative; height:min(25dvh,190px); max-width:94%; aspect-ratio:1; image-rendering:pixelated;
   filter:drop-shadow(6px 6px 0 rgba(0,0,0,.55)); }
 .char-card.locked .char-stand img.char-sprite-img { filter:brightness(.18) grayscale(.6) drop-shadow(6px 6px 0 #000); }
