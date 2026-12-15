@@ -138,39 +138,35 @@
       "use": "@vercel/static"
     },
     {
-      "src": "assets/boss-upper/cap-crusader.png",
+      "src": "assets/boss-pose2/cap.webp",
       "use": "@vercel/static"
     },
     {
-      "src": "assets/boss-upper/spin-rider.png",
+      "src": "assets/boss-pose2/spin.webp",
       "use": "@vercel/static"
     },
     {
-      "src": "assets/boss-upper/nail-gunner.png",
+      "src": "assets/boss-pose2/nail.webp",
       "use": "@vercel/static"
     },
     {
-      "src": "assets/boss-upper/quiet-killer.png",
+      "src": "assets/boss-pose2/quiet.webp",
       "use": "@vercel/static"
     },
     {
-      "src": "assets/boss-upper/string-fighter.png",
+      "src": "assets/boss-pose2/string.webp",
       "use": "@vercel/static"
     },
     {
-      "src": "assets/boss-upper/vampire-lord.png",
+      "src": "assets/boss-pose2/vampire.webp",
       "use": "@vercel/static"
     },
     {
-      "src": "assets/boss-upper/boss-assistant.png",
+      "src": "assets/boss-pose/professor.webp",
       "use": "@vercel/static"
     },
     {
-      "src": "assets/boss-upper/boss-professor.png",
-      "use": "@vercel/static"
-    },
-    {
-      "src": "assets/boss-upper/boss-external.png",
+      "src": "assets/boss-pose/external.webp",
       "use": "@vercel/static"
     },
     {
