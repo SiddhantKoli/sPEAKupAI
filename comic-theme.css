@@ -2134,3 +2134,19 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   .boss-hp-wrap { font-size:.78rem; }
   .boss-hp { height:16px; border-width:2px; }
 }
+.player-figure figcaption, .boss-figure strong { position:relative; z-index:3; display:block;
+  margin:8px auto 0; padding:4px 10px; background:#111; border:3px solid #fffdf7;
+  box-shadow:5px 5px 0 rgba(0,0,0,.65); color:#ffd23f; line-height:1.05; text-shadow:none; }
+.player-figure figcaption { font-family:"Bebas Neue",Impact,sans-serif; font-weight:400;
+  font-size:clamp(1.25rem,2.8vh,1.8rem); letter-spacing:.05em; }
+.boss-figure strong { font-size:clamp(1.35rem,3vh,2rem); }
+.boss-figure em { position:relative; z-index:3; display:block; margin-top:6px; padding:2px 8px;
+  background:rgba(17,17,17,.9); color:#fffdf7; font-weight:700; }
+.player-figure::after, .boss-figure::after { display:none; }
+@media (max-width:700px) {
+  .player-figure { left:1%; }
+  .boss-figure { right:1%; }
+  .player-figure figcaption { font-size:1.05rem; padding:3px 6px; }
+  .boss-figure strong { font-size:1.15rem; padding:3px 6px; }
+  .boss-figure em { font-size:.78rem; }
+}
