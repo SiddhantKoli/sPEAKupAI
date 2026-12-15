@@ -644,18 +644,45 @@
       <section class="screen boss-screen" id="bossFight" data-page="bossFight" aria-label="Boss fight">
         <span class="boss-menacing" aria-hidden="true">ゴゴゴゴゴゴゴゴ</span>
         <div class="boss-arena" id="bossArena">
+          <div class="boss-bg" aria-hidden="true">
+            <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice">
+              <rect width="1200" height="700" fill="#241d16"/>
+              <rect x="330" y="60" width="540" height="300" fill="#1d2b24" stroke="#6b5233" stroke-width="14"/>
+              <text x="600" y="150" text-anchor="middle" fill="#9fb8a8" font-family="monospace" font-size="34">VIVA VOCE</text>
+              <text x="600" y="205" text-anchor="middle" fill="#7d9687" font-family="monospace" font-size="22">defend every slide · no reading · eye contact</text>
+              <path d="M380 270 q60 -18 120 0 t120 0 t120 0" stroke="#7d9687" fill="none" stroke-width="3"/>
+              <path d="M400 310 h180 M640 310 h160" stroke="#5f7a6a" stroke-width="3"/>
+              <g fill="#3a4a55" stroke="#14100c" stroke-width="6">
+                <rect x="40" y="70" width="180" height="260"/><rect x="980" y="70" width="180" height="260"/>
+              </g>
+              <path d="M130 70 v260 M40 200 h180 M1070 70 v260 M980 200 h180" stroke="#14100c" stroke-width="6"/>
+              <polygon points="60,330 240,330 520,700 180,700" fill="rgba(255,230,160,.10)"/>
+              <polygon points="960,330 1140,330 1020,700 680,700" fill="rgba(255,230,160,.08)"/>
+              <g><rect x="270" y="0" width="90" height="150" fill="#5c1f28"/><text x="315" y="90" text-anchor="middle" fill="#c9a24d" font-size="44" font-weight="bold">ゴ</text></g>
+              <g><rect x="840" y="0" width="90" height="150" fill="#1f335c"/><text x="885" y="90" text-anchor="middle" fill="#c9a24d" font-size="44" font-weight="bold">ゴ</text></g>
+              <polygon points="0,470 1200,470 1200,700 0,700" fill="#2e2118"/>
+              <path d="M0 520 h1200 M0 590 h1200 M200 470 L60 700 M450 470 L400 700 M750 470 L800 700 M1000 470 L1140 700" stroke="#1c140d" stroke-width="5"/>
+              <g fill="#171008">
+                <path d="M60 640 h210 l-18 -46 h-174 z"/><path d="M930 640 h210 l-18 -46 h-174 z"/>
+                <path d="M330 672 h180 l-14 -38 h-152 z"/><path d="M690 672 h180 l-14 -38 h-152 z"/>
+              </g>
+              <text x="600" y="440" text-anchor="middle" fill="rgba(201,162,77,.35)" font-size="54" font-weight="bold" letter-spacing="18">ゴゴゴゴゴ</text>
+            </svg>
+          </div>
+
           <div class="boss-head">
             <div class="boss-hp-wrap"><span id="bossName">PROFESSOR</span><div class="boss-hp"><i id="bossHpFill"></i></div><span id="bossHpText"></span></div>
             <div class="boss-hp-wrap player"><span>YOU</span><div class="boss-hp player-hp"><i id="playerHpFill"></i></div><span id="playerHpText"></span></div>
           </div>
           <div class="boss-figure" id="bossFigure" aria-hidden="true">
-            <span class="boss-aura"></span><strong id="bossFigureName">PROFESSOR</strong>
-            <span class="boss-eyes">◉&nbsp;&nbsp;◉</span><span class="boss-mouth">━━━</span>
+            <span class="boss-aura"></span>
+            <canvas id="bossCanvas" width="32" height="48" aria-label="Professor boss pixel sprite"></canvas>
+            <strong id="bossFigureName">PROFESSOR</strong><em>“Defend slide four.”</em>
           </div>
           <div class="boss-versus">
             <figure class="player-figure" id="playerFigure">
               <span class="player-aura" aria-hidden="true"></span>
-              <canvas id="playerCanvas" width="16" height="22" aria-label="Your character"></canvas>
+              <canvas id="playerCanvas" width="32" height="48" aria-label="Your character"></canvas>
               <figcaption id="playerName">The Presenter</figcaption>
             </figure>
             <span class="boss-vs" aria-hidden="true">VS</span>

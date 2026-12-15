@@ -1958,3 +1958,16 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
 .player-figure, .boss-figure { z-index:2; }
 .player-figure canvas { filter:drop-shadow(3px 0 0 #fff6d8) drop-shadow(-3px 0 0 var(--char-aura,#ffd23f)) drop-shadow(0 0 36px var(--char-aura,#ffd23f)) drop-shadow(12px 14px 0 rgba(0,0,0,.75)); }
 .boss-figure canvas { filter:drop-shadow(-3px 0 0 #ffe9ec) drop-shadow(3px 0 0 #ff3b57) drop-shadow(0 0 42px rgba(255,59,87,.9)) drop-shadow(-12px 14px 0 rgba(0,0,0,.75)); }
+/* Arena actual structure */
+.boss-arena { position:relative; overflow:hidden; height:100%; }
+.boss-head { position:relative; z-index:5; }
+.boss-answer { position:relative; z-index:3; width:min(46%,640px); margin:0 auto; text-align:center; }
+.boss-answer .boss-wave, .boss-answer .boss-timer, .boss-answer .boss-transcript, .boss-actions { width:100%; }
+.boss-figure { position:absolute; right:1.5%; bottom:4%; z-index:2; text-align:center; background:none; border:0; box-shadow:none; }
+.boss-figure strong { display:block; color:#ffd23f; text-shadow:3px 3px 0 #ff3b57; font-size:clamp(1.5rem,3.6vh,2.4rem); }
+.boss-figure em { color:#fff; display:block; }
+.boss-versus { position:absolute; inset:64px 0 0; z-index:2; pointer-events:none; }
+.player-figure { position:absolute; left:1.5%; bottom:4%; }
+.boss-vs { position:absolute; left:50%; top:4%; transform:translateX(-50%) rotate(-6deg); }
+.boss-question { margin-top:13dvh; }
+@media (max-width:700px){ .boss-answer{width:88%} .boss-question{margin-top:9dvh} }
