@@ -2055,3 +2055,13 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
 @media (max-width:700px) {
   .char-card .char-overlay { padding:20px 6px 7px; }
 }
+/* Arena pixel splashes sized to clear question + names */
+.player-figure { bottom:10%; }
+.boss-figure { bottom:10%; }
+.player-figure img.boss-sprite-img { height:min(47dvh,470px); }
+.boss-figure img.boss-sprite-img { height:min(51dvh,510px); }
+@media (max-width:700px) {
+  .player-figure img.boss-sprite-img { height:30dvh; }
+  .boss-figure img.boss-sprite-img { height:33dvh; }
+  .player-figure, .boss-figure { bottom:12%; }
+}
