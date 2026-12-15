@@ -1971,3 +1971,41 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
 .boss-vs { position:absolute; left:50%; top:4%; transform:translateX(-50%) rotate(-6deg); }
 .boss-question { margin-top:13dvh; }
 @media (max-width:700px){ .boss-answer{width:88%} .boss-question{margin-top:9dvh} }
+
+/* Presentation home: boss silhouettes hint under PROFESSOR box */
+.pres-boss-tease-wrap { position:relative; z-index:1; display:grid; justify-items:center; gap:2px; }
+.pres-boss-tease { padding:8px 18px 6px; }
+.pres-boss-tease strong { font-size:clamp(1.5rem,3.4vh,2.2rem); }
+.pres-boss-eyes { font-size:1.05rem; line-height:1; }
+.pres-boss-shadows { position:relative; display:flex; align-items:flex-end; justify-content:center; margin-top:-4px; }
+.pres-boss-shadow-menacing { position:absolute; inset:auto auto 34% 50%; transform:translateX(-50%);
+  font-weight:900; font-size:1.5rem; letter-spacing:.18em; color:rgba(17,17,17,.22);
+  animation:pres-menace .5s steps(2) infinite; pointer-events:none; white-space:nowrap; }
+.pres-boss-shadow { image-rendering:pixelated; aspect-ratio:32/48; width:auto;
+  filter:drop-shadow(4px 4px 0 rgba(17,17,17,.18)); }
+.pres-boss-shadow.is-assistant { height:clamp(64px,11vh,92px); margin-right:-26px; z-index:1; }
+.pres-boss-shadow.is-professor { height:clamp(80px,14vh,116px); margin-right:-26px; z-index:2; }
+.pres-boss-shadow.is-external { height:clamp(96px,17vh,140px); z-index:3;
+  filter:drop-shadow(0 0 14px rgba(255,59,87,.45)) drop-shadow(5px 5px 0 rgba(17,17,17,.25)); }
+.pres-boss-shadow-labels { display:flex; gap:14px; margin:0; font-size:.68rem; font-weight:900;
+  letter-spacing:.08em; text-transform:uppercase; color:rgba(17,17,17,.72); }
+.pres-hero { padding-top:clamp(12px,2.4vh,26px); padding-bottom:clamp(10px,2vh,22px); }
+@media (max-width:700px) {
+  .pres-boss-tease { display:block; padding:5px 10px 4px; box-shadow:5px 5px 0 #ff3b57; }
+  .pres-boss-tease strong { font-size:1.15rem; }
+  .pres-boss-eyes, .pres-boss-line { display:none; }
+  .pres-boss-shadow.is-assistant { height:52px; margin-right:-18px; }
+  .pres-boss-shadow.is-professor { height:66px; margin-right:-18px; }
+  .pres-boss-shadow.is-external { height:80px; }
+  .pres-boss-shadow-labels { display:none; }
+  .pres-boss-shadow-menacing { font-size:1rem; }
+  .pres-hero { gap:8px; }
+  .pres-title { font-size:2.25rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pres-boss-shadow-menacing { animation:none; }
+}
+@media (max-width:700px) {
+  .pres-hero-copy { max-width:56%; }
+  .pres-kicker { font-size:.58rem; letter-spacing:.08em; line-height:1.35; }
+}
