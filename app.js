@@ -1925,6 +1925,40 @@ function drawCharacter(canvas, character) {
   drawDetailed(canvas, character);
 }
 
+// Presentation-home boss hint: light silhouettes of the three boss
+// levels (Assistant Prof / Professor / External Examiner), same
+// professor sprite, growing darker + more menacing. Eyes stay red.
+function drawBossShadows() {
+  const rows = window.SpeakUpPresentation?.BOSS_SPRITE;
+  if (!rows) return;
+  const shades = {
+    assistant: "rgba(23,19,14,.34)",
+    professor: "rgba(23,19,14,.56)",
+    external: "rgba(23,19,14,.82)"
+  };
+  document.querySelectorAll("[data-boss-shadow]").forEach((canvas) => {
+    const level = canvas.dataset.bossShadow;
+    canvas.width = 32; canvas.height = 48;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, 32, 48);
+    for (let y = 0; y < 22; y++) for (let x = 0; x < 16; x++) {
+      const ch = (rows[y] && rows[y][x]) || ".";
+      if (ch === ".") continue;
+      ctx.fillStyle = ch === "E" ? "rgba(255,59,87,.95)" : shades[level] || shades.professor;
+      ctx.fillRect(x * 2, y * 2 + 2, 2, 2);
+    }
+    if (level !== "assistant") { // faint red tie hint
+      ctx.fillStyle = level === "external" ? "rgba(200,30,58,.9)" : "rgba(200,30,58,.55)";
+      ctx.fillRect(15, 18, 3, 12); ctx.fillRect(14, 17, 5, 2);
+    }
+    if (level === "external") { // spiked aura shoulders
+      ctx.fillStyle = shades.external;
+      for (let i = 0; i < 4; i++) { ctx.fillRect(2 + i * 2, 16 - i * 2, 2, 6); ctx.fillRect(28 - i * 2, 16 - i * 2, 2, 6); }
+    }
+  });
+}
+drawBossShadows();
+
 function renderCharSelect() {
   const grid = document.querySelector("#charGrid");
   if (!grid || !window.SpeakUpPresentation) return;
