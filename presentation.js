@@ -39,33 +39,33 @@
   const TARGETS = [180, 300, 600];
 
   const BOSS_LEVELS = [
-    { id: "assistant", name: "Assistant Professor", variant: "assistant", sprite: "assets/boss-pose/professor.webp", hp: 80, timer: 60, damage: 14 },
-    { id: "professor", name: "Professor", sprite: "assets/boss-pose/professor.webp", hp: 100, timer: 45, damage: 20 },
-    { id: "external", name: "External Examiner", sprite: "assets/boss-pose/external.webp", hp: 130, timer: 35, damage: 28 }
+    { id: "assistant", name: "Assistant Professor", sprite: "assets/boss-pixel/boss-professor.png", variant: "assistant", hp: 80, timer: 60, damage: 14 },
+    { id: "professor", name: "Professor", sprite: "assets/boss-pixel/boss-professor.png", hp: 100, timer: 45, damage: 20 },
+    { id: "external", name: "External Examiner", sprite: "assets/boss-pixel/boss-external.png", hp: 130, timer: 35, damage: 28 }
   ];
 
 
-  // Character roster: danger menacing signature-pose full-body pixel fighters,
-  // sharp and adult, NOT cute (assets/boss-menace/*.webp; bosses keep
-  // assets/boss-pose/professor.webp + external.webp), glowing auras, homage only.
+  // Character roster: pixelated menacing fighters (assets/boss-pixel/*.png,
+  // 224x336 waist-up splash pixel art via tools/pixelate-boss.py), JoJo-flavoured
+  // dramatic poses / stand-like auras / menacing homage only.
   // Stats genuinely drive boss mechanics.
   const CHARACTERS = [
-    { id: "cap-crusader", sprite: "assets/boss-menace/cap.webp", name: "Cap Crusader", ability: "「STAR CAP」— time-freeze counter, ORA barrage",
+    { id: "cap-crusader", sprite: "assets/boss-pixel/cap-crusader.png", name: "Cap Crusader", ability: "「STAR CAP」— time-freeze counter, ORA barrage",
       hp: 100, damage: 1.05, crit: 0.18, composure: 0, defense: 0.1,
       palette: { H:"#111111", S:"#f2c29b", C:"#1d3557", P:"#17130e", A:"#ffd23f", E:"#111111", W:"#fffdf7" } },
-    { id: "spin-rider", sprite: "assets/boss-menace/spin.webp", name: "Spin Rider", ability: "「STEEL SPIN」— spinning crits that keep rolling",
+    { id: "spin-rider", sprite: "assets/boss-pixel/spin-rider.png", name: "Spin Rider", ability: "「STEEL SPIN」— spinning crits that keep rolling",
       hp: 85, damage: 1.0, crit: 0.42, composure: 0, defense: 0,
       palette: { H:"#7c4a21", S:"#f7d7b5", C:"#2fbf71", P:"#5b3a1e", A:"#2fbf71", E:"#111111", W:"#fffdf7" } },
-    { id: "nail-gunner", sprite: "assets/boss-menace/nail.webp", name: "Nail Gunner", ability: "「NAIL STORM」— ranged precision, steady damage",
+    { id: "nail-gunner", sprite: "assets/boss-pixel/nail-gunner.png", name: "Nail Gunner", ability: "「NAIL STORM」— ranged precision, steady damage",
       hp: 90, damage: 1.12, crit: 0.12, composure: 5, defense: 0.1,
       palette: { H:"#d9d9d9", S:"#c68642", C:"#6d28a8", P:"#17130e", A:"#b388ff", E:"#111111", W:"#fffdf7" } },
-    { id: "quiet-killer", sprite: "assets/boss-menace/quiet.webp", name: "Quiet Killer", ability: "「SILENT BOOM」— calm voice, explosive payoff",
+    { id: "quiet-killer", sprite: "assets/boss-pixel/quiet-killer.png", name: "Quiet Killer", ability: "「SILENT BOOM」— calm voice, explosive payoff",
       hp: 75, damage: 1.3, crit: 0.25, composure: 10, defense: 0,
       palette: { H:"#f2e6c9", S:"#f7d7b5", C:"#e8e3d9", P:"#8a7f6a", A:"#ff8fab", E:"#111111", W:"#ffffff" } },
-    { id: "string-fighter", sprite: "assets/boss-menace/string.webp", name: "String Fighter", ability: "「THREAD TRAP」— composure web, hard to shake",
+    { id: "string-fighter", sprite: "assets/boss-pixel/string-fighter.png", name: "String Fighter", ability: "「THREAD TRAP」— composure web, hard to shake",
       hp: 105, damage: 0.95, crit: 0.15, composure: 15, defense: 0.35,
       palette: { H:"#123c69", S:"#f2c29b", C:"#2f6bff", P:"#f2e6c9", A:"#7dd3fc", E:"#111111", W:"#fffdf7" } },
-    { id: "vampire-lord", sprite: "assets/boss-menace/vampire.webp", name: "Vampire Lord", ability: "「WORLD OF NIGHT」— time stop, final-boss aura",
+    { id: "vampire-lord", sprite: "assets/boss-pixel/vampire-lord.png", name: "Vampire Lord", ability: "「WORLD OF NIGHT」— time stop, final-boss aura",
       hp: 120, damage: 1.2, crit: 0.3, composure: 10, defense: 0.2, heal: 6, locked: true,
       palette: { H:"#f7d154", S:"#f7d7b5", C:"#8f1020", P:"#17130e", A:"#ff3b57", E:"#8f1020", W:"#fffdf7" } }
   ];

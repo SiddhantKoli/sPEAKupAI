@@ -58,14 +58,14 @@ const servableFiles = new Set([
   "coach/state.js",
   "coach/export.js",
   "coach/coach.css",
-  "assets/boss-pose2/cap.webp",
-  "assets/boss-pose2/spin.webp",
-  "assets/boss-pose2/nail.webp",
-  "assets/boss-pose2/quiet.webp",
-  "assets/boss-pose2/string.webp",
-  "assets/boss-pose2/vampire.webp",
-  "assets/boss-pose/professor.webp",
-  "assets/boss-pose/external.webp",
+  "assets/boss-pixel/cap-crusader.png",
+  "assets/boss-pixel/spin-rider.png",
+  "assets/boss-pixel/nail-gunner.png",
+  "assets/boss-pixel/quiet-killer.png",
+  "assets/boss-pixel/string-fighter.png",
+  "assets/boss-pixel/vampire-lord.png",
+  "assets/boss-pixel/boss-professor.png",
+  "assets/boss-pixel/boss-external.png",
   "assets/boss/CREDITS.txt"
 ]);
 
