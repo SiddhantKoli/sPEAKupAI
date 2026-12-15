@@ -2011,7 +2011,7 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
 }
 
 /* LPC sprite images (64x64, pixel-perfect) */
-.char-stand img.char-sprite-img { position:relative; height:min(34dvh,300px); aspect-ratio:1; image-rendering:pixelated;
+.char-stand img.char-sprite-img { position:relative; height:min(25dvh,190px); max-width:94%; aspect-ratio:1; image-rendering:pixelated;
   filter:drop-shadow(6px 6px 0 rgba(0,0,0,.55)); }
 .char-card.locked .char-stand img.char-sprite-img { filter:brightness(.18) grayscale(.6) drop-shadow(6px 6px 0 #000); }
 .player-figure img.boss-sprite-img { height:min(58dvh,560px); aspect-ratio:1; image-rendering:pixelated;
@@ -2024,7 +2024,7 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
 .sprite-credits::backdrop { background:rgba(10,8,20,.7); }
 .sprite-credits pre { overflow:auto; max-height:52dvh; font-size:.72rem; white-space:pre-wrap; text-align:left; }
 @media (max-width:700px) {
-  .char-stand img.char-sprite-img { height:26dvh; }
+  .char-stand img.char-sprite-img { height:19dvh; }
   .player-figure img.boss-sprite-img { height:38dvh; }
   .boss-figure img.boss-sprite-img { height:42dvh; }
 }
