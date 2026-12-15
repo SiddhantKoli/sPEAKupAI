@@ -1860,7 +1860,7 @@ function bossUnlocked() { try { return localStorage.getItem(BOSS_WIN_KEY) === "1
 
 function drawCharacter(canvas, character) {
   if (!canvas || !character) return;
-  const rows = window.SpeakUpPresentation.characterSprite(character.id);
+  const rows = character._rows || window.SpeakUpPresentation.characterSprite(character.id);
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, 16, 22);
   rows.forEach((row, y) => [...row].forEach((ch, x) => {
@@ -1953,6 +1953,8 @@ function renderBoss(message) {
   $("#playerHpFill").style.width = `${Math.max(0, (fight.playerHp / fight.playerMax) * 100)}%`;
   $("#playerHpText").textContent = `${Math.max(0, fight.playerHp)} / ${fight.playerMax}`;
   drawCharacter($("#playerCanvas"), fight.character);
+  drawCharacter($("#bossCanvas"), { id: "boss", palette: window.SpeakUpPresentation.BOSS_PALETTE,
+    _rows: window.SpeakUpPresentation.BOSS_SPRITE });
   $("#playerName").textContent = fight.character.name;
   $("#playerFigure").style.setProperty("--char-aura", fight.character.palette.A);
   const q = fight.questions[fight.round];

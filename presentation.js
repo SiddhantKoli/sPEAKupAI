@@ -328,7 +328,32 @@
     return slides;
   }
 
-  const api = {
+  const BOSS_SPRITE = [
+    "....HHHHHHHH....",
+    "..HHHHHHHHHHHH..",
+    "..HHSSSSSSSSHH..",
+    "..HSSSSSSSSSSH..",
+    "..SSSEESEESSSS..",
+    "..SSSSSSSSSSSS..",
+    "...SSSWWWWSSS...",
+    "....SSSSSSSS....",
+    "..AACCCCCCCCAA..",
+    ".AACCCWWWWCCCAA.",
+    ".ASCCCWWWWCCCSA.",
+    ".ASCCCCCCCCCCSA.",
+    "..ACCCCCCCCCCA..",
+    "...CCAAAAAACCC..".slice(0,16),
+    "...PPP....PPP...",
+    "...PPP....PPP...",
+    "...PPP....PPP...",
+    "..PPPP....PPPP..",
+    "..PPPP....PPPP..",
+    ".AAAAA....AAAAA.",
+    ".AAAAA....AAAAA.",
+    "................"
+  ];
+  const BOSS_PALETTE = { H:"#e8e3d9", S:"#e8b08a", C:"#17130e", P:"#2b2b3a", A:"#ff3b57", E:"#ff3b57", W:"#fffdf7" };
+  const api = { BOSS_SPRITE, BOSS_PALETTE,
     FORMATS, PROMPTS, PHASES, TARGETS, BOSS_LEVELS,
     getFormat, getBossLevel, CHARACTERS, getCharacter, characterSprite, notesCoverage, readingScore, paceState,
     scorePresentationLocally, bossDamage, fallbackBossQuestions,
