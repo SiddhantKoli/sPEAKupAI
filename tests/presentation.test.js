@@ -68,3 +68,23 @@ test("pptx xml text extraction", () => {
   const xml = "<a:p><a:r><a:t>Hello</a:t></a:r><a:r><a:t> world</a:t></a:r></a:p><a:p><a:t>Second &amp; line</a:t></a:p>";
   assert.equal(P.xmlText(xml), "Hello world\nSecond & line");
 });
+
+test("character roster six archetypes, stats affect fight", () => {
+  assert.equal(P.CHARACTERS.length, 6);
+  assert.deepEqual(P.CHARACTERS.map((c) => c.id),
+    ["cap-crusader", "spin-rider", "nail-gunner", "quiet-killer", "string-fighter", "vampire-lord"]);
+  assert.equal(P.getCharacter("vampire-lord").locked, true);
+  P.CHARACTERS.forEach((c) => {
+    const rows = P.characterSprite(c.id);
+    assert.equal(rows.length, 22);
+    rows.forEach((r) => assert.equal(r.length, 16));
+  });
+  const answer = "because we tested with forty students and measured the result specifically for example data shows it clearly again and in our second trial we found the same measured pattern with real numbers from the hostel records";
+  const crit = P.bossDamage(answer, "professor", "spin-rider", () => 0.1);
+  const noCrit = P.bossDamage(answer, "professor", "spin-rider", () => 0.99);
+  assert.equal(crit.crit, true);
+  assert.ok(crit.damage > noCrit.damage);
+  const weak = "um like maybe";
+  assert.ok(P.bossDamage(weak, "professor", "string-fighter", () => 0.99).counter
+    < P.bossDamage(weak, "professor", "cap-crusader", () => 0.99).counter);
+});
