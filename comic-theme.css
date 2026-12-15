@@ -2156,3 +2156,7 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   .player-figure img.boss-sprite-img { height:27dvh; }
   .boss-figure img.boss-sprite-img { height:29dvh; }
 }
+@media (max-width:700px) {
+  /* Quote line would push the boss plate behind the waveform; desktop keeps it. */
+  .boss-figure em { display:none; }
+}
