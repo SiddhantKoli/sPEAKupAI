@@ -28,6 +28,7 @@ const servableFiles = new Set([
   "app.js",
   "packs.js",
   "story.js",
+  "presentation.js",
   "mode-shift.js",
   "firebase-auth.bundle.js",
   "styles.css",
@@ -126,6 +127,11 @@ function handleRequest(request, response) {
 
   if (request.method === "POST" && pathname === "/api/analyze") {
     analyzeSpeech(request, response);
+    return;
+  }
+
+  if (request.method === "POST" && pathname === "/api/boss-questions") {
+    bossQuestions(request, response);
     return;
   }
 
@@ -798,7 +804,7 @@ function extensionForContentType(contentType) {
 
 async function analyzeSpeech(request, response) {
   try {
-    const bodyBuffer = await readRequestBody(request, 256 * 1024);
+    const bodyBuffer = await readRequestBody(request, 512 * 1024);
     const { transcript, challenge, duration, typed } = JSON.parse(bodyBuffer.toString());
 
     if (!transcript || typeof transcript !== "string") {
@@ -892,12 +898,22 @@ function buildAnalyzeUserPrompt(transcript, challenge, duration, isTyped) {
       (story.edgy
         ? ` This was the EDGY (uncanny) deck: a dark, psychological twist was intentional. Reward absorbing the uncanny tone; do not penalize the story for being unsettling, and do not treat fictional dark content as a real-world claim.`
         : "");
+  } else if (mode === "presentation") {
+    const pres = challenge?.presentation || {};
+    const slides = Array.isArray(pres.slides) ? pres.slides.slice(0, 30) : [];
+    modeLine = `\nPresentation path: ${pres.path || "topics"}, format: ${pres.format || "pitch"}.` +
+      (target ? ` Target presentation length was ${target} seconds.` : "") +
+      (slides.length
+        ? `\nSlides with speaker notes (judge notes coverage and reading-aloud):\n` +
+          slides.map((sl, i) => `Slide ${i + 1} text: "${String(sl.text || "").slice(0, 600)}" Notes: "${String(sl.notes || "").slice(0, 400)}"`).join("\n")
+        : " No slides: judge hook, problem, idea, takeaway phases.");
   }
   return `${header}: "${transcript}"\n${durationLine}\nChallenge difficulty: ${challenge?.difficulty || "Medium"}.${modeLine}${metricsLine}`;
 }
 
 function buildEvaluationSystemInstruction(challenge, isTyped) {
   if (challenge?.mode === "story") return buildStoryEvaluationInstruction(challenge, isTyped);
+  if (challenge?.mode === "presentation") return buildPresentationEvaluationInstruction(challenge, isTyped);
   const typedNote = isTyped
     ? "\n\nThis answer was typed, not spoken. Judge the writing on content, structure, and clarity; do not assess speaking pace, pronunciation, or delivery speed."
     : "";
@@ -965,6 +981,74 @@ Respond ONLY in JSON with exactly this structure:
 }
 IMPORTANT: Use only standard clean ASCII characters (avoid curly quotes, em-dashes, or special symbols that might generate encoding issues).${typedNote}`;
 }
+
+function buildPresentationEvaluationInstruction(challenge, isTyped) {
+  const typedNote = isTyped
+    ? "\n\nThis presentation was typed, not spoken. Judge the writing; do not assess pace or delivery."
+    : "";
+  return `You are a strict, expert presentation coach and viva examiner. You are evaluating a REAL presentation a student just gave, word-for-word, on: "${challenge?.text || ""}".
+
+Rules:
+1. Ground EVERY point in something the presenter actually said or a specific slide. Quote or paraphrase exact words. Never generic advice.
+2. Be blunt, direct, fair. Typical overall scores are 4-7. 8+ only for genuinely commanding presentations.
+3. Judge: hook (opening grabs or throat-clears), slideFlow (speech matches slides, signposted transitions, notes points covered vs missed, not merely reading slides aloud), clarity (one idea per sentence, concrete examples), timing (pace vs target, rambling slides), takeaway (ending lands one clear action or trails off).
+4. Count filler words and penalize fluency. Call out reading bullet points verbatim.
+5. Strengths/improvements: 0 to 4 specific points each. Empty arrays valid.
+6. Empty/noise/fewer than four usable words: do not assess skill, one improvement asking to check microphone and retry, score low.
+7. Advice: one or two sentences tied to the single biggest weakness.
+
+Respond ONLY in JSON with exactly this structure:
+{
+  "overall": number (1.0 to 10.0),
+  "scores": {
+    "hook": number (1.0 to 10.0),
+    "slideFlow": number (1.0 to 10.0),
+    "clarity": number (1.0 to 10.0),
+    "timing": number (1.0 to 10.0),
+    "takeaway": number (1.0 to 10.0),
+    "fluency": number (1.0 to 10.0)
+  },
+  "strengths": [0-4 concise evidence-based strings],
+  "improvements": [0-4 concise evidence-based strings],
+  "advice": string
+}
+IMPORTANT: Use only standard clean ASCII characters.${typedNote}`;
+}
+
+function buildBossQuestionsPrompt(body) {
+  const slides = Array.isArray(body?.slides) ? body.slides.slice(0, 30) : [];
+  const level = ["assistant", "professor", "external"].includes(body?.level) ? body.level : "professor";
+  const tone = level === "external"
+    ? "You are an uncanny External Examiner: psychological, unsettling, evidence-obsessed. No gore, no personal attacks."
+    : level === "assistant"
+      ? "You are a fair Assistant Professor: probing but encouraging."
+      : "You are a strict Professor: defend-your-claims viva energy.";
+  return {
+    system: `${tone} Generate exactly 5 viva questions attacking weak points in this presentation. Each question must reference specific slide/content claims. Respond ONLY JSON: {"questions":[{"question":string,"slide":number}]}`,
+    user: `Topic: ${String(body?.topic || "presentation").slice(0, 500)}\nTranscript excerpt: ${String(body?.transcript || "").slice(0, 6000)}\nSlides:\n` +
+      slides.map((sl, i) => `Slide ${i + 1}: ${String(sl.text || "").slice(0, 600)} Notes: ${String(sl.notes || "").slice(0, 300)}`).join("\n")
+  };
+}
+
+async function bossQuestions(request, response) {
+  try {
+    const bodyBuffer = await readRequestBody(request, 256 * 1024);
+    const body = JSON.parse(bodyBuffer.toString());
+    const { system, user } = buildBossQuestionsPrompt(body);
+    let analysis = null; let provider = null;
+    if (process.env.GEMINI_API_KEY) { analysis = await analyzeWithGemini(system, user); provider = "gemini"; }
+    else if (process.env.OPENAI_API_KEY) { analysis = await analyzeWithOpenAI(system, user); provider = "openai"; }
+    else { sendJson(response, 400, { error: "No evaluation API key configured." }); return; }
+    const questions = (Array.isArray(analysis?.questions) ? analysis.questions : [])
+      .filter((q) => q && typeof q.question === "string").slice(0, 5)
+      .map((q) => ({ question: q.question.slice(0, 500), slide: Number(q.slide) || 1, source: provider }));
+    if (!questions.length) { sendJson(response, 502, { error: "Boss generated no questions." }); return; }
+    sendJson(response, 200, { questions, provider });
+  } catch (error) {
+    sendJson(response, error.statusCode || 500, { error: error.message || "Boss questions failed." });
+  }
+}
+
 
 async function analyzeWithOpenAI(systemInstruction, userPrompt) {
   const apiResponse = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -1123,3 +1207,4 @@ module.exports = handleRequest;
 // typed answers free of any speech-duration claim.
 handleRequest.buildAnalyzeUserPrompt = buildAnalyzeUserPrompt;
 handleRequest.buildEvaluationSystemInstruction = buildEvaluationSystemInstruction;
+handleRequest.buildBossQuestionsPrompt = buildBossQuestionsPrompt;
