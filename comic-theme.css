@@ -1872,3 +1872,23 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 118px); max-height:calc(100dvh - 118px); }
   .char-screen, .boss-screen { height:calc(100dvh - 108px); }
 }
+.char-card { min-width:0; }
+.char-card strong { font-size:1.35rem; }
+.char-ability { overflow-wrap:anywhere; }
+.char-stats { font-size:.72rem; }
+.char-card[aria-checked="true"] { transform:scale(1.015) rotate(-1deg); }
+.char-screen, .boss-screen { height:calc(100dvh - 181px); }
+.boss-figure { padding:10px 34px; }
+.boss-figure strong { font-size:clamp(2.2rem,6vh,3.8rem); }
+.boss-versus { margin-top:-52px; justify-content:flex-start; padding-left:6%; }
+.player-figure canvas { height:min(16dvh,150px); }
+.speaking-screen:has(.pres-stage:not([hidden])) .live-coach { display:none !important; }
+.speaking-screen:has(.pres-stage:not([hidden])) .waveform { height:44px; margin:4px auto; width:min(560px,90%); position:relative; z-index:3; }
+.speaking-screen:has(.pres-stage:not([hidden])) .timer { font-size:clamp(2.6rem,7vh,4.5rem); }
+.speaking-screen:has(.pres-stage:not([hidden])) .topic-reminder { font-size:clamp(1.2rem,3.4vh,2rem); }
+.pres-slide { height:min(38dvh,440px); }
+@media (max-width:700px) {
+  .char-screen, .boss-screen { height:calc(100dvh - 158px); }
+  html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 141px); max-height:calc(100dvh - 141px); }
+  .boss-versus { margin-top:-34px; padding-left:2%; }
+}
