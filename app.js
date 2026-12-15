@@ -1875,6 +1875,7 @@ function renderCharSelect() {
   const grid = document.querySelector("#charGrid");
   if (!grid || !window.SpeakUpPresentation) return;
   const unlocked = bossUnlocked();
+  try { state.presCharacter = localStorage.getItem("speakup-pres-character") || state.presCharacter; } catch { /* ignore */ }
   if (!state.presCharacter) state.presCharacter = "cap-crusader";
   grid.innerHTML = window.SpeakUpPresentation.CHARACTERS.map((c) => {
     const locked = c.locked && !unlocked;
@@ -1897,6 +1898,7 @@ function renderCharSelect() {
       const c = window.SpeakUpPresentation.getCharacter(card.dataset.char);
       if (c.locked && !bossUnlocked()) return;
       state.presCharacter = c.id;
+      try { localStorage.setItem("speakup-pres-character", c.id); } catch { /* ignore */ }
       renderCharSelect();
       playButtonClickSound?.();
     });
