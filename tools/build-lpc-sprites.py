@@ -77,11 +77,11 @@ def cap_crusader():
     # down behind the left shoulder, thick gold links, no front loop.
     chain = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(chain)
-    links = [(19,19),(17,22),(16,25),(15,28),(15,31),(15,34),(16,37),(16,40),(17,43),(17,46)]
-    for (x, y) in links:
-        d.rectangle([x, y, x+2, y+2], fill=G2)
-        d.point((x, y), fill=G4); d.point((x+2, y+2), fill=G1)
-        d.point((x+1, y+1), fill=G3)
+    links = [(20,20),(19,22),(18,24),(17,26),(17,28),(17,30),(17,32),(18,34),(18,36),(19,38)]
+    for i, (x, y) in enumerate(links):
+        d.rectangle([x, y, x+1, y+1], fill=G2)
+        d.point((x, y), fill=G4); d.point((x+1, y+1), fill=G1)
+        if i % 2: d.point((x+1, y), fill=G3)
     img = compose(sid, [
         frame(sid, "body/bodies/male/walk.png"),
         frame(sid, "head/heads/human/male/walk.png"),
@@ -112,7 +112,7 @@ def cap_crusader():
     d.rectangle([37, 18, 39, 19], fill=G2); d.point((37, 18), fill=G4)
     d.rectangle([22, 24, 23, 27], fill=D1); d.rectangle([41, 24, 42, 27], fill=D1)
     # chain anchor at cap side (over hair, behind brim edge)
-    d.rectangle([19, 19, 21, 21], fill=G2); d.point((19, 19), fill=G4)
+    d.rectangle([20, 20, 21, 21], fill=G2); d.point((20, 20), fill=G4)
     for by in (36, 40, 44):  # gold coat buttons
         d.rectangle([24, by, 25, by+1], fill=G2); d.point((24, by), fill=G4)
         d.rectangle([39, by, 40, by+1], fill=G2); d.point((39, by), fill=G4)
@@ -155,18 +155,18 @@ def spin_rider():
     d.rectangle([17, 18, 47, 18], fill=TAN_D)
     d.rectangle([25, 14, 39, 14], fill=TAN_X)  # hat band shadow under goggles
     # toothy grin, gold tooth, green gum hint
-    d.rectangle([29, 29, 35, 29], fill=(40,80,40,255))
-    d.rectangle([29, 30, 35, 30], fill=(255,255,255,255))
-    d.rectangle([30, 31, 34, 31], fill=(70,120,70,255))
-    for x in range(30, 35, 2): d.point((x, 30), fill=(140,140,140,255))
-    d.point((34, 30), fill=G3)
+    d.rectangle([29, 30, 35, 30], fill=(120,60,50,255))
+    d.rectangle([29, 31, 35, 31], fill=(255,255,255,255))
+    for x in (30, 32): d.point((x, 31), fill=(170,170,170,255))
+    d.point((34, 31), fill=G3); d.point((35, 31), fill=(255,255,255,255))
     # cape strap diagonal
-    for i in range(9): d.rectangle([24+i, 34+i, 26+i, 35+i], fill=TAN_D)
+    for i in range(8): d.rectangle([24+i, 34+i, 25+i, 35+i], fill=TAN_D)
+    d.rectangle([31, 42, 33, 43], fill=G2, outline=G1)  # strap buckle at hip
     # green steel ball in viewer-right hand
-    d.ellipse([43, 37, 52, 46], fill=(52,140,84,255), outline=OUT_C)
-    d.ellipse([45, 39, 48, 42], fill=(150,230,175,255))
-    d.arc([43, 37, 52, 46], 15, 165, fill=(24,84,48,255))
-    d.arc([45, 37, 50, 46], 90, 270, fill=(24,84,48,255))
+    d.ellipse([42, 38, 50, 46], fill=(52,140,84,255), outline=(20,70,42,255))
+    d.rectangle([44, 40, 45, 41], fill=(170,240,195,255))
+    d.arc([42, 38, 50, 46], 20, 160, fill=(24,84,48,255))
+    d.rectangle([42, 45, 44, 46], fill=(242,194,155,255))  # thumb over ball edge
     return img
 
 def nail_gunner():
@@ -198,17 +198,16 @@ def nail_gunner():
     # gold horseshoe emblem centre front
     for (x, y) in [(29,13),(29,14),(29,15),(29,16),(30,17),(31,18),(32,18),(33,18),(34,17),(35,16),(35,15),(35,14),(35,13)]:
         d.rectangle([x, y, x+1, y], fill=G2)
-    d.point((29, 13), fill=G4); d.point((35, 13), fill=G4)
+    d.point((29, 13), fill=G4); d.point((36, 13), fill=G4)
     # blue heart shoulder pads
     for cx in (21, 43):
-        d.ellipse([cx-4, 31, cx+4, 38], fill=BLUE, outline=BLUE_D)
-        heart(d, cx, 34, (140,190,255,255), (255,255,255,255))
+        d.ellipse([cx-3, 32, cx+3, 37], fill=BLUE, outline=BLUE_D)
+        heart(d, cx, 34, (150,200,255,255), (255,255,255,255))
     # white stars on blue pants
     d.point((27,50),fill=W_L); d.point((37,54),fill=W_L); d.point((36,47),fill=W_L)
-    # light blue lips + aim hand with light blue nails
-    d.rectangle([43, 36, 48, 38], fill=(242,194,155,255), outline=OUT_C)
-    d.rectangle([48, 35, 51, 36], fill=(242,194,155,255), outline=OUT_C)
-    d.rectangle([51, 35, 53, 35], fill=(140,215,250,255))
+    # light blue nails
+    # light-blue nails on viewer-right hand + tiny nail sparkle touching fingertip
+    for nx in (42, 44, 46): d.point((nx, 46), fill=(140,215,250,255))
     return img
 
 def quiet_killer():
@@ -224,18 +223,15 @@ def quiet_killer():
         recolor(frame(sid, "hair/parted/adult/walk.png"), 0.12, 0.5, 0.5, 1.0),  # slicked blonde
     ])
     # green shirt vertical stripes (centre chest only)
-    pattern(img, lambda x, y: (0.55, 0.8, 0.55) if 28 <= x <= 36 and 33 <= y <= 44 and x % 3 == 0 else None)
+    pattern(img, lambda x, y: (0.7, 0.9, 0.7) if 29 <= x <= 35 and 35 <= y <= 43 and x % 3 == 0 else None)
     d = ImageDraw.Draw(img)
     # gold skull emblem on tie
-    d.ellipse([30, 37, 34, 41], fill=G3, outline=G1)
-    d.point((31, 39), fill=OUT_C); d.point((33, 39), fill=OUT_C)
-    d.rectangle([31, 41, 33, 42], fill=G2)
+    d.ellipse([31, 37, 33, 40], fill=G3, outline=G1)
+    d.point((31, 38), fill=OUT_C); d.point((33, 38), fill=OUT_C)
     # calm smirk, heavy-lidded eyes
     d.rectangle([30, 30, 34, 30], fill=(138,75,58,255)); d.point((34, 29), fill=(138,75,58,255))
-    d.rectangle([26, 24, 29, 24], fill=OUT_C); d.rectangle([35, 24, 38, 24], fill=OUT_C)
+    d.rectangle([26, 25, 29, 25], fill=(90,70,40,255)); d.rectangle([35, 25, 38, 25], fill=(90,70,40,255))
     # raised hand, index finger up
-    d.rectangle([42, 32, 44, 37], fill=(242,194,155,255))
-    d.rectangle([43, 27, 44, 32], fill=(242,194,155,255))
     return img
 
 def string_fighter():
@@ -250,30 +246,27 @@ def string_fighter():
         recolor(frame(sid, "hair/bangs/adult/walk.png"), 0.12, 0.6, 0.45, 1.0),  # blonde fringe
     ])
     # grid pattern on top + pants
-    pattern(img, lambda x, y: (1.35, 1.6, 1.35) if 32 <= y <= 60 and (x % 4 == 0 or y % 4 == 0) else None)
+    pattern(img, lambda x, y: (1.18, 1.35, 1.18) if 32 <= y <= 60 and (x % 4 == 0 or y % 4 == 0) else None)
     d = ImageDraw.Draw(img)
     GRN, GRN_D, GRN_L = (28,140,84,255), (14,84,50,255), (90,220,150,255)
     # two green buns
     for cx in (23, 41):
         d.ellipse([cx-4, 10, cx+4, 18], fill=GRN, outline=GRN_D)
-        d.ellipse([cx-2, 12, cx, 14], fill=GRN_L)
+        d.ellipse([cx-2, 12, cx-1, 13], fill=GRN_L)
     # green eyes + lips
     d.point((27, 25), fill=GRN_L); d.point((37, 25), fill=GRN_L)
     d.rectangle([31, 30, 33, 30], fill=GRN)
     # butterfly chest emblem, gold + green
-    d.rectangle([27, 35, 30, 38], fill=GRN_L); d.rectangle([34, 35, 37, 38], fill=GRN_L)
+    d.rectangle([28, 35, 30, 37], fill=(70,200,130,255)); d.rectangle([34, 35, 36, 37], fill=(70,200,130,255))
     d.rectangle([28, 39, 30, 41], fill=G3); d.rectangle([34, 39, 36, 41], fill=G3)
-    d.rectangle([31, 34, 33, 42], fill=OUT_C); d.point((32, 34), fill=G3)
+    d.rectangle([32, 35, 32, 40], fill=OUT_C); d.point((32, 34), fill=G3)
     # arm tattoo butterfly (viewer-left arm)
-    d.rectangle([18, 38, 19, 40], fill=GRN_L); d.rectangle([21, 38, 22, 40], fill=GRN_L)
-    d.point((20, 39), fill=OUT_C)
+    d.point((21, 38), fill=GRN_L); d.point((22, 37), fill=GRN_L)  # tiny arm tattoo
     # gold buckles belt
-    for bx in (25, 30, 35):
-        d.rectangle([bx, 44, bx+3, 46], fill=G2, outline=G1)
+    d.rectangle([30, 44, 34, 46], fill=G2, outline=G1)
     # strings from fingers
-    d.line([(17, 44), (32, 52), (47, 44)], fill=(235,255,240,255))
-    d.line([(17, 44), (47, 44)], fill=(170,230,195,255))
-    d.line([(22, 44), (42, 44)], fill=(235,255,240,255))
+    d.line([(20, 46), (26, 52), (32, 53)], fill=(235,255,240,255))
+    d.line([(32, 53), (38, 52), (44, 46)], fill=(235,255,240,255))
     return img
 
 def vampire_lord():
@@ -299,10 +292,8 @@ def vampire_lord():
     heart(d, 32, 45, (40,200,110,255), (190,255,215,255))
     d.rectangle([24, 45, 29, 46], fill=G2); d.rectangle([35, 45, 40, 46], fill=G2)
     # pointing hand + smirk + red eyes
-    d.rectangle([43, 34, 50, 36], fill=(242,194,155,255), outline=OUT_C)
-    d.rectangle([50, 34, 53, 35], fill=(242,194,155,255))
     d.rectangle([30, 30, 35, 30], fill=(120,40,40,255)); d.point((35, 29), fill=(120,40,40,255))
-    d.point((27, 25), fill=(220,40,60,255)); d.point((37, 25), fill=(220,40,60,255))
+    d.point((27, 29), fill=(220,40,60,255)); d.point((37, 29), fill=(220,40,60,255))
     return img
 
 def professor(sid, head, hair_recolor, jacket, tie_recolor, glasses, spikes=False, suit_dark=None):
@@ -324,14 +315,22 @@ def professor(sid, head, hair_recolor, jacket, tie_recolor, glasses, spikes=Fals
     layers.append(recolor(hair, *hair_recolor))
     layers.append(frame(sid, glasses))
     img = compose(sid, layers)
+    if "elderly" in head:
+        d = ImageDraw.Draw(img)
+        for yy in range(15, 22):
+            for xx in range(26, 31):
+                r, g, b, a = img.getpixel((xx, yy))
+                if a and r > 240 and g > 228 and b > 215:
+                    d.point((xx, yy), fill=(248, 214, 185, 255))
     if spikes:
         d = ImageDraw.Draw(img)
-        for i in range(4):
-            d.polygon([(20-i*2, 38), (14-i*2, 30-i*3), (22-i*2, 32)], fill=(60,10,20,255))
-            d.polygon([(44+i*2, 38), (50+i*2, 30-i*3), (42+i*2, 32)], fill=(60,10,20,255))
-        # red eyes glow
-        d.rectangle([27, 25, 29, 26], fill=(255,59,87,255))
-        d.rectangle([35, 25, 37, 26], fill=(255,59,87,255))
+        d.polygon([(22, 38), (16, 30), (24, 33)], fill=(60,10,20,255))
+        d.polygon([(22, 42), (17, 36), (24, 37)], fill=(45,8,16,255))
+        d.polygon([(42, 38), (48, 30), (40, 33)], fill=(60,10,20,255))
+        d.polygon([(42, 42), (47, 36), (40, 37)], fill=(45,8,16,255))
+        # red glow inside shade lenses
+        d.point((28, 29), fill=(255,59,87,255))
+        d.point((36, 29), fill=(255,59,87,255))
     return img
 
 SPRITES = {
