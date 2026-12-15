@@ -1,7 +1,7 @@
 SpeakUp boss-fight sprites — Liberated Pixel Cup (LPC) credits
 Composed from Universal LPC Spritesheet Character Generator parts
 (https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator)
-with palette recolours and original signature parts (cap/chain, hat/goggles,
+with palette recolours, 128x128 detail pass and original signature parts
 star cap, butterfly, spiked shoulders) drawn by SpeakUp in LPC style.
 Licenses per part below: CC0 / OGA-BY 3.0 / CC-BY 3.0 / CC-BY-SA 3.0 / GPL 3.0.
 Derivative sprites are shared under CC-BY-SA 3.0 where that license applies.
