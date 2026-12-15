@@ -1853,3 +1853,16 @@ html[data-entry-mode="presentation"] .pres-home {
 .char-card.locked { filter:grayscale(.85) brightness(.75); }
 .char-card.locked .char-stand canvas { filter:brightness(.25) drop-shadow(6px 6px 0 #000); }
 .char-lock { position:absolute; inset:auto 8px 8px; background:#111; color:#ffd23f; font-weight:900; padding:6px; z-index:2; }
+
+.pres-upload[hidden], .pres-topics[hidden], .pres-notes[hidden], .boss-end[hidden] { display:none !important; }
+html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 132px); max-height:calc(100dvh - 132px); }
+.pres-hero { min-height:0; }
+.pres-title { font-size:clamp(2.6rem,7.5vh,5rem); }
+.char-screen.active, .boss-screen.active { display:block; }
+@media (max-width:700px) {
+  .pres-title { font-size:2.6rem; }
+  .pres-hero { padding:10px 14px; }
+  .pres-sub { display:none; }
+  .char-wrap { padding:10px; }
+  .char-head h2 { font-size:2.2rem; }
+}
