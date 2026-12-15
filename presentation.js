@@ -94,12 +94,12 @@
     ".AAAAA....AAAAA."
   ];
   const SPRITE_VARIANTS = {
-    "cap-crusader": { 0:"...AAAAAAAAAA...", 1:"..AAAAAAAAAAAA..", 2:"...HHSSSSSSHH...", 10:".AACCCAAAAAC CAA".replace(" ","") },
-    "spin-rider": { 0:"....HHHHHHHH....", 1:"..HHHHHHHHHHHH..", 9:"..AACCCCCCCCAA..", 11:"AASCCCCCCCCCC..." },
-    "nail-gunner": { 0:".....HHHHHH.....", 2:"...HHHHHHHHHH...", 11:".ASCCCCCCCCCCAA.", 12:".ASCCCCCCCCCCAA." },
-    "quiet-killer": { 0:"....HHHHHHHH....", 1:"...HHHHHHHHHH...", 5:"...SSSSSSSSSS...", 10:".AACCCCCCCCCCAA." },
+    "cap-crusader": { 0:"...AAAAAAAAAA...", 1:"..AAAAAAAAAAAAA.", 2:"...HHSSSSSSHH...", 8:"..AACCCWWCCCAA..", 10:".ASCCAAAAAACCSA.", 13:"...CCAAAAAACC..." },
+    "spin-rider": { 0:"....HHHHHHHH....", 1:"..HHHHHHHHHHHH..", 8:"..AACCCCCCCCAA..", 10:"AASCCAAAAAACCS..", 11:"AASCCCCCCCCCC...", 13:"...CCAAAAAACC..." },
+    "nail-gunner": { 0:".....HHHHHH.....", 2:"...HHHHHHHHHH...", 9:".AACCCCCCCCCCAA.", 11:".ASCCCCCCCCCCAA.", 12:".ASCCCCCCCCCCAA.", 13:"...CCAAAAAACC..." },
+    "quiet-killer": { 0:"....HHHHHHHH....", 1:"...HHHHHHHHHH...", 2:"..HHSSSSSSSSHH..", 8:"..AACCCCCCCCAA..", 10:".ASCCAAAAAACCSA.", 13:"...CCAAAAAACC..." },
     "string-fighter": { 0:".....HHHHHH.....", 9:"A.ACCCCCCCCCC.A.", 11:"AASCCCCCCCCCCSAA", 13:"A.ACCCCCCCCCC.A." },
-    "vampire-lord": { 0:"...HH..HH..HH...", 1:"..HHHHHHHHHHHH..", 7:"....SSWWWWSS....", 9:"AAACCACCCCACCAAA".slice(0,16) }
+    "vampire-lord": { 0:"...HH..HH..HH...", 1:"..HHHHHHHHHHHH..", 6:"....SSWWWWSS....", 7:"....SSWSSWSS....", 8:"AAACCCCCCCCCAAA".slice(0,16), 10:"AASCCAAAAAACCSAA", 13:"...CCAAAAAACC..." }
   };
   function characterSprite(id) {
     const rows = [...SPRITE_BASE];
