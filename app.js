@@ -7050,6 +7050,11 @@ el.presNotesToggle?.addEventListener("click", () => {
   renderPresSlide();
 });
 document.addEventListener("keydown", (event) => {
+  if ((event.code === "ArrowRight" || event.code === "ArrowLeft") && state.presRound
+    && document.querySelector("#speaking.active")) {
+    presGoSlide(event.code === "ArrowRight" ? 1 : -1);
+    return;
+  }
   if (event.code === "Space" && state.presRound && state.challenge?.mode === "presentation"
     && document.querySelector("#speaking.active") && !state.typedOnly) {
     event.preventDefault();
