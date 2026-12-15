@@ -18,6 +18,10 @@
       "use": "@vercel/static"
     },
     {
+      "src": "presentation.js",
+      "use": "@vercel/static"
+    },
+    {
       "src": "version.json",
       "use": "@vercel/static"
     },
@@ -131,6 +135,42 @@
     },
     {
       "src": "assets/fonts/BebasNeue-Regular-latin.woff2",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss-pixel/cap-crusader.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss-pixel/spin-rider.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss-pixel/nail-gunner.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss-pixel/quiet-killer.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss-pixel/string-fighter.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss-pixel/vampire-lord.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss-pixel/boss-professor.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss-pixel/boss-external.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/boss/CREDITS.txt",
       "use": "@vercel/static"
     }
   ],
