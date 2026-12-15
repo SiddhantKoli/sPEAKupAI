@@ -1,0 +1,98 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const P = require("../presentation.js");
+
+test("formats, phases, boss levels complete", () => {
+  assert.equal(P.FORMATS.length, 4);
+  P.FORMATS.forEach((f) => assert.ok(P.PROMPTS[f.id].length >= 3));
+  assert.deepEqual(P.PHASES, ["Hook", "Problem", "Idea", "Takeaway"]);
+  assert.equal(P.BOSS_LEVELS.length, 3);
+  assert.equal(P.getBossLevel("external").name, "External Examiner");
+});
+
+test("notes coverage spoken vs missed", () => {
+  const cov = P.notesCoverage(
+    ["mention cost savings for hostel students", "tell the train story"],
+    "the cost savings for hostel students are huge and obvious"
+  );
+  assert.equal(cov.total, 2);
+  assert.equal(cov.items[0].covered, true);
+  assert.equal(cov.items[1].covered, false);
+  assert.equal(cov.percent, 50);
+});
+
+test("reading slides detection", () => {
+  const slide = "photosynthesis converts sunlight water carbon dioxide into oxygen glucose energy plants";
+  assert.equal(P.readingScore(slide, slide).reading, true);
+  assert.equal(P.readingScore(slide, "plants eat light and breathe out air for us").reading, false);
+});
+
+test("local rubric rewards structure, punishes rambling slide", () => {
+  const good = P.scorePresentationLocally({
+    transcript: "Imagine losing your hostel deposit. The problem is messy records. First, our app tracks every payment. For example, one hostel saved hours weekly. In short, try it this week and start today.",
+    slides: [{ text: "Problem", notes: "messy records", seconds: 40, spoken: "imagine losing deposit messy records problem" }],
+    targetSeconds: 180, durationSeconds: 170
+  });
+  assert.ok(good.scores.hook >= 6);
+  assert.ok(good.scores.takeaway >= 6);
+  const bad = P.scorePresentationLocally({
+    transcript: "um uh like stuff and things you know basically whatever",
+    slides: [{ text: "x", notes: "", seconds: 400, spoken: "um uh" }],
+    targetSeconds: 180, durationSeconds: 400
+  });
+  assert.ok(bad.scores.timing < good.scores.timing);
+});
+
+test("boss damage strong vs weak", () => {
+  const strong = P.bossDamage("Because we tested it with forty students and measured the result specifically, the data shows errors dropped, for example in our second trial we found the same pattern again clearly.", "professor");
+  const weak = P.bossDamage("um like maybe i guess sort of", "professor");
+  assert.ok(strong.damage > weak.damage);
+  assert.equal(strong.strong, true);
+  assert.ok(weak.counter > 0);
+});
+
+test("fallback boss questions from slides, external is edgier", () => {
+  const qs = P.fallbackBossQuestions([{ text: "Solar costs fell 40 percent\nDetails" }], "solar", "external");
+  assert.equal(qs.length, 5);
+  assert.match(qs[0].question, /Solar costs/);
+  assert.equal(qs[0].source, "local");
+});
+
+test("pace state ahead behind on", () => {
+  assert.equal(P.paceState(200, 300, 0, 5).state, "behind");
+  assert.equal(P.paceState(10, 300, 3, 5).state, "ahead");
+  assert.equal(P.paceState(120, 300, 1, 5).state, "on");
+});
+
+test("pptx xml text extraction", () => {
+  const xml = "<a:p><a:r><a:t>Hello</a:t></a:r><a:r><a:t> world</a:t></a:r></a:p><a:p><a:t>Second &amp; line</a:t></a:p>";
+  assert.equal(P.xmlText(xml), "Hello world\nSecond & line");
+});
+
+test("character roster six archetypes, equal fair stats", () => {
+  assert.equal(P.CHARACTERS.length, 6);
+  assert.deepEqual(P.CHARACTERS.map((c) => c.id),
+    ["cap-crusader", "spin-rider", "nail-gunner", "quiet-killer", "string-fighter", "vampire-lord"]);
+  assert.ok(!P.getCharacter("vampire-lord").locked, "vampire lord unlocked");
+  P.CHARACTERS.forEach((c) => {
+    const rows = P.characterSprite(c.id);
+    assert.equal(rows.length, 22);
+    rows.forEach((r) => assert.equal(r.length, 16));
+  });
+  const answer = "because we tested with forty students and measured the result specifically for example data shows it clearly again and in our second trial we found the same measured pattern with real numbers from the hostel records";
+  const crit = P.bossDamage(answer, "professor", "spin-rider", () => 0.1);
+  const noCrit = P.bossDamage(answer, "professor", "spin-rider", () => 0.99);
+  assert.equal(crit.crit, true);
+  assert.ok(crit.damage > noCrit.damage);
+  // Fair: identical stats, ability flavour only, no advantage.
+  P.CHARACTERS.forEach((c) => {
+    assert.deepEqual(
+      { hp: c.hp, damage: c.damage, crit: c.crit, composure: c.composure, defense: c.defense, heal: c.heal || 0 },
+      { hp: 100, damage: 1, crit: 0.15, composure: 0, defense: 0, heal: 0 }, c.id);
+  });
+  const weak = "um like maybe";
+  const outcomes = P.CHARACTERS.map((c) => P.bossDamage(answer, "professor", c.id, () => 0.99));
+  outcomes.forEach((o) => assert.deepEqual(o, outcomes[0]));
+  const counters = P.CHARACTERS.map((c) => P.bossDamage(weak, "professor", c.id, () => 0.99).counter);
+  counters.forEach((n) => assert.equal(n, counters[0]));
+});

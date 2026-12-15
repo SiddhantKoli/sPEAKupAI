@@ -48,3 +48,24 @@ test("measured metrics: target vs actual, wpm, filler count; typed stays pace-fr
   assert.match(typed, /typed, not spoken/);
   assert.doesNotMatch(typed, /words per minute/);
 });
+
+test("presentation mode: slide text + notes context, rubric keys", () => {
+  const prompt = build("Costs fell fast this year.", {
+    mode: "presentation", text: "Present: Solar", duration: 180,
+    presentation: { path: "slides", format: "slides",
+      slides: [{ text: "Solar costs fell 40 percent", notes: "mention hostel savings" }] }
+  }, 170, false);
+  assert.match(prompt, /Presentation path: slides/);
+  assert.match(prompt, /Solar costs fell 40 percent/);
+  assert.match(prompt, /mention hostel savings/);
+  assert.match(system({ mode: "presentation", text: "Present" }, false), /slideFlow/);
+});
+
+test("boss questions prompt carries slides and level tone", () => {
+  const { system: sys, user } = handleRequest.buildBossQuestionsPrompt({
+    topic: "Solar", transcript: "costs fell", level: "external",
+    slides: [{ text: "Solar costs fell", notes: "hostel" }]
+  });
+  assert.match(sys, /External Examiner/);
+  assert.match(user, /Solar costs fell/);
+});
