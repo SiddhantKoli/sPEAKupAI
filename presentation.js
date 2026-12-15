@@ -44,6 +44,69 @@
     { id: "external", name: "External Examiner", hp: 130, timer: 35, damage: 28 }
   ];
 
+
+  // Character roster: original pixel fighters, JoJo-flavoured
+  // dramatic poses / stand-like auras / menacing homage only.
+  // Stats genuinely drive boss mechanics.
+  const CHARACTERS = [
+    { id: "presenter", name: "The Presenter", ability: "「GOLDEN HOUR」— balanced aura, no weakness",
+      hp: 100, damage: 1.0, crit: 0.15, composure: 0, defense: 0,
+      palette: { H:"#111111", S:"#f2c29b", C:"#2f6bff", P:"#17130e", A:"#ffd23f", E:"#111111", W:"#fffdf7" } },
+    { id: "backbencher", name: "The Backbencher", ability: "「LAST BENCH LIGHTNING」— huge crits, fragile",
+      hp: 70, damage: 1.1, crit: 0.4, composure: -5, defense: 0,
+      palette: { H:"#3b2416", S:"#c68642", C:"#ff3b57", P:"#22223b", A:"#ff3b57", E:"#111111", W:"#fffdf7" } },
+    { id: "topper", name: "The Topper", ability: "「NOTES OF FATE」— defense + notes coverage power",
+      hp: 110, damage: 0.95, crit: 0.1, composure: 10, defense: 0.4,
+      palette: { H:"#111111", S:"#f7d7b5", C:"#2fbf71", P:"#17130e", A:"#2fbf71", E:"#111111", W:"#fffdf7" } },
+    { id: "storyteller", name: "The Storyteller", ability: "「ONCE UPON A STAND」— first answer hook bonus",
+      hp: 90, damage: 1.05, crit: 0.2, composure: 5, defense: 0.1,
+      palette: { H:"#6d28a8", S:"#f2c29b", C:"#ffd23f", P:"#3b2416", A:"#b388ff", E:"#111111", W:"#fffdf7" } },
+    { id: "debugger", name: "The Debugger", ability: "「PATCH NOTES」— strong answers heal you",
+      hp: 95, damage: 1.0, crit: 0.15, composure: 5, defense: 0.2, heal: 8,
+      palette: { H:"#0f766e", S:"#c68642", C:"#17130e", P:"#0f766e", A:"#2dd4bf", E:"#111111", W:"#fffdf7" } }
+  ];
+  // 16x22 pixel sprites. H hair S skin C clothes P pants A aura/accent W white E eyes.
+  const SPRITE_BASE = [
+    "......HHHH......",
+    "....HHHHHHHH....",
+    "...HHHHHHHHHH...",
+    "...HHSSSSSSHH...",
+    "...SSSSSSSSSS...",
+    "...SEESSEESSS...",
+    "...SSSSSSSSSS...",
+    "....SSWWWWSS....",
+    ".....SSSSSS.....",
+    "..AACCCCCCCCAA..",
+    ".AACCCCCCCCCCAA.",
+    ".ASCCCCCCCCCCSA.",
+    ".ASCCCCCCCCCCSA.",
+    "..AACCCCCCCCAA..",
+    "....CCCCCCCC....",
+    "....PPP..PPP....",
+    "....PPP..PPP....",
+    "....PPP..PPP....",
+    "...PPP....PPP...",
+    "...PPP....PPP...",
+    "..AAAA....AAAA..",
+    ".AAAAA....AAAAA."
+  ];
+  const SPRITE_VARIANTS = {
+    presenter: { 0:".....HHHHHH.....", 9:"..AACCCCCCCCAA..", 11:"AASCCCCCCCCCCSAA" },
+    backbencher: { 0:"...HH..HH..HH...", 1:"..HHHHHHHHHHHH..", 7:"....SSSEESS.....", 11:".ASCCCCCCCCCC..." },
+    topper: { 5:"...SWWWSWWSSS...", 6:"...SSSSSSSSSS...", 10:".AACCCWWWWCCCAA.", 12:".ASCCCWWWWCCCSA." },
+    storyteller: { 0:"....HHHHHHHH....", 2:"..HHHHHHHHHHHH..", 3:"..HHSSSSSSSSH H.".replace(" ",""), 9:"..AACCCCCCCCAA.." },
+    debugger: { 1:"....HHHHHHHH....", 5:"...SEESSEESSS...", 10:".AACCCAAAAAC CAA".replace(" ",""), 13:"..AACCCCCCCCAA.." }
+  };
+  function characterSprite(id) {
+    const rows = [...SPRITE_BASE];
+    const variant = SPRITE_VARIANTS[id] || {};
+    Object.entries(variant).forEach(([i, row]) => { rows[Number(i)] = row.padEnd(16, ".").slice(0, 16); });
+    return rows;
+  }
+  function getCharacter(id) {
+    return CHARACTERS.find((c) => c.id === id) || CHARACTERS[0];
+  }
+
   function getFormat(id) {
     return FORMATS.find((f) => f.id === id) || FORMATS[0];
   }
@@ -146,8 +209,9 @@
 
   // Boss damage from an answer: substance, structure, confidence
   // signals minus fillers. Deterministic, labelled as game scoring.
-  function bossDamage(answer, levelId) {
+  function bossDamage(answer, levelId, characterId, rng) {
     const level = getBossLevel(levelId);
+    const character = getCharacter(characterId);
     const w = words(answer);
     const lower = String(answer || "").toLowerCase();
     const fillers = (lower.match(/\b(um|uh|like|you know|maybe|i guess|sort of)\b/g) || []).length;
@@ -155,9 +219,13 @@
     let power = Math.min(1, w.length / 70) * 0.55 + Math.min(0.3, evidence * 0.1) + (w.length >= 25 ? 0.15 : 0);
     power -= Math.min(0.35, fillers * 0.06);
     power = Math.max(0.05, Math.min(1, power));
-    const damage = Math.round(8 + power * 26);
+    const roll = typeof rng === "function" ? rng() : Math.random();
+    const crit = power >= 0.45 && roll < character.crit;
+    let damage = Math.round((8 + power * 26) * character.damage * (crit ? 1.8 : 1));
     const strong = power >= 0.55;
-    return { damage, strong, power: Math.round(power * 100) / 100, counter: strong ? 0 : level.damage };
+    const counter = strong ? 0 : Math.round(level.damage * (1 - (character.defense || 0)));
+    return { damage, strong, crit, power: Math.round(power * 100) / 100, counter,
+      heal: strong && character.heal ? character.heal : 0 };
   }
 
   // Deterministic fallback boss questions from slide/content text.
@@ -258,7 +326,7 @@
 
   const api = {
     FORMATS, PROMPTS, PHASES, TARGETS, BOSS_LEVELS,
-    getFormat, getBossLevel, notesCoverage, readingScore, paceState,
+    getFormat, getBossLevel, CHARACTERS, getCharacter, characterSprite, notesCoverage, readingScore, paceState,
     scorePresentationLocally, bossDamage, fallbackBossQuestions,
     parseZipEntries, xmlText, parsePptx
   };
