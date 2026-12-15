@@ -1814,7 +1814,7 @@ html[data-entry-mode="presentation"] .pres-home {
   grid-template-rows:auto minmax(0,1fr) auto; gap:10px; padding:14px; }
 .char-head h2 { font-family:"Bebas Neue",Impact,sans-serif; font-size:clamp(2.4rem,7vh,4.6rem); line-height:.9; margin:0; color:#ffd23f; text-shadow:5px 5px 0 #ff3b57; }
 .char-head .pres-kicker { color:#ffd23f; }
-.char-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; min-height:0; }
+.char-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:12px; min-height:0; }
 .char-card { position:relative; border:4px solid #fffdf7; background:#241b10; color:#fffdf7; cursor:pointer;
   padding:12px 10px; display:grid; grid-template-rows:minmax(0,1fr) auto auto auto; gap:6px; text-align:center;
   font:inherit; overflow:hidden; transition:transform .15s, box-shadow .15s; transform-style:preserve-3d; }
@@ -1845,7 +1845,11 @@ html[data-entry-mode="presentation"] .pres-home {
 .boss-vs { font-family:"Bebas Neue",Impact,sans-serif; font-size:2.4rem; color:#ff3b57; text-shadow:3px 3px 0 #ffd23f; }
 .boss-arena { grid-template-rows:auto minmax(0,1fr) auto auto auto auto; }
 @media (max-width:700px) {
-  .char-grid { grid-template-columns:repeat(5,minmax(150px,1fr)); overflow-x:auto; overflow-y:hidden; padding-bottom:6px; }
+  .char-grid { grid-template-columns:repeat(6,minmax(150px,1fr)); overflow-x:auto; overflow-y:hidden; padding-bottom:6px; }
   .char-stand canvas { height:26dvh; }
   .player-figure canvas { height:15dvh; }
 }
+
+.char-card.locked { filter:grayscale(.85) brightness(.75); }
+.char-card.locked .char-stand canvas { filter:brightness(.25) drop-shadow(6px 6px 0 #000); }
+.char-lock { position:absolute; inset:auto 8px 8px; background:#111; color:#ffd23f; font-weight:900; padding:6px; z-index:2; }
