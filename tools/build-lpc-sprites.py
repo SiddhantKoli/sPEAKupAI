@@ -77,7 +77,7 @@ def cap_crusader():
     # down behind the left shoulder, thick gold links, no front loop.
     chain = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(chain)
-    links = [(20,20),(19,22),(18,24),(17,26),(17,28),(17,30),(17,32),(18,34),(18,36),(19,38)]
+    links = [(23,24),(22,26),(22,28),(22,30),(22,32),(22,34),(23,36)]
     for i, (x, y) in enumerate(links):
         d.rectangle([x, y, x+1, y+1], fill=G2)
         d.point((x, y), fill=G4); d.point((x+1, y+1), fill=G1)
@@ -85,7 +85,6 @@ def cap_crusader():
     img = compose(sid, [
         frame(sid, "body/bodies/male/walk.png"),
         frame(sid, "head/heads/human/male/walk.png"),
-        chain,
         recolor(frame(sid, "legs/pants/male/walk.png"), 0.65, 0.35, 0.03, 0.22),
         recolor(frame(sid, "feet/shoes/basic/male/walk.png"), 0.65, 0.2, 0.02, 0.18),
         recolor(frame(sid, "torso/clothes/longsleeve/longsleeve2_vneck/male/walk.png"), 0.45, 0.35, 0.08, 0.4),
@@ -111,8 +110,9 @@ def cap_crusader():
     d.rectangle([31, 18, 33, 19], fill=G3); d.point((31, 18), fill=G4)
     d.rectangle([37, 18, 39, 19], fill=G2); d.point((37, 18), fill=G4)
     d.rectangle([22, 24, 23, 27], fill=D1); d.rectangle([41, 24, 42, 27], fill=D1)
-    # chain anchor at cap side (over hair, behind brim edge)
-    d.rectangle([20, 20, 21, 21], fill=G2); d.point((20, 20), fill=G4)
+    img.alpha_composite(chain)  # links hug coat edge, contained
+    # chain anchor at cap side
+    d.rectangle([21, 20, 22, 21], fill=G2); d.point((21, 20), fill=G4)
     for by in (36, 40, 44):  # gold coat buttons
         d.rectangle([24, by, 25, by+1], fill=G2); d.point((24, by), fill=G4)
         d.rectangle([39, by, 40, by+1], fill=G2); d.point((39, by), fill=G4)
@@ -159,14 +159,11 @@ def spin_rider():
     d.rectangle([29, 31, 35, 31], fill=(255,255,255,255))
     for x in (30, 32): d.point((x, 31), fill=(170,170,170,255))
     d.point((34, 31), fill=G3); d.point((35, 31), fill=(255,255,255,255))
-    # cape strap diagonal
-    for i in range(8): d.rectangle([24+i, 34+i, 25+i, 35+i], fill=TAN_D)
-    d.rectangle([31, 42, 33, 43], fill=G2, outline=G1)  # strap buckle at hip
-    # green steel ball in viewer-right hand
-    d.ellipse([42, 38, 50, 46], fill=(52,140,84,255), outline=(20,70,42,255))
-    d.rectangle([44, 40, 45, 41], fill=(170,240,195,255))
-    d.arc([42, 38, 50, 46], 20, 160, fill=(24,84,48,255))
-    d.rectangle([42, 45, 44, 46], fill=(242,194,155,255))  # thumb over ball edge
+    # green steel ball cupped in viewer-right hand (attached, not floating)
+    d.ellipse([40, 39, 47, 46], fill=(52,140,84,255), outline=(20,70,42,255))
+    d.rectangle([42, 41, 43, 42], fill=(170,240,195,255))
+    d.arc([40, 39, 47, 46], 20, 160, fill=(24,84,48,255))
+    d.rectangle([40, 44, 42, 45], fill=(242,194,155,255))  # fingers over ball edge
     return img
 
 def nail_gunner():
@@ -204,7 +201,7 @@ def nail_gunner():
         d.ellipse([cx-3, 32, cx+3, 37], fill=BLUE, outline=BLUE_D)
         heart(d, cx, 34, (150,200,255,255), (255,255,255,255))
     # white stars on blue pants
-    d.point((27,50),fill=W_L); d.point((37,54),fill=W_L); d.point((36,47),fill=W_L)
+    d.point((28,51),fill=W_L); d.point((36,55),fill=W_L)
     # light blue nails
     # light-blue nails on viewer-right hand + tiny nail sparkle touching fingertip
     for nx in (42, 44, 46): d.point((nx, 46), fill=(140,215,250,255))
@@ -246,7 +243,7 @@ def string_fighter():
         recolor(frame(sid, "hair/bangs/adult/walk.png"), 0.12, 0.6, 0.45, 1.0),  # blonde fringe
     ])
     # grid pattern on top + pants
-    pattern(img, lambda x, y: (1.18, 1.35, 1.18) if 32 <= y <= 60 and (x % 4 == 0 or y % 4 == 0) else None)
+    pattern(img, lambda x, y: (1.18, 1.35, 1.18) if 24 <= x <= 40 and 34 <= y <= 58 and (x % 4 == 0 or y % 4 == 0) else None)
     d = ImageDraw.Draw(img)
     GRN, GRN_D, GRN_L = (28,140,84,255), (14,84,50,255), (90,220,150,255)
     # two green buns
@@ -265,8 +262,8 @@ def string_fighter():
     # gold buckles belt
     d.rectangle([30, 44, 34, 46], fill=G2, outline=G1)
     # strings from fingers
-    d.line([(20, 46), (26, 52), (32, 53)], fill=(235,255,240,255))
-    d.line([(32, 53), (38, 52), (44, 46)], fill=(235,255,240,255))
+    d.line([(21, 47), (27, 50), (32, 50)], fill=(235,255,240,255))
+    d.line([(32, 50), (37, 50), (43, 47)], fill=(235,255,240,255))
     return img
 
 def vampire_lord():
@@ -290,7 +287,7 @@ def vampire_lord():
     heart(d, 32, 17, (40,200,110,255), (190,255,215,255))
     # green heart belt buckle
     heart(d, 32, 45, (40,200,110,255), (190,255,215,255))
-    d.rectangle([24, 45, 29, 46], fill=G2); d.rectangle([35, 45, 40, 46], fill=G2)
+    d.rectangle([26, 45, 29, 46], fill=G2); d.rectangle([35, 45, 38, 46], fill=G2)
     # pointing hand + smirk + red eyes
     d.rectangle([30, 30, 35, 30], fill=(120,40,40,255)); d.point((35, 29), fill=(120,40,40,255))
     d.point((27, 29), fill=(220,40,60,255)); d.point((37, 29), fill=(220,40,60,255))
@@ -367,9 +364,10 @@ def _rim(img):
     return img
 
 def _face(d, iris, brow, mouth, lash=True, lip=None):
-    d.rectangle([49, 47, 79, 67], fill=(242,194,155,255))  # clean canvas over LPC eyes
-    d.rectangle([49, 47, 51, 67], fill=(232,178,138,255))
-    d.rectangle([77, 47, 79, 67], fill=(222,166,126,255))
+    d.rectangle([51, 48, 77, 66], fill=(242,194,155,255))  # clean canvas over LPC eyes
+    d.rectangle([55, 67, 73, 67], fill=(242,194,155,255))  # rounded chin
+    d.rectangle([51, 48, 52, 66], fill=(232,178,138,255))
+    d.rectangle([76, 48, 77, 66], fill=(222,166,126,255))
     # eyes centred ~ (55,54) and (73,54) on 128 grid
     for cx in (55, 73):
         d.rectangle([cx-3, 52, cx+3, 56], fill=(252,252,255,255))
@@ -378,8 +376,8 @@ def _face(d, iris, brow, mouth, lash=True, lip=None):
         d.point((cx-1, 52), fill=(255,255,255,255))
         if lash: d.line([(cx-4, 51), (cx+4, 51)], fill=(18,18,28,255), width=2)
     # brows (angled by brow slope), nose shadow, mouth
-    d.line([(49, 46), (60, 46 + brow)], fill=(52,38,26,255), width=2)
-    d.line([(79, 46), (68, 46 + brow)], fill=(52,38,26,255), width=2)
+    d.line([(50, 47), (60, 47 + brow)], fill=(52,38,26,255), width=2)
+    d.line([(78, 47), (68, 47 + brow)], fill=(52,38,26,255), width=2)
     d.line([(64, 56), (63, 60)], fill=(214,164,128,255), width=1)
     d.point((62, 61), fill=(196,142,108,255))
     mc = lip or (150,82,66,255)
@@ -387,11 +385,11 @@ def _face(d, iris, brow, mouth, lash=True, lip=None):
     elif mouth == "smirk":
         d.line([(58, 65), (69, 65)], fill=mc, width=2); d.line([(69, 65), (71, 63)], fill=mc, width=2)
     elif mouth == "grin":
-        d.rectangle([56, 63, 72, 68], fill=(120,52,44,255))
-        d.rectangle([57, 64, 71, 67], fill=(255,255,255,255))
-        for x in range(60, 72, 3): d.line([(x, 64), (x, 67)], fill=(176,176,176,255))
-        d.rectangle([68, 64, 70, 67], fill=G3)
-        d.rectangle([57, 63, 71, 63], fill=(84,150,92,255))  # green gum line
+        d.rectangle([58, 63, 70, 68], fill=(120,52,44,255))
+        d.rectangle([59, 64, 69, 67], fill=(255,255,255,255))
+        for x in range(61, 69, 3): d.line([(x, 64), (x, 67)], fill=(176,176,176,255))
+        d.rectangle([66, 64, 68, 67], fill=G3)
+        d.rectangle([59, 63, 69, 63], fill=(84,150,92,255))  # green gum line
     elif mouth == "lips":
         d.rectangle([59, 64, 69, 66], fill=mc); d.line([(59, 65), (69, 65)], fill=_shade(mc, .7))
     # cheek shade
@@ -426,7 +424,7 @@ def detail128(sid, img64):
         _star128(d, 64, 37, G4, 3)
         d.rectangle([75, 35, 81, 40], fill=G2, outline=G1); d.point((76, 36), fill=G4)
         # chain: finer oval links cap side -> behind shoulder
-        for i, (x, y) in enumerate([(41,42),(39,47),(38,52),(37,57),(37,62),(38,67),(39,72),(41,77)]):
+        for i, (x, y) in enumerate([(47,46),(46,51),(45,56),(45,61),(45,66),(46,71)]):
             d.ellipse([x-2, y-2, x+2, y+2], outline=G3, width=2)
             d.point((x-1, y-1), fill=G4)
         _folds(d, [(50,78,48,104),(78,78,80,104),(56,108,54,120),(72,108,74,120)],
@@ -435,20 +433,15 @@ def detail128(sid, img64):
             d.point((49, by), fill=G4); d.point((79, by), fill=G4)
     elif sid == "nail-gunner":
         _face(d, (60,130,220,255), 1, "lips", lip=(130,200,235,255))
-        _strands(d, (44,38,52,66), (190,150,70,255), (255,230,160,255), 4)
-        _strands(d, (76,38,84,66), (190,150,70,255), (255,230,160,255), 4)
-        for (x, y) in [(50,26),(78,26),(46,34),(82,34)]: _star128(d, x, y, (52,92,196,255), 3)
-        # horseshoe nails
-        for (x, y) in [(58,27),(57,32),(59,37),(64,39),(69,37),(71,32),(70,27)]:
-            d.ellipse([x-1, y-1, x+1, y+1], fill=G4, outline=G1)
+        _strands(d, (43,40,49,64), (190,150,70,255), (255,230,160,255), 3)
+        _strands(d, (79,40,85,64), (190,150,70,255), (255,230,160,255), 3)
+        for (x, y) in [(52,27),(76,27)]: _star128(d, x, y, (52,92,196,255), 2)
         _folds(d, [(52,72,50,88),(76,72,78,88)], (170,180,215,255), (255,255,255,255))
-        for (x, y) in [(54,102),(72,110),(70,98),(58,116)]: _star128(d, x, y, (255,255,255,255), 3)
-        for cx in (42, 86):  # heart pad shine
-            d.point((cx-3, 68), fill=(210,235,255,255))
+        for (x, y) in [(56,103),(72,111)]: _star128(d, x, y, (255,255,255,255), 2)
     elif sid == "spin-rider":
         _face(d, (60,160,90,255), 2, "grin")
-        _strands(d, (42,36,52,78), (190,150,70,255), (255,230,160,255), 5)
-        _strands(d, (76,36,86,78), (190,150,70,255), (255,230,160,255), 5)
+        _strands(d, (41,38,48,72), (190,150,70,255), (255,230,160,255), 5)
+        _strands(d, (80,38,87,72), (190,150,70,255), (255,230,160,255), 5)
         # goggle lens shine + strap stitching
         for gx in (52, 70):
             d.line([(gx, 22), (gx+6, 27)], fill=(255,255,255,255), width=2)
@@ -457,84 +450,81 @@ def detail128(sid, img64):
         for by in (76, 84, 92):
             d.ellipse([62, by, 66, by+4], fill=(205,45,55,255), outline=(120,20,30,255))
             d.point((63, by+1), fill=(255,170,170,255))
-        d.rectangle([44, 68, 52, 72], fill=(52,140,84,255))
-        d.rectangle([76, 68, 84, 72], fill=(52,140,84,255))
-        # steel ball spiral + shine
-        d.arc([86, 78, 102, 94], 30, 320, fill=(20,70,42,255), width=2)
-        d.arc([90, 82, 98, 90], 30, 320, fill=(120,220,160,255), width=1)
-        d.ellipse([89, 80, 93, 84], fill=(200,255,220,255))
+        # steel ball spiral + shine (ball cupped in hand)
+        d.arc([81, 80, 94, 92], 30, 320, fill=(20,70,42,255), width=2)
+        d.arc([84, 83, 91, 90], 30, 320, fill=(120,220,160,255), width=1)
+        d.ellipse([84, 81, 87, 84], fill=(200,255,220,255))
         _folds(d, [(54,98,52,116),(74,98,76,116)], (112,84,48,255), (214,178,122,255))
     elif sid == "quiet-killer":
         _face(d, (90,130,170,255), 1, "smirk")
         _strands(d, (46,24,82,40), (190,150,70,255), (255,238,180,255), 8)
         # lapels, pocket square, suit folds, trouser crease
-        d.polygon([(54,70),(62,70),(58,86)], fill=(150,140,185,255))
-        d.polygon([(74,70),(66,70),(70,86)], fill=(150,140,185,255))
-        d.rectangle([46, 80, 51, 83], fill=(255,255,255,255))
+        d.polygon([(54,70),(60,70),(57,84)], fill=(150,140,185,255))
+        d.polygon([(74,70),(68,70),(71,84)], fill=(150,140,185,255))
+        d.rectangle([50, 79, 53, 81], fill=(255,255,255,255))
         _folds(d, [(50,88,48,102),(78,88,80,102),(56,104,56,120),(72,104,72,120)],
                (130,120,165,255), (215,208,235,255))
         # skull tie detail: eye sockets + teeth
-        d.ellipse([60, 74, 68, 83], fill=G3, outline=G1)
-        d.ellipse([61, 77, 63, 80], fill=(20,16,10,255))
-        d.ellipse([65, 77, 67, 80], fill=(20,16,10,255))
-        for x in (62, 64, 66): d.line([(x, 81), (x, 83)], fill=G1)
+        d.ellipse([61, 75, 67, 82], fill=G3, outline=G1)
+        d.ellipse([62, 77, 63, 79], fill=(20,16,10,255))
+        d.ellipse([65, 77, 66, 79], fill=(20,16,10,255))
+        for x in (62, 64, 66): d.line([(x, 80), (x, 82)], fill=G1)
     elif sid == "string-fighter":
         _face(d, (40,180,110,255), 2, "lips", lip=(70,160,90,255), lash=True)
         # bun braid wraps (gold bands) + strand detail
         for cx in (46, 82):
-            d.arc([cx-8, 20, cx+8, 36], 200, 340, fill=G3, width=2)
-            d.arc([cx-8, 20, cx+8, 36], 20, 160, fill=(14,84,50,255), width=2)
-        _strands(d, (48,34,80,46), (190,150,70,255), (255,230,160,255), 7)
-        # side braid
-        for i in range(6):
-            x = 84 + (2 if i % 2 else -2); y = 48 + i * 5
-            d.ellipse([x-3, y, x+3, y+5], fill=(240,205,120,255), outline=(190,150,70,255))
-        # finer gold grid over outfit
-        for x in range(46, 84, 6): d.line([(x, 70), (x, 118)], fill=(128,112,52,255))
-        for y in range(72, 120, 6): d.line([(44, y), (84, y)], fill=(128,112,52,255))
-        # butterfly wings detail
-        for (x0, x1) in [(52, 62), (66, 76)]:
-            d.ellipse([x0, 72, x1, 80], fill=(90,220,160,255), outline=(14,84,50,255))
-            d.ellipse([x0+1, 80, x1-1, 87], fill=G3, outline=G1)
-        d.line([(64, 72), (64, 88)], fill=(18,18,28,255), width=2)
-        # strings with fingertip loops
-        d.line([(40, 92), (52, 104), (64, 106)], fill=(240,255,245,255), width=1)
-        d.line([(64, 106), (76, 104), (88, 92)], fill=(240,255,245,255), width=1)
+            d.arc([cx-6, 22, cx+6, 34], 200, 340, fill=G3, width=2)
+        _strands(d, (50,36,78,44), (190,150,70,255), (255,230,160,255), 6)
+        # finer gold grid, torso + legs only (never arms/hands)
+        for x in range(50, 80, 6): d.line([(x, 70), (x, 88)], fill=(128,112,52,255))
+        for y in range(72, 90, 6): d.line([(48, y), (80, y)], fill=(128,112,52,255))
+        for x in range(52, 78, 6): d.line([(x, 94), (x, 116)], fill=(128,112,52,255))
+        for y in range(96, 118, 6): d.line([(50, y), (78, y)], fill=(128,112,52,255))
+        # butterfly wings detail, contained on chest
+        for (x0, x1) in [(54, 62), (66, 74)]:
+            d.ellipse([x0, 72, x1, 79], fill=(90,220,160,255), outline=(14,84,50,255))
+            d.ellipse([x0+1, 79, x1-1, 85], fill=G3, outline=G1)
+        d.line([(64, 72), (64, 86)], fill=(18,18,28,255), width=2)
+        # strings hand-to-hand at waist, shallow sag
+        d.line([(42, 94), (53, 99), (64, 100)], fill=(240,255,245,255), width=1)
+        d.line([(64, 100), (75, 99), (86, 94)], fill=(240,255,245,255), width=1)
     elif sid == "vampire-lord":
         _face(d, (220,40,60,255), 3, "smirk")
         _strands(d, (46,20,82,36), (205,160,60,255), (255,240,170,255), 8)
         # jacket folds, chest shading, belt segments
         _folds(d, [(48,74,46,98),(80,74,82,98),(54,102,52,118),(74,102,76,118)],
                (150,105,25,255), (255,220,120,255))
-        for x in range(48, 82, 6):
-            d.rectangle([x, 90, x+4, 94], fill=(170,200,220,255), outline=(90,120,150,255))
-        heart(d, 64, 88, (40,200,110,255), (190,255,215,255))
-        d.ellipse([61, 34, 67, 40], fill=(40,200,110,255), outline=(16,90,50,255))
+        for x in range(52, 74, 6):
+            d.rectangle([x, 91, x+4, 94], fill=(170,200,220,255), outline=(90,120,150,255))
+        heart(d, 64, 89, (40,200,110,255), (190,255,215,255))
     else:  # bosses
         iris = (70,100,140,255)
         _face(d, (255,59,87,255) if sid == "boss-external" else iris, 2, "stern")
-        # forehead wrinkles + cheek lines
-        for y in (40, 44): d.line([(54, y), (74, y)], fill=(220,175,145,255))
+        # forehead wrinkles (elderly only) + cheek lines
+        if sid != "boss-assistant":
+            for y in (41, 45): d.line([(56, y), (72, y)], fill=(220,175,145,255))
         d.line([(50, 60), (54, 66)], fill=(220,175,145,255))
         d.line([(78, 60), (74, 66)], fill=(220,175,145,255))
         # glasses shine
         for gx in (48, 66):
             d.rectangle([gx, 49, gx+14, 58], outline=(24,24,34,255), width=2)
-            d.line([(gx+2, 52), (gx+7, 57)], fill=(255,255,255,255), width=2)
+            d.line([(gx+2, 51), (gx+5, 54)], fill=(255,255,255,255), width=1)
         d.line([(62, 52), (66, 52)], fill=(24,24,34,255), width=2)
         # lapels, pocket square, tie stripes, suit folds, creases
-        d.polygon([(54,70),(62,70),(58,88)], fill=_shade((90,90,105), 1.25))
-        d.polygon([(74,70),(66,70),(70,88)], fill=_shade((90,90,105), 1.25))
-        d.rectangle([46, 80, 51, 83], fill=(255,255,255,255))
-        for i, y in enumerate(range(74, 92, 5)):
-            d.line([(61, y), (67, y+3)], fill=(255,205,120,255), width=1)
+        lapel = {"boss-assistant": (128,84,50,255), "boss-professor": (74,74,88,255),
+                 "boss-external": (44,44,56,255)}[sid]
+        d.polygon([(54,70),(60,70),(57,85)], fill=lapel)
+        d.polygon([(74,70),(68,70),(71,85)], fill=lapel)
+        d.rectangle([50, 79, 53, 81], fill=(255,255,255,255))
+        for i, y in enumerate(range(75, 90, 5)):
+            d.line([(62, y), (66, y+2)], fill=(255,205,120,255), width=1)
         _folds(d, [(50,88,48,102),(78,88,80,102),(56,104,56,120),(72,104,72,120)],
                (28,28,40,255), (105,105,125,255))
         if sid == "boss-assistant":
-            _strands(d, (46,24,82,42), (90,55,30,255), (165,110,70,255), 7)
+            _strands(d, (48,25,80,38), (90,55,30,255), (165,110,70,255), 7)
         else:
-            _strands(d, (42,34,48,52), (150,150,155,255), (235,235,240,255), 3)
-            _strands(d, (80,34,86,52), (150,150,155,255), (235,235,240,255), 3)
+            _strands(d, (44,36,49,50), (150,150,155,255), (235,235,240,255), 3)
+            _strands(d, (79,36,84,50), (150,150,155,255), (235,235,240,255), 3)
     # clip stray detail lines to (dilated) original silhouette
     base = img64.resize((128, 128), Image.NEAREST)
     ba = base.load(); px = img.load()
@@ -542,8 +532,8 @@ def detail128(sid, img64):
     for y in range(128):
         for x in range(128):
             if ba[x, y][3]:
-                for dy in range(-2, 3):
-                    for dx in range(-2, 3):
+                for dy in range(-1, 2):
+                    for dx in range(-1, 2):
                         if 0 <= x+dx < 128 and 0 <= y+dy < 128: keep[y+dy][x+dx] = True
     for y in range(128):
         for x in range(128):
