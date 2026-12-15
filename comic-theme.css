@@ -2099,3 +2099,25 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   .boss-vs { top:12.5%; font-size:2.4rem; }
   .boss-question { margin-top:12.5dvh; }
 }
+
+/* Char select: silhouette until hover/focus/tap (selected), smooth reveal.
+   Name/stats overlay stays readable in both states. Vampire Lord unlocked. */
+.char-card img.char-sprite-img {
+  filter: brightness(.16) grayscale(.85) contrast(1.15);
+  transform: scale(1.06);
+  transition: filter .45s cubic-bezier(.22,.61,.21,1), transform .45s cubic-bezier(.22,.61,.21,1);
+  will-change: filter, transform;
+}
+.char-card:hover img.char-sprite-img,
+.char-card:focus-visible img.char-sprite-img,
+.char-card:focus img.char-sprite-img,
+.char-card[aria-checked="true"] img.char-sprite-img {
+  filter: brightness(1) grayscale(0) contrast(1);
+  transform: scale(1);
+}
+.char-card { transition: transform .35s cubic-bezier(.22,.61,.21,1), box-shadow .35s cubic-bezier(.22,.61,.21,1); }
+.char-card .char-overlay { z-index:2; }
+.char-card:focus-visible { outline:4px solid #7dd3fc; outline-offset:-4px; }
+@media (prefers-reduced-motion: reduce) {
+  .char-card img.char-sprite-img, .char-card { transition:none; }
+}
