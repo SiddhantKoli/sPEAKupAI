@@ -626,6 +626,21 @@
         </div>
       </section>
 
+      <section class="screen char-screen" id="charSelect" data-page="charSelect" aria-label="Choose your character">
+        <span class="boss-menacing" aria-hidden="true">ゴゴゴゴゴゴ</span>
+        <div class="char-wrap">
+          <header class="char-head">
+            <p class="pres-kicker">Boss fight · Character select</p>
+            <h2>CHOOSE YOUR STAND—<br>ER, SPEAKER.</h2>
+          </header>
+          <div class="char-grid" id="charGrid" role="radiogroup" aria-label="Characters"></div>
+          <div class="char-actions">
+            <button class="button ghost" id="charBack" type="button">Back to results</button>
+            <button class="button primary" id="charFight" type="button">⚔ Enter the arena</button>
+          </div>
+        </div>
+      </section>
+
       <section class="screen boss-screen" id="bossFight" data-page="bossFight" aria-label="Boss fight">
         <span class="boss-menacing" aria-hidden="true">ゴゴゴゴゴゴゴゴ</span>
         <div class="boss-arena" id="bossArena">
@@ -636,6 +651,14 @@
           <div class="boss-figure" id="bossFigure" aria-hidden="true">
             <span class="boss-aura"></span><strong id="bossFigureName">PROFESSOR</strong>
             <span class="boss-eyes">◉&nbsp;&nbsp;◉</span><span class="boss-mouth">━━━</span>
+          </div>
+          <div class="boss-versus">
+            <figure class="player-figure" id="playerFigure">
+              <span class="player-aura" aria-hidden="true"></span>
+              <canvas id="playerCanvas" width="16" height="22" aria-label="Your character"></canvas>
+              <figcaption id="playerName">The Presenter</figcaption>
+            </figure>
+            <span class="boss-vs" aria-hidden="true">VS</span>
           </div>
           <p class="boss-question" id="bossQuestion" role="status" aria-live="polite"></p>
           <p class="boss-source" id="bossSource"></p>

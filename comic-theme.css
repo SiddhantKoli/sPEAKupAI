@@ -1807,3 +1807,45 @@ html[data-entry-mode="presentation"] .pres-home {
 @media (prefers-reduced-motion: reduce) {
   .pres-hero::before,.pres-menacing,.boss-menacing,.pres-boss-tease,.boss-figure { animation:none; }
 }
+
+/* Character select — no scroll, stand auras, menacing */
+.char-screen { position:relative; overflow:hidden; height:calc(100dvh - 70px); background:#17130e; color:#fffdf7; }
+.char-wrap { position:relative; height:100%; width:min(1220px,100%); margin:0 auto; display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto; gap:10px; padding:14px; }
+.char-head h2 { font-family:"Bebas Neue",Impact,sans-serif; font-size:clamp(2.4rem,7vh,4.6rem); line-height:.9; margin:0; color:#ffd23f; text-shadow:5px 5px 0 #ff3b57; }
+.char-head .pres-kicker { color:#ffd23f; }
+.char-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; min-height:0; }
+.char-card { position:relative; border:4px solid #fffdf7; background:#241b10; color:#fffdf7; cursor:pointer;
+  padding:12px 10px; display:grid; grid-template-rows:minmax(0,1fr) auto auto auto; gap:6px; text-align:center;
+  font:inherit; overflow:hidden; transition:transform .15s, box-shadow .15s; transform-style:preserve-3d; }
+.char-card::before { content:"ゴゴゴ"; position:absolute; top:4px; right:6px; font-weight:900; color:rgba(255,210,63,.35); animation:pres-menace .5s steps(2) infinite; }
+.char-card:hover { transform:translateY(-6px) rotate(-1deg) scale(1.02); box-shadow:10px 10px 0 var(--char-aura,#ffd23f); }
+.char-card[aria-checked="true"] { background:#ffd23f; color:#111; box-shadow:12px 12px 0 #ff3b57; transform:scale(1.04) rotate(-1deg); }
+.char-card[aria-checked="true"]::after { content:""; position:absolute; inset:-30%;
+  background:repeating-conic-gradient(from 0deg at 50% 42%, transparent 0 8deg, rgba(255,59,87,.35) 8deg 10deg);
+  animation:pres-spin 6s linear infinite; pointer-events:none; }
+.char-stand { position:relative; display:grid; place-items:center; min-height:0; }
+.char-stand::before { content:""; position:absolute; width:78%; aspect-ratio:.72; border-radius:50% 50% 46% 46%;
+  background:var(--char-aura,#ffd23f); opacity:.34; filter:blur(2px); animation:pres-loom 2.2s ease-in-out infinite; }
+.char-stand canvas { position:relative; height:min(34dvh,300px); aspect-ratio:16/22; image-rendering:pixelated;
+  filter:drop-shadow(6px 6px 0 rgba(0,0,0,.55)); }
+.char-card strong { font-family:"Bebas Neue",Impact,sans-serif; font-size:1.55rem; letter-spacing:.04em; }
+.char-ability { font-size:.82rem; font-weight:700; min-height:2.2em; }
+.char-stats { display:grid; grid-template-columns:1fr 1fr; gap:3px 8px; font-size:.8rem; font-weight:800; text-align:left; }
+.char-actions { display:flex; justify-content:space-between; gap:12px; }
+.boss-versus { display:flex; align-items:end; justify-content:center; gap:18px; margin-top:-6px; }
+.player-figure { position:relative; margin:0; text-align:center; animation:player-idle 1.6s ease-in-out infinite; }
+@keyframes player-idle { 50% { transform:translateY(-5px) rotate(-1deg); } }
+.player-aura { position:absolute; inset:6% 8% 18%; border-radius:50%; background:var(--char-aura,#ffd23f); opacity:.32; filter:blur(6px); }
+.player-figure canvas { position:relative; height:min(20dvh,190px); aspect-ratio:16/22; image-rendering:pixelated; filter:drop-shadow(5px 5px 0 rgba(0,0,0,.6)); }
+.player-figure figcaption { font-weight:900; letter-spacing:.06em; color:#ffd23f; }
+.player-figure.attack { animation:player-attack .5s cubic-bezier(.2,1.8,.3,1) 3; }
+@keyframes player-attack { 50% { transform:translate(34px,-12px) rotate(4deg) scale(1.12); } }
+.player-figure.hurt { animation:boss-hit .45s steps(2) 3; }
+.boss-vs { font-family:"Bebas Neue",Impact,sans-serif; font-size:2.4rem; color:#ff3b57; text-shadow:3px 3px 0 #ffd23f; }
+.boss-arena { grid-template-rows:auto minmax(0,1fr) auto auto auto auto; }
+@media (max-width:700px) {
+  .char-grid { grid-template-columns:repeat(5,minmax(150px,1fr)); overflow-x:auto; overflow-y:hidden; padding-bottom:6px; }
+  .char-stand canvas { height:26dvh; }
+  .player-figure canvas { height:15dvh; }
+}
