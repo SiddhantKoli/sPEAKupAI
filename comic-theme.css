@@ -2097,3 +2097,25 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   .boss-figure img.boss-sprite-img { height:35dvh; }
 }
 @media (prefers-reduced-motion: reduce) { .char-card .char-flame { animation:none; } }
+
+/* LPC-inspired signature-pose full-body chibi fighters: inspiration, not the LPC sprites.
+   Full body head-to-shoes fills rectangles, aura baked into art + glow. */
+.char-card .char-flame { display:none; }
+.char-card img.char-sprite-img { position:absolute; z-index:1; inset:0 0 auto; width:100%; height:74%;
+  transform:none; object-fit:cover; object-position:center top; image-rendering:auto;
+  filter:saturate(1.08) drop-shadow(0 0 22px color-mix(in srgb, var(--char-aura,#ffd23f) 55%, transparent)); }
+.char-card.locked img.char-sprite-img { filter:brightness(.13) grayscale(.7) drop-shadow(0 0 26px rgba(255,59,87,.55)); }
+.player-figure img.boss-sprite-img, .boss-figure img.boss-sprite-img {
+  width:auto; object-fit:cover; object-position:center; image-rendering:auto;
+  border:4px solid rgba(255,253,247,.9); background:#0a0614; }
+.player-figure img.boss-sprite-img { height:min(47dvh,470px);
+  filter:drop-shadow(0 0 38px var(--char-aura,#ffd23f)) drop-shadow(12px 14px 0 rgba(0,0,0,.75)); }
+.boss-figure img.boss-sprite-img { height:min(50dvh,500px); transform:none;
+  filter:drop-shadow(0 0 44px rgba(255,59,87,.9)) drop-shadow(-12px 14px 0 rgba(0,0,0,.75)); }
+.boss-figure img.boss-sprite-img.is-assistant {
+  filter:sepia(.55) hue-rotate(-18deg) brightness(1.14) drop-shadow(0 0 40px rgba(255,176,59,.85)) drop-shadow(-12px 14px 0 rgba(0,0,0,.75)); }
+.pres-boss-shadow { aspect-ratio:1/2; }
+@media (max-width:700px) {
+  .player-figure img.boss-sprite-img { height:36dvh; }
+  .boss-figure img.boss-sprite-img { height:39dvh; }
+}

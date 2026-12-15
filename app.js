@@ -1859,13 +1859,13 @@ const BOSS_WIN_KEY = "speakup-boss-won-v1";
 function bossUnlocked() { try { return localStorage.getItem(BOSS_WIN_KEY) === "1"; } catch { return false; } }
 
 
-// LPC chibi bosses cropped to upper body (assets/boss-upper/*.png).
-// Home tease: same LPC bosses darkened to silhouettes, red-eye hint.
+// LPC-inspired signature-pose full-body bosses (assets/boss-pose/*.webp).
+// Home tease: inspired professor/external darkened to silhouettes, red-eye hint.
 function drawBossShadows() {
   const dark = { assistant: 0.32, professor: 0.18, external: 0.08 };
-  const srcs = { assistant: "assets/boss-upper/boss-assistant.png",
-    professor: "assets/boss-upper/boss-professor.png",
-    external: "assets/boss-upper/boss-external.png" };
+  const srcs = { assistant: "assets/boss-pose/professor.webp",
+    professor: "assets/boss-pose/professor.webp",
+    external: "assets/boss-pose/external.webp" };
   (document.querySelectorAll?.("[data-boss-shadow]") || []).forEach((canvas) => {
     const level = canvas.dataset.bossShadow;
     const img = new Image();
@@ -1878,10 +1878,10 @@ function drawBossShadows() {
       ctx.filter = "none";
       const w = canvas.width, h = canvas.height;
       ctx.fillStyle = "rgba(255,59,87,.95)"; // red eyes hint
-      ctx.fillRect(w * 0.34, h * 0.30, 5, 4); ctx.fillRect(w * 0.56, h * 0.30, 5, 4);
+      ctx.fillRect(w * 0.40, h * 0.205, w*0.045, h*0.012); ctx.fillRect(w * 0.545, h * 0.205, w*0.045, h*0.012);
       if (level !== "assistant") { // faint red tie hint
         ctx.fillStyle = level === "external" ? "rgba(200,30,58,.9)" : "rgba(200,30,58,.55)";
-        ctx.fillRect(w * 0.46, h * 0.55, 6, h * 0.30);
+        ctx.fillRect(w * 0.475, h * 0.36, w*0.05, h * 0.20);
       }
     };
     img.src = srcs[level] || srcs.professor;
