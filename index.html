@@ -379,6 +379,82 @@
             </div>
           </div>
 
+          <div class="pres-home" id="presHome" aria-label="Presentation settings">
+            <div class="pres-hero" id="presHero">
+              <span class="pres-menacing" aria-hidden="true">ゴゴゴゴゴゴ</span>
+              <span class="pres-menacing pres-menacing-2" aria-hidden="true">ゴゴゴ</span>
+              <div class="pres-hero-copy">
+                <p class="pres-kicker">Presentation mode · Boss fight inside</p>
+                <h3 class="pres-title">PRESENT.<br>OR PERISH.</h3>
+                <p class="pres-sub">Your slides. Your notes. Then the Professor asks questions.</p>
+              </div>
+              <div class="pres-boss-tease-wrap" aria-hidden="true">
+                <div class="pres-boss-tease">
+                  <span class="pres-boss-aura"></span>
+                  <strong>PROFESSOR</strong>
+                  <span class="pres-boss-eyes">◉ ◉</span>
+                  <span class="pres-boss-line">“Defend slide four.”</span>
+                </div>
+                <div class="pres-boss-shadows">
+                  <span class="pres-boss-shadow-menacing">ゴゴゴ</span>
+                  <canvas class="pres-boss-shadow is-assistant" data-boss-shadow="assistant" width="64" height="64"></canvas>
+                  <canvas class="pres-boss-shadow is-professor" data-boss-shadow="professor" width="64" height="64"></canvas>
+                  <canvas class="pres-boss-shadow is-external" data-boss-shadow="external" width="64" height="64"></canvas>
+                </div>
+                <p class="pres-boss-shadow-labels"><span>Asst Prof</span><span>Professor</span><span>External 😥</span></p>
+              </div>
+            </div>
+            <div class="pres-paths" role="radiogroup" aria-label="Presentation path">
+              <button type="button" class="pres-path" role="radio" aria-checked="true" data-pres-path="slides">
+                <strong>Upload your slides</strong><span>PDF · PPTX · slide images. Notes per slide, then boss fight.</span>
+              </button>
+              <button type="button" class="pres-path" role="radio" aria-checked="false" data-pres-path="topics">
+                <strong>Practice topics</strong><span>Pitch · Teach · Showcase · Recommend. No slides needed.</span>
+              </button>
+            </div>
+            <div class="pres-upload" id="presUpload">
+              <label class="pres-drop" id="presDrop">
+                <input type="file" id="presFile" accept=".pdf,.pptx,image/*" multiple hidden>
+                <strong id="presDropTitle">Drop slides here or tap to upload</strong>
+                <span id="presDropHint">PDF renders exact · PPTX imports text + speaker notes · images become slides</span>
+              </label>
+              <p class="setup-status" id="presUploadStatus" role="status" aria-live="polite"></p>
+              <div class="pres-notes" id="presNotes" hidden>
+                <div class="pres-notes-head"><strong>Slide notes</strong><span>Talking points per slide — judge checks coverage</span></div>
+                <div class="pres-notes-list" id="presNotesList"></div>
+              </div>
+            </div>
+            <div class="pres-topics" id="presTopics" hidden>
+              <div class="pres-topic-grid" role="radiogroup" aria-label="Presentation format">
+                <button type="button" class="pres-topic" role="radio" aria-checked="true" data-pres-format="pitch"><strong>Pitch</strong><span>Sell one idea</span></button>
+                <button type="button" class="pres-topic" role="radio" aria-checked="false" data-pres-format="teach"><strong>Teach</strong><span>Make hard feel easy</span></button>
+                <button type="button" class="pres-topic" role="radio" aria-checked="false" data-pres-format="showcase"><strong>Showcase</strong><span>Show your project</span></button>
+                <button type="button" class="pres-topic" role="radio" aria-checked="false" data-pres-format="recommend"><strong>Recommend</strong><span>Convince us</span></button>
+              </div>
+            </div>
+            <div class="pres-controls">
+              <fieldset class="pres-target"><legend>Target</legend>
+                <div class="card-row" role="radiogroup" aria-label="Target time">
+                  <button type="button" class="choice-card" role="radio" aria-checked="true" data-pres-target="180">3 min</button>
+                  <button type="button" class="choice-card" role="radio" aria-checked="false" data-pres-target="300">5 min</button>
+                  <button type="button" class="choice-card" role="radio" aria-checked="false" data-pres-target="600">10 min</button>
+                </div>
+              </fieldset>
+              <fieldset class="pres-bosslevel"><legend>Boss</legend>
+                <div class="card-row" role="radiogroup" aria-label="Boss difficulty">
+                  <button type="button" class="choice-card" role="radio" aria-checked="false" data-pres-boss="assistant">Asst Prof</button>
+                  <button type="button" class="choice-card" role="radio" aria-checked="true" data-pres-boss="professor">Professor</button>
+                  <button type="button" class="choice-card" role="radio" aria-checked="false" data-pres-boss="external">External 😥</button>
+                </div>
+              </fieldset>
+              <div class="round-start pres-start">
+                <button class="button primary start-btn" id="startPres" type="button">Start presenting</button>
+                <p class="setup-status" id="presSetupStatus" role="status" aria-live="polite"></p>
+                <button class="button secondary start-without-mic" id="presStartWithoutMic" type="button" hidden>Continue without a mic — type instead</button>
+              </div>
+            </div>
+          </div>
+
         </div>
 
         <select id="mode" class="sr-only" tabindex="-1" aria-hidden="true">
@@ -500,6 +576,26 @@
             <li data-story-phase="ending">Ending</li>
           </ol>
         </div>
+        <div class="pres-stage" id="presStage" hidden>
+          <div class="pres-phase" id="presPhase" hidden>
+            <ol class="story-phase-labels pres-phase-labels">
+              <li data-pres-phase="0">Hook</li><li data-pres-phase="1">Problem</li><li data-pres-phase="2">Idea</li><li data-pres-phase="3">Takeaway</li>
+            </ol>
+          </div>
+          <div class="pres-slide" id="presSlide">
+            <img id="presSlideImg" alt="" hidden>
+            <div class="pres-slide-text" id="presSlideText"></div>
+            <span class="pres-slide-count" id="presSlideCount"></span>
+          </div>
+          <div class="pres-slide-bar">
+            <button type="button" class="button secondary" id="presPrev">← Prev</button>
+            <span class="pres-pace" id="presPace">On pace</span>
+            <span class="pres-slide-time" id="presSlideTime">Slide 0:00</span>
+            <button type="button" class="button secondary" id="presNotesToggle" aria-pressed="true">Notes on</button>
+            <button type="button" class="button primary" id="presNext">Next slide →</button>
+          </div>
+          <p class="pres-live-notes" id="presLiveNotes"></p>
+        </div>
         <div class="story-words" id="storyWords" hidden role="group" aria-label="Words to weave in — tap when used"></div>
         <p class="story-twist-pinned" id="storyTwistPinned" hidden>
           <canvas class="story-twist-pixel-icon" id="storyTwistPixelIcon" width="16" height="16" aria-hidden="true"></canvas>
@@ -536,6 +632,95 @@
             <button class="button ghost" id="cancelTyped" type="button">Back to setup</button>
           </div>
           <p class="typed-answer-note">Your typed answer is scored like a spoken one, except pace — typing speed isn't speaking pace.</p>
+        </div>
+      </section>
+
+      <section class="screen char-screen" id="charSelect" data-page="charSelect" aria-label="Choose your character">
+        <span class="boss-menacing" aria-hidden="true">ゴゴゴゴゴゴ</span>
+        <div class="char-wrap">
+          <header class="char-head">
+            <p class="pres-kicker">Boss fight · Character select</p>
+            <h2>CHOOSE YOUR STAND—<br>ER, SPEAKER.</h2>
+          </header>
+          <div class="char-grid" id="charGrid" role="radiogroup" aria-label="Characters"></div>
+          <div class="char-actions">
+            <button class="button ghost" id="charBack" type="button">Back to results</button>
+            <button class="button ghost" id="spriteCreditsBtn" type="button">Sprite credits</button>
+            <button class="button primary" id="charFight" type="button">⚔ Enter the arena</button>
+          </div>
+        </div>
+      </section>
+      <dialog id="spriteCredits" class="sprite-credits" aria-label="Sprite credits">
+        <h3>Sprite credits</h3>
+        <p>Boss-fight fighters are original pixel-art splashes (224x336, waist-up). Earlier LPC sprite credits:</p>
+        <pre id="spriteCreditsText">Loading…</pre>
+        <form method="dialog"><button class="button primary" type="submit">Close</button></form>
+      </dialog>
+
+      <section class="screen boss-screen" id="bossFight" data-page="bossFight" aria-label="Boss fight">
+        <span class="boss-menacing" aria-hidden="true">ゴゴゴゴゴゴゴゴ</span>
+        <div class="boss-arena" id="bossArena">
+          <div class="boss-bg" aria-hidden="true">
+            <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice">
+              <rect width="1200" height="700" fill="#241d16"/>
+              <rect x="330" y="60" width="540" height="300" fill="#1d2b24" stroke="#6b5233" stroke-width="14"/>
+              <text x="600" y="112" text-anchor="middle" fill="#9fb8a8" font-family="monospace" font-size="34">VIVA VOCE</text>
+              <text x="600" y="140" text-anchor="middle" fill="#7d9687" font-family="monospace" font-size="22">defend every slide · no reading · eye contact</text>
+              <path d="M380 270 q60 -18 120 0 t120 0 t120 0" stroke="#7d9687" fill="none" stroke-width="3"/>
+              <path d="M400 310 h180 M640 310 h160" stroke="#5f7a6a" stroke-width="3"/>
+              <g fill="#3a4a55" stroke="#14100c" stroke-width="6">
+                <rect x="40" y="70" width="180" height="260"/><rect x="980" y="70" width="180" height="260"/>
+              </g>
+              <path d="M130 70 v260 M40 200 h180 M1070 70 v260 M980 200 h180" stroke="#14100c" stroke-width="6"/>
+              <polygon points="60,330 240,330 520,700 180,700" fill="rgba(255,230,160,.10)"/>
+              <polygon points="960,330 1140,330 1020,700 680,700" fill="rgba(255,230,160,.08)"/>
+              <g><rect x="270" y="0" width="90" height="150" fill="#5c1f28"/><text x="315" y="90" text-anchor="middle" fill="#c9a24d" font-size="44" font-weight="bold">ゴ</text></g>
+              <g><rect x="840" y="0" width="90" height="150" fill="#1f335c"/><text x="885" y="90" text-anchor="middle" fill="#c9a24d" font-size="44" font-weight="bold">ゴ</text></g>
+              <polygon points="0,470 1200,470 1200,700 0,700" fill="#2e2118"/>
+              <path d="M0 520 h1200 M0 590 h1200 M200 470 L60 700 M450 470 L400 700 M750 470 L800 700 M1000 470 L1140 700" stroke="#1c140d" stroke-width="5"/>
+              <g fill="#171008">
+                <path d="M60 640 h210 l-18 -46 h-174 z"/><path d="M930 640 h210 l-18 -46 h-174 z"/>
+                <path d="M330 672 h180 l-14 -38 h-152 z"/><path d="M690 672 h180 l-14 -38 h-152 z"/>
+              </g>
+              <text x="600" y="440" text-anchor="middle" fill="rgba(201,162,77,.35)" font-size="54" font-weight="bold" letter-spacing="18">ゴゴゴゴゴ</text>
+            </svg>
+          </div>
+
+          <div class="boss-head">
+            <div class="boss-hp-wrap player"><span>YOU</span><div class="boss-hp player-hp"><i id="playerHpFill"></i></div><span id="playerHpText"></span></div>
+            <div class="boss-hp-wrap boss"><span id="bossName">PROFESSOR</span><div class="boss-hp"><i id="bossHpFill"></i></div><span id="bossHpText"></span></div>
+          </div>
+          <div class="boss-figure" id="bossFigure" aria-hidden="true">
+            <span class="boss-aura"></span>
+            <img id="bossSprite" class="boss-sprite-img" src="assets/boss-pixel/boss-professor.png" alt="" aria-hidden="true">
+            <strong id="bossFigureName">PROFESSOR</strong><em>“Defend slide four.”</em>
+          </div>
+          <div class="boss-versus">
+            <figure class="player-figure" id="playerFigure">
+              <span class="player-aura" aria-hidden="true"></span>
+              <img id="playerSprite" class="boss-sprite-img" src="assets/boss-pixel/cap-crusader.png" alt="" aria-hidden="true">
+              <figcaption id="playerName">The Presenter</figcaption>
+            </figure>
+            <span class="boss-vs" aria-hidden="true">VS</span>
+          </div>
+          <p class="boss-question" id="bossQuestion" role="status" aria-live="polite"></p>
+          <p class="boss-source" id="bossSource"></p>
+          <div class="boss-damage" id="bossDamage" aria-hidden="true"></div>
+          <div class="boss-answer">
+            <div class="waveform boss-wave" id="bossWave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <strong class="boss-timer" id="bossTimer">0:45</strong>
+            <p class="boss-transcript" id="bossTranscript">Tap answer and speak. The boss is listening.</p>
+            <textarea id="bossTyped" rows="2" placeholder="Mic unavailable? Type your defence…" hidden></textarea>
+            <div class="boss-actions">
+              <button class="button primary" id="bossAnswerBtn" type="button">🎙 Answer</button>
+              <button class="button secondary" id="bossSubmitBtn" type="button" hidden>Strike ⚔</button>
+              <button class="button ghost" id="bossFlee" type="button">Flee</button>
+            </div>
+          </div>
+          <div class="boss-end" id="bossEnd" hidden>
+            <strong id="bossEndTitle"></strong><p id="bossEndBody"></p>
+            <button class="button primary" id="bossEndBtn" type="button">Back to results</button>
+          </div>
         </div>
       </section>
 
@@ -650,6 +835,18 @@
             <div class="story-result-actions">
               <button class="button primary" id="storyRetell" type="button">Retell in half the time</button>
               <button class="button secondary" id="storyNew" type="button">New story</button>
+            </div>
+          </section>
+
+          <section class="report-section pres-result" id="presResult" hidden>
+            <h2>Your presentation</h2>
+            <p class="story-result-source" id="presResultSource"></p>
+            <div class="rubric-grid" id="presRubricGrid"></div>
+            <div class="pres-slide-report" id="presSlideReport"></div>
+            <p class="story-map-fix" id="presResultFix"></p>
+            <div class="story-result-actions">
+              <button class="button primary" id="presBossStart" type="button">⚔ Face the boss</button>
+              <button class="button secondary" id="presAgain" type="button">Present again</button>
             </div>
           </section>
 
@@ -986,6 +1183,7 @@
     <script src="./mode-shift.js?v=comic-impact-20261121"></script>
     <script src="./packs.js?v=four-modes-20261213"></script>
     <script src="./story.js?v=pixel-twist-20261214"></script>
+    <script src="./presentation.js?v=pres-boss-20261215"></script>
     <script src="./app.js?v=ghost-hover-20261214"></script>
     <script src="./firebase-auth.bundle.js?v=firebase-standalone-20261020" onerror="window.dispatchEvent(new CustomEvent('speakup:firebase-load-error', { detail: { error: new Error('The local Firebase script could not be loaded.') } }))"></script>
     <script src="./coach/coach.bundle.js?v=curated-doodles-20261028" defer></script>
