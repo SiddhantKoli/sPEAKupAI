@@ -1892,3 +1892,5 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 141px); max-height:calc(100dvh - 141px); }
   .boss-versus { margin-top:-34px; padding-left:2%; }
 }
+.pres-live-notes { line-height:1.35; padding:10px 12px; }
+.char-ability { font-size:.76rem; }
