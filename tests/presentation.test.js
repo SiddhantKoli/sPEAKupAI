@@ -69,7 +69,7 @@ test("pptx xml text extraction", () => {
   assert.equal(P.xmlText(xml), "Hello world\nSecond & line");
 });
 
-test("character roster six archetypes, stats affect fight", () => {
+test("character roster six archetypes, equal fair stats", () => {
   assert.equal(P.CHARACTERS.length, 6);
   assert.deepEqual(P.CHARACTERS.map((c) => c.id),
     ["cap-crusader", "spin-rider", "nail-gunner", "quiet-killer", "string-fighter", "vampire-lord"]);
@@ -84,7 +84,15 @@ test("character roster six archetypes, stats affect fight", () => {
   const noCrit = P.bossDamage(answer, "professor", "spin-rider", () => 0.99);
   assert.equal(crit.crit, true);
   assert.ok(crit.damage > noCrit.damage);
+  // Fair: identical stats, ability flavour only, no advantage.
+  P.CHARACTERS.forEach((c) => {
+    assert.deepEqual(
+      { hp: c.hp, damage: c.damage, crit: c.crit, composure: c.composure, defense: c.defense, heal: c.heal || 0 },
+      { hp: 100, damage: 1, crit: 0.15, composure: 0, defense: 0, heal: 0 }, c.id);
+  });
   const weak = "um like maybe";
-  assert.ok(P.bossDamage(weak, "professor", "string-fighter", () => 0.99).counter
-    < P.bossDamage(weak, "professor", "cap-crusader", () => 0.99).counter);
+  const outcomes = P.CHARACTERS.map((c) => P.bossDamage(answer, "professor", c.id, () => 0.99));
+  outcomes.forEach((o) => assert.deepEqual(o, outcomes[0]));
+  const counters = P.CHARACTERS.map((c) => P.bossDamage(weak, "professor", c.id, () => 0.99).counter);
+  counters.forEach((n) => assert.equal(n, counters[0]));
 });
