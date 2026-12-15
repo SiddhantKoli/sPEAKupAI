@@ -399,6 +399,7 @@ const state = {
   presDeck: null,
   presChallenge: null,
   presRound: null,
+  presCharacter: "cap-crusader",
   bossFight: null,
   planChallenge: null
 };
@@ -1850,6 +1851,209 @@ function renderPresResult(result) {
     }).join("");
   }
   if (el.presResultFix) el.presResultFix.textContent = pres.fix ? `One fix: ${pres.fix}` : "";
+}
+
+
+// ===== Character select + Boss Fight =====
+const BOSS_WIN_KEY = "speakup-boss-won-v1";
+function bossUnlocked() { try { return localStorage.getItem(BOSS_WIN_KEY) === "1"; } catch { return false; } }
+
+function drawCharacter(canvas, character) {
+  if (!canvas || !character) return;
+  const rows = window.SpeakUpPresentation.characterSprite(character.id);
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, 16, 22);
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    const color = character.palette[ch];
+    if (!color) return;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, 1, 1);
+  }));
+}
+
+function renderCharSelect() {
+  const grid = document.querySelector("#charGrid");
+  if (!grid || !window.SpeakUpPresentation) return;
+  const unlocked = bossUnlocked();
+  if (!state.presCharacter) state.presCharacter = "cap-crusader";
+  grid.innerHTML = window.SpeakUpPresentation.CHARACTERS.map((c) => {
+    const locked = c.locked && !unlocked;
+    return `<button type="button" class="char-card${locked ? " locked" : ""}" role="radio"
+      aria-checked="${state.presCharacter === c.id}" data-char="${c.id}" ${locked ? "aria-disabled=\"true\"" : ""}
+      style="--char-aura:${c.palette.A}">
+      <span class="char-stand"><canvas width="16" height="22" data-char-canvas="${c.id}"></canvas></span>
+      <strong>${locked ? "??????" : c.name}</strong>
+      <span class="char-ability">${locked ? "Win one boss fight to unlock" : c.ability}</span>
+      <span class="char-stats"><span>HP ${c.hp}</span><span>DMG x${c.damage}</span>
+      <span>CRIT ${Math.round(c.crit * 100)}%</span><span>COMPOSURE ${c.composure >= 0 ? "+" : ""}${c.composure}s</span></span>
+      ${locked ? "<span class=\"char-lock\">🔒 WIN ONCE TO UNLOCK</span>" : ""}
+    </button>`;
+  }).join("");
+  grid.querySelectorAll("[data-char-canvas]").forEach((canvas) => {
+    drawCharacter(canvas, window.SpeakUpPresentation.getCharacter(canvas.dataset.charCanvas));
+  });
+  grid.querySelectorAll("[data-char]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const c = window.SpeakUpPresentation.getCharacter(card.dataset.char);
+      if (c.locked && !bossUnlocked()) return;
+      state.presCharacter = c.id;
+      renderCharSelect();
+      playButtonClickSound?.();
+    });
+    card.addEventListener("mousemove", (event) => {
+      const r = card.getBoundingClientRect();
+      const x = (event.clientX - r.left) / r.width - 0.5;
+      const y = (event.clientY - r.top) / r.height - 0.5;
+      card.style.transform = `perspective(700px) rotateY(${x * 14}deg) rotateX(${-y * 12}deg) translateY(-6px) scale(1.03)`;
+    });
+    card.addEventListener("mouseleave", () => { card.style.transform = ""; });
+  });
+}
+
+async function startBossFight() {
+  const result = state.activeResult;
+  const pres = result?.presentation;
+  const levelId = pres?.bossLevel || state.presBossLevel;
+  const level = window.SpeakUpPresentation.getBossLevel(levelId);
+  const character = window.SpeakUpPresentation.getCharacter(state.presCharacter || "cap-crusader");
+  const slides = pres?.slides || state.challenge?.presentation?.slides || [];
+  let questions = null;
+  try {
+    const response = await fetch("/api/boss-questions", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ topic: result?.challenge?.text || "", transcript: result?.transcript || "",
+        slides, level: levelId })
+    });
+    const data = await response.json();
+    if (response.ok && data.questions?.length) questions = data.questions;
+  } catch { /* local fallback below */ }
+  if (!questions) {
+    questions = window.SpeakUpPresentation.fallbackBossQuestions(slides, result?.challenge?.text, levelId);
+  }
+  state.bossFight = {
+    level, character, questions, round: 0,
+    bossHp: level.hp, bossMax: level.hp,
+    playerHp: character.hp, playerMax: character.hp,
+    kills: [], answering: false, timerId: null, recognition: null, transcript: ""
+  };
+  showPage("bossFight");
+  renderBoss();
+}
+
+function renderBoss(message) {
+  const fight = state.bossFight;
+  if (!fight) return;
+  const $ = (id) => document.querySelector(id);
+  $("#bossName").textContent = fight.level.name.toUpperCase();
+  $("#bossFigureName").textContent = fight.level.name.toUpperCase();
+  $("#bossHpFill").style.width = `${Math.max(0, (fight.bossHp / fight.bossMax) * 100)}%`;
+  $("#bossHpText").textContent = `${Math.max(0, fight.bossHp)} / ${fight.bossMax}`;
+  $("#playerHpFill").style.width = `${Math.max(0, (fight.playerHp / fight.playerMax) * 100)}%`;
+  $("#playerHpText").textContent = `${Math.max(0, fight.playerHp)} / ${fight.playerMax}`;
+  drawCharacter($("#playerCanvas"), fight.character);
+  $("#playerName").textContent = fight.character.name;
+  $("#playerFigure").style.setProperty("--char-aura", fight.character.palette.A);
+  const q = fight.questions[fight.round];
+  $("#bossQuestion").textContent = message || (q
+    ? `Round ${fight.round + 1}/5 — ${q.question}` : "");
+  $("#bossSource").textContent = q
+    ? (q.source === "local" ? "Questions forged locally from your slides" : `Questions by ${labelForProvider(q.source)} from your slides`)
+    : "";
+  $("#bossTimer").textContent = formatTime(Math.max(10, fight.level.timer + fight.character.composure));
+  $("#bossEnd").hidden = true;
+}
+
+function bossAnswer() {
+  const fight = state.bossFight;
+  if (!fight || fight.answering) return;
+  fight.answering = true;
+  fight.transcript = "";
+  const $ = (id) => document.querySelector(id);
+  $("#bossAnswerBtn").hidden = true;
+  $("#bossSubmitBtn").hidden = false;
+  $("#bossTranscript").textContent = "Listening… speak your defence.";
+  let remaining = Math.max(10, fight.level.timer + fight.character.composure);
+  $("#bossTimer").textContent = formatTime(remaining);
+  clearInterval(fight.timerId);
+  fight.timerId = setInterval(() => {
+    remaining -= 1;
+    $("#bossTimer").textContent = formatTime(Math.max(remaining, 0));
+    if (remaining <= 0) bossStrike();
+  }, 1000);
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (Recognition) {
+    const rec = new Recognition();
+    rec.continuous = true; rec.interimResults = true; rec.lang = "en-IN";
+    rec.onresult = (event) => {
+      let text = "";
+      for (const res of event.results) text += res[0].transcript;
+      fight.transcript = text;
+      $("#bossTranscript").textContent = text || "Listening…";
+    };
+    rec.onerror = () => { $("#bossTyped").hidden = false; };
+    try { rec.start(); fight.recognition = rec; } catch { $("#bossTyped").hidden = false; }
+  } else {
+    $("#bossTyped").hidden = false;
+    $("#bossTranscript").textContent = "No live speech recognition here — type your defence, then Strike.";
+  }
+}
+
+function bossStrike() {
+  const fight = state.bossFight;
+  if (!fight || !fight.answering) return;
+  fight.answering = false;
+  clearInterval(fight.timerId);
+  try { fight.recognition?.stop(); } catch { /* already stopped */ }
+  const $ = (id) => document.querySelector(id);
+  const answer = (fight.transcript || $("#bossTyped").value || "").trim();
+  $("#bossTyped").value = ""; $("#bossTyped").hidden = true;
+  $("#bossAnswerBtn").hidden = false;
+  $("#bossSubmitBtn").hidden = true;
+  const pres = window.SpeakUpPresentation;
+  let outcome = pres.bossDamage(answer, fight.level.id, fight.character.id);
+  // Specials: Storyteller-style hook bonus is baked into roster
+  // archetypes — Quiet Killer first-strike, Topper notes power via
+  // coverage, Vampire Lord time-stop heal.
+  if (fight.character.id === "quiet-killer" && fight.round === 0) outcome.damage = Math.round(outcome.damage * 1.3);
+  const coverage = state.activeResult?.presentation?.coverage?.percent;
+  if (fight.character.id === "string-fighter" && coverage >= 70) outcome.damage = Math.round(outcome.damage * 1.15);
+  fight.bossHp -= outcome.damage;
+  if (outcome.heal) fight.playerHp = Math.min(fight.playerMax, fight.playerHp + outcome.heal);
+  const damageEl = $("#bossDamage");
+  damageEl.textContent = outcome.strong
+    ? `${outcome.crit ? "CRITICAL! " : ""}ORA ORA ORA! -${outcome.damage}`
+    : `-${outcome.damage}`;
+  damageEl.classList.remove("show"); void damageEl.offsetWidth; damageEl.classList.add("show");
+  $("#bossFigure").classList.toggle("hit", outcome.strong);
+  $("#playerFigure").classList.toggle("attack", outcome.strong);
+  setTimeout(() => { $("#bossFigure").classList.remove("hit"); $("#playerFigure").classList.remove("attack"); }, 1500);
+  if (!outcome.strong) {
+    fight.playerHp -= outcome.counter;
+    fight.kills.push(fight.questions[fight.round]?.question || "");
+    $("#bossArena").classList.add("freeze");
+    $("#playerFigure").classList.add("hurt");
+    setTimeout(() => { $("#bossArena").classList.remove("freeze"); $("#playerFigure").classList.remove("hurt"); }, 1400);
+    renderBoss(`Too slow. The ${fight.level.name} counters for ${outcome.counter}.`);
+  } else {
+    renderBoss(outcome.crit ? "CRITICAL HIT. The Professor staggers…" : "The Professor staggers…");
+  }
+  fight.round += 1;
+  const won = fight.bossHp <= 0;
+  const lost = fight.playerHp <= 0;
+  const done = won || lost || fight.round >= fight.questions.length;
+  if (done) {
+    const victory = won || (!lost && fight.bossHp < fight.bossMax * 0.45);
+    if (victory) { try { localStorage.setItem(BOSS_WIN_KEY, "1"); } catch { /* ignore */ } }
+    setTimeout(() => {
+      $("#bossEnd").hidden = false;
+      $("#bossEndTitle").textContent = victory ? "TO BE CONTINUED →" : "DEFEATED";
+      $("#bossEndBody").textContent = victory
+        ? `Boss defeated as ${fight.character.name}. Vampire Lord ${bossUnlocked() ? "unlocked" : ""}. ゴゴゴ…`
+        : `The ${fight.level.name} wins. Questions that killed you: ${fight.kills.join(" | ") || "time itself"}`;
+    }, 1300);
+  } else {
+    setTimeout(() => renderBoss(), 1600);
+  }
 }
 
 function renderStoryResult(result) {
@@ -6716,7 +6920,7 @@ function showPage(pageName) {
   }
   const aliases = { practice: "setup", interview: "setup", storytelling: "setup", presentation: "setup", login: "auth", signup: "auth" };
   const requested = aliases[pageName] || pageName;
-  const known = ["home", "setup", "drills", "plan", "tumbler", "prepare", "speaking", "processing", "interviewAnalyzing", "interviewRoom", "results", "progress", "history", "compare", "profile", "doodles", "auth", "bossFight"];
+  const known = ["home", "setup", "drills", "plan", "tumbler", "prepare", "speaking", "processing", "interviewAnalyzing", "interviewRoom", "results", "progress", "history", "compare", "profile", "doodles", "auth", "bossFight", "charSelect"];
   let safePage = known.includes(requested) ? requested : "home";
   if (document.body.classList.contains("auth-gate") && safePage !== "auth") {
     history.replaceState(null, "", "#auth");
@@ -6822,6 +7026,52 @@ bindChoiceGroup("[data-story-duration]", (button) => setStoryDuration(button.dat
 el.storyEdgyToggle?.addEventListener("click", () => setStoryEdgy(!state.storyEdgy));
 el.startStory?.addEventListener("click", () => beginStorySession());
 el.storyStartWithoutMic?.addEventListener("click", beginTypedSession);
+bindChoiceGroup("[data-pres-path]", (button) => setPresPath(button.dataset.presPath));
+bindChoiceGroup("[data-pres-format]", (button) => setPresFormat(button.dataset.presFormat));
+bindChoiceGroup("[data-pres-target]", (button) => setPresTarget(button.dataset.presTarget));
+bindChoiceGroup("[data-pres-boss]", (button) => setPresBoss(button.dataset.presBoss));
+el.startPres?.addEventListener("click", () => beginPresSession());
+el.presStartWithoutMic?.addEventListener("click", beginTypedSession);
+el.presFile?.addEventListener("change", () => handlePresFiles(el.presFile.files));
+["dragover", "dragleave", "drop"].forEach((name) => el.presDrop?.addEventListener(name, (event) => {
+  event.preventDefault();
+  el.presDrop.classList.toggle("drag", name === "dragover");
+  if (name === "drop") handlePresFiles(event.dataTransfer.files);
+}));
+el.presPrev?.addEventListener("click", () => presGoSlide(-1));
+el.presNext?.addEventListener("click", () => presGoSlide(1));
+el.presNotesToggle?.addEventListener("click", () => {
+  if (!state.presRound) return;
+  state.presRound.notesVisible = !state.presRound.notesVisible;
+  el.presNotesToggle.textContent = state.presRound.notesVisible ? "Notes on" : "Notes off";
+  el.presNotesToggle.setAttribute("aria-pressed", String(state.presRound.notesVisible));
+  renderPresSlide();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.code === "Space" && state.presRound && state.challenge?.mode === "presentation"
+    && document.querySelector("#speaking.active") && !state.typedOnly) {
+    event.preventDefault();
+    presGoSlide(1);
+  }
+});
+el.presHero?.addEventListener("mousemove", (event) => {
+  const r = el.presHero.getBoundingClientRect();
+  const x = (event.clientX - r.left) / r.width - 0.5;
+  const y = (event.clientY - r.top) / r.height - 0.5;
+  el.presHero.style.transform = `perspective(900px) rotateY(${x * 6}deg) rotateX(${-y * 5}deg)`;
+});
+el.presHero?.addEventListener("mouseleave", () => { el.presHero.style.transform = ""; });
+el.presBossStart?.addEventListener("click", () => { renderCharSelect(); showPage("charSelect"); });
+el.presAgain?.addEventListener("click", () => showPage("presentation"));
+document.querySelector("#charBack")?.addEventListener("click", () => showPage("results"));
+document.querySelector("#charFight")?.addEventListener("click", () => startBossFight());
+document.querySelector("#bossAnswerBtn")?.addEventListener("click", bossAnswer);
+document.querySelector("#bossSubmitBtn")?.addEventListener("click", bossStrike);
+document.querySelector("#bossFlee")?.addEventListener("click", () => {
+  if (state.bossFight) { clearInterval(state.bossFight.timerId); try { state.bossFight.recognition?.stop(); } catch {} }
+  showPage("results");
+});
+document.querySelector("#bossEndBtn")?.addEventListener("click", () => showPage("results"));
 bindChoiceGroup("[data-live-coach-intensity]", (button) => setLiveCoachIntensity(button.dataset.liveCoachIntensity));
 el.liveCoachToggle?.addEventListener("click", () => setLiveCoachEnabled(!loadLiveCoachSettings().enabled));
 el.liveCoachVoice?.addEventListener("change", () => {
