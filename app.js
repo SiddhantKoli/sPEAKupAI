@@ -1871,7 +1871,7 @@ function updateRoundSetupCopy() {
   const pack = getActivePack();
   if (!title || !lead) return;
   const isStory = state.entryMode === "storytelling";
-  title.textContent = isStory ? "Set your story" : pack?.id === "presentation" ? "Set your presentation" : "Set your round";
+  title.textContent = isStory ? "Set your story" : state.entryMode === "presentation" ? "Present. Or perish." : "Set your round";
   lead.textContent = isStory
     ? "Pick a format and a time. Then tell a story with a beginning, turn, and ending."
     : pack?.id === "presentation"
@@ -2222,6 +2222,19 @@ function restoreSetupPicks() {
 }
 
 function generateChallenge(forceMode, forceDifficulty) {
+  if (state.presChallenge) {
+    state.challenge = state.presChallenge;
+    state.presChallenge = null;
+    state.presRound = {
+      path: state.challenge.presentation.path,
+      slideIndex: 0, slideStartedAt: Date.now(), roundStartedAt: Date.now(),
+      slideSeconds: [], slideTranscriptAt: [], notesVisible: true, lastNextAt: 0
+    };
+    state.remaining = state.challenge.duration;
+    el.timer.textContent = formatTime(state.challenge.duration);
+    setTopicDisplays(state.challenge.text);
+    return;
+  }
   // A built story challenge wins: format, words, and twist are fixed.
   if (state.storyChallenge) {
     state.challenge = state.storyChallenge;
@@ -2436,21 +2449,33 @@ async function beginSession() {
   state.liveCoach = null;
   // Story rounds carry their own format/time; no generic picks needed.
   const isStory = Boolean(state.storyChallenge);
+  const isPres = Boolean(state.presChallenge);
   if (!isStory) state.storyRound = null;
-  if (!isStory && !setupReady()) {
+  if (!isPres) state.presRound = null;
+  if (!isStory && !isPres && !setupReady()) {
     setSetupStatus("Pick a difficulty, a section, and a time first.", true);
     return;
   }
   setSetupStatus("Checking your microphone…");
   if (isStory && el.storySetupStatus) el.storySetupStatus.textContent = "Checking your microphone…";
+  if (isPres && el.presSetupStatus) el.presSetupStatus.textContent = "Checking your microphone…";
   setStartBusy(true);
   if (el.startStory) el.startStory.disabled = true;
+  if (el.startPres) el.startPres.disabled = true;
   generateChallenge();
   const micReady = await primeMicrophone();
   if (!micReady) {
     setStartBusy(false);
     if (el.startStory) el.startStory.disabled = false;
+    if (el.startPres) el.startPres.disabled = false;
     if (state.challenge?.planDate) state.planChallenge = state.challenge;
+    if (isPres) {
+      state.presChallenge = state.challenge;
+      if (!el.setup.classList.contains("active")) showPage("presentation");
+      if (el.presSetupStatus) el.presSetupStatus.textContent = "Microphone is unavailable or blocked. Type instead below, or allow the mic and press Start presenting again.";
+      if (el.presStartWithoutMic) el.presStartWithoutMic.hidden = false;
+      return;
+    }
     if (isStory) {
       // Keep the built story so the typed fallback tells the same one.
       state.storyChallenge = state.challenge;
@@ -2465,9 +2490,12 @@ async function beginSession() {
   }
   setSetupStatus("");
   if (el.storySetupStatus) el.storySetupStatus.textContent = "";
+  if (el.presSetupStatus) el.presSetupStatus.textContent = "";
   if (el.storyStartWithoutMic) el.storyStartWithoutMic.hidden = true;
+  if (el.presStartWithoutMic) el.presStartWithoutMic.hidden = true;
   setStartBusy(false);
   if (el.startStory) el.startStory.disabled = false;
+  if (el.startPres) el.startPres.disabled = false;
 
   let started = false;
   const go = () => {
@@ -2497,7 +2525,7 @@ async function beginSession() {
 // (evaluateCurrentSpeech reads #transcript). The typed answer is shown on the
 // speaking screen and fed into #transcript only when the user evaluates it.
 function beginTypedSession() {
-  if (!state.drill && !state.storyChallenge && !setupReady()) {
+  if (!state.drill && !state.storyChallenge && !state.presChallenge && !setupReady()) {
     setSetupStatus("Pick a difficulty, a section, and a time first.", true);
     return;
   }
@@ -2506,7 +2534,7 @@ function beginTypedSession() {
   state.liveCoach = null;
   // A drill keeps its own prompt: the typed fallback must not regenerate a
   // practice challenge and lose the drill.
-  if (state.storyChallenge) {
+  if (state.storyChallenge || state.presChallenge) {
     generateChallenge();
   } else if (state.drill) {
     state.challenge = {
@@ -2540,6 +2568,7 @@ function beginTypedSession() {
   // structure steps are read from the typed text as it is written. The
   // pace meter is replaced by a typed note (see updateDrillLive).
   showStoryLive();
+  showPresLive();
   if (state.drill) {
     showDrillLive();
     if (el.typedTranscript) {
@@ -6468,9 +6497,12 @@ function showPage(pageName) {
         setStoryFormat(state.storyFormat);
         setStoryDuration(state.storyDuration);
       } else if (pageName === "presentation") {
-        setPack(pageName);
-        if (!el.difficulty.value) setDifficulty("Medium");
-        if (!el.duration.value) setDuration("120");
+        setPack(null);
+        setPresPath(state.presPath);
+        setPresFormat(state.presFormat);
+        setPresTarget(state.presTarget);
+        setPresBoss(state.presBossLevel);
+        loadPresDeck();
       } else {
         setPack(null);
         if (!SETUP_MODES.includes(el.mode.value)) setMode("topic");
@@ -6483,7 +6515,7 @@ function showPage(pageName) {
   }
   const aliases = { practice: "setup", interview: "setup", storytelling: "setup", presentation: "setup", login: "auth", signup: "auth" };
   const requested = aliases[pageName] || pageName;
-  const known = ["home", "setup", "drills", "plan", "tumbler", "prepare", "speaking", "processing", "interviewAnalyzing", "interviewRoom", "results", "progress", "history", "compare", "profile", "doodles", "auth"];
+  const known = ["home", "setup", "drills", "plan", "tumbler", "prepare", "speaking", "processing", "interviewAnalyzing", "interviewRoom", "results", "progress", "history", "compare", "profile", "doodles", "auth", "bossFight"];
   let safePage = known.includes(requested) ? requested : "home";
   if (document.body.classList.contains("auth-gate") && safePage !== "auth") {
     history.replaceState(null, "", "#auth");
