@@ -1866,3 +1866,9 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 132px);
   .char-wrap { padding:10px; }
   .char-head h2 { font-size:2.2rem; }
 }
+html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px); max-height:calc(100dvh - 145px); }
+.char-screen, .boss-screen { height:calc(100dvh - 122px); }
+@media (max-width:700px) {
+  html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 118px); max-height:calc(100dvh - 118px); }
+  .char-screen, .boss-screen { height:calc(100dvh - 108px); }
+}
