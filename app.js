@@ -1858,17 +1858,71 @@ function renderPresResult(result) {
 const BOSS_WIN_KEY = "speakup-boss-won-v1";
 function bossUnlocked() { try { return localStorage.getItem(BOSS_WIN_KEY) === "1"; } catch { return false; } }
 
+
+function shadeColor(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.max(0, Math.min(255, Math.round(v * f))));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+// 32x48 detailed render: 2x base sprite + outline, right-side shading,
+// and per-character accessories (original designs, homage archetypes).
+function drawDetailed(canvas, character) {
+  if (!canvas) return;
+  canvas.width = 32; canvas.height = 48;
+  const rows = character._rows || window.SpeakUpPresentation.characterSprite(character.id);
+  const pal = character.palette;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, 32, 48);
+  const px = (x, y, color, w = 1, h = 1) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+  const cell = (x, y) => (rows[y] && rows[y][x]) || ".";
+  for (let y = 0; y < 22; y++) for (let x = 0; x < 16; x++) {
+    const ch = cell(x, y);
+    if (!pal[ch]) continue;
+    // outline where neighbour empty
+    if (!pal[cell(x - 1, y)] || !pal[cell(x + 1, y)] || !pal[cell(x, y - 1)] || !pal[cell(x, y + 1)])
+      px(x * 2 - 0, y * 2 + 2, "#0d0b08", 2, 2);
+    px(x * 2, y * 2 + 2, x > 10 ? shadeColor(pal[ch].startsWith("#") ? pal[ch] : "#888888", 0.78) : pal[ch], 2, 2);
+    if (x < 5) px(x * 2, y * 2 + 2, shadeColor(pal[ch].startsWith("#") ? pal[ch] : "#888888", 1.12), 1, 2);
+  }
+  const id = character.id;
+  if (id === "cap-crusader") { // gold cap emblem + chain + hand on brim
+    px(14, 2, "#ffd23f", 4, 3); px(15, 3, "#111", 2, 1);
+    for (let i = 0; i < 8; i++) px(8 + i, 18 + i, "#ffd23f", 2, 2);
+    px(24, 6, pal.S, 4, 3); px(26, 4, pal.C, 3, 3);
+  } else if (id === "spin-rider") { // goggles + steel ball
+    px(8, 4, "#6d28a8", 16, 3); px(10, 5, "#bfe8ff", 5, 2); px(18, 5, "#bfe8ff", 5, 2);
+    ctx.beginPath(); ctx.arc(27, 30, 4, 0, 7); ctx.fillStyle = "#c9d4e3"; ctx.fill();
+    ctx.beginPath(); ctx.arc(26, 29, 1.6, 0, 7); ctx.fillStyle = "#fff"; ctx.fill();
+    px(11, 14, "#fff", 10, 2); // toothy grin
+  } else if (id === "nail-gunner") { // star cap + aim fingers
+    px(14, 3, "#ffd23f", 4, 4); px(15, 2, "#ffd23f", 2, 6); px(13, 4, "#ffd23f", 6, 2);
+    px(27, 22, pal.S, 5, 2); px(30, 21, "#e8edff", 2, 1);
+  } else if (id === "quiet-killer") { // raised hand + calm smile
+    px(26, 10, pal.S, 4, 6); px(27, 8, pal.S, 1, 3); px(29, 8, pal.S, 1, 3);
+    px(13, 14, "#8a4b3a", 6, 1);
+  } else if (id === "string-fighter") { // hair buns + butterfly + strings
+    ctx.beginPath(); ctx.arc(7, 4, 4, 0, 7); ctx.fillStyle = pal.H; ctx.fill();
+    ctx.beginPath(); ctx.arc(25, 4, 4, 0, 7); ctx.fillStyle = pal.H; ctx.fill();
+    px(14, 20, "#7dd3fc", 2, 3); px(17, 20, "#ff8fab", 2, 3); px(15, 19, "#111", 2, 5);
+    ctx.strokeStyle = "#e8edff"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(4, 26); ctx.lineTo(16, 34); ctx.lineTo(28, 26); ctx.stroke();
+  } else if (id === "vampire-lord") { // spiky hair + pointing pose
+    for (let i = 0; i < 5; i++) px(7 + i * 4, 0, pal.H, 2, 4);
+    px(24, 20, pal.S, 7, 3); px(29, 19, pal.S, 3, 1);
+    px(12, 14, "#8f1020", 7, 1);
+  } else if (id === "boss") { // glasses + red tie + crossed arms
+    ctx.strokeStyle = "#111"; ctx.lineWidth = 1.4;
+    ctx.strokeRect(9, 10, 6, 5); ctx.strokeRect(18, 10, 6, 5);
+    ctx.beginPath(); ctx.moveTo(15, 12); ctx.lineTo(18, 12); ctx.stroke();
+    px(15, 18, "#c81e3a", 3, 12); px(14, 17, "#c81e3a", 5, 2);
+    px(6, 28, pal.C, 20, 4); px(6, 28, pal.S, 4, 3); px(22, 28, pal.S, 4, 3);
+    px(10, 6, "#cfc8ba", 12, 2);
+  }
+}
+
 function drawCharacter(canvas, character) {
   if (!canvas || !character) return;
-  const rows = character._rows || window.SpeakUpPresentation.characterSprite(character.id);
-  const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, 16, 22);
-  rows.forEach((row, y) => [...row].forEach((ch, x) => {
-    const color = character.palette[ch];
-    if (!color) return;
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, 1, 1);
-  }));
+  drawDetailed(canvas, character);
 }
 
 function renderCharSelect() {
@@ -1882,7 +1936,7 @@ function renderCharSelect() {
     return `<button type="button" class="char-card${locked ? " locked" : ""}" role="radio"
       aria-checked="${state.presCharacter === c.id}" data-char="${c.id}" ${locked ? "aria-disabled=\"true\"" : ""}
       style="--char-aura:${c.palette.A}">
-      <span class="char-stand"><canvas width="16" height="22" data-char-canvas="${c.id}"></canvas></span>
+      <span class="char-stand"><canvas width="32" height="48" data-char-canvas="${c.id}"></canvas></span>
       <strong>${locked ? "??????" : c.name}</strong>
       <span class="char-ability">${locked ? "Win one boss fight to unlock" : c.ability}</span>
       <span class="char-stats"><span>HP ${c.hp}</span><span>DMG x${c.damage}</span>

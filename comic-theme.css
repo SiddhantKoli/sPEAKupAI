@@ -1917,3 +1917,6 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   .boss-figure canvas { height:150px; }
   .player-figure canvas { height:140px; }
 }
+.boss-figure canvas { height:min(30dvh,280px); aspect-ratio:32/48; }
+.player-figure canvas { aspect-ratio:32/48; }
+.char-stand canvas { aspect-ratio:32/48; }
