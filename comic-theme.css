@@ -2160,3 +2160,7 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   /* Quote line would push the boss plate behind the waveform; desktop keeps it. */
   .boss-figure em { display:none; }
 }
+@media (max-width:700px) {
+  /* Extra clearance: figure idle/loom animation lifts plates a few px. */
+  .player-figure, .boss-figure { bottom:21.5%; }
+}
