@@ -397,9 +397,9 @@
                 </div>
                 <div class="pres-boss-shadows">
                   <span class="pres-boss-shadow-menacing">ゴゴゴ</span>
-                  <canvas class="pres-boss-shadow is-assistant" data-boss-shadow="assistant" width="32" height="48"></canvas>
-                  <canvas class="pres-boss-shadow is-professor" data-boss-shadow="professor" width="32" height="48"></canvas>
-                  <canvas class="pres-boss-shadow is-external" data-boss-shadow="external" width="32" height="48"></canvas>
+                  <canvas class="pres-boss-shadow is-assistant" data-boss-shadow="assistant" width="64" height="64"></canvas>
+                  <canvas class="pres-boss-shadow is-professor" data-boss-shadow="professor" width="64" height="64"></canvas>
+                  <canvas class="pres-boss-shadow is-external" data-boss-shadow="external" width="64" height="64"></canvas>
                 </div>
                 <p class="pres-boss-shadow-labels"><span>Asst Prof</span><span>Professor</span><span>External 😥</span></p>
               </div>
@@ -645,10 +645,17 @@
           <div class="char-grid" id="charGrid" role="radiogroup" aria-label="Characters"></div>
           <div class="char-actions">
             <button class="button ghost" id="charBack" type="button">Back to results</button>
+            <button class="button ghost" id="spriteCreditsBtn" type="button">Sprite credits</button>
             <button class="button primary" id="charFight" type="button">⚔ Enter the arena</button>
           </div>
         </div>
       </section>
+      <dialog id="spriteCredits" class="sprite-credits" aria-label="Sprite credits">
+        <h3>Sprite credits</h3>
+        <p>Boss-fight characters composed from Liberated Pixel Cup (LPC) parts with palette recolours and original signature parts. Full author + license list:</p>
+        <pre id="spriteCreditsText">Loading…</pre>
+        <form method="dialog"><button class="button primary" type="submit">Close</button></form>
+      </dialog>
 
       <section class="screen boss-screen" id="bossFight" data-page="bossFight" aria-label="Boss fight">
         <span class="boss-menacing" aria-hidden="true">ゴゴゴゴゴゴゴゴ</span>
@@ -685,13 +692,13 @@
           </div>
           <div class="boss-figure" id="bossFigure" aria-hidden="true">
             <span class="boss-aura"></span>
-            <canvas id="bossCanvas" width="32" height="48" aria-label="Professor boss pixel sprite"></canvas>
+            <img id="bossSprite" class="boss-sprite-img" src="assets/boss/boss-professor.png" alt="" aria-hidden="true">
             <strong id="bossFigureName">PROFESSOR</strong><em>“Defend slide four.”</em>
           </div>
           <div class="boss-versus">
             <figure class="player-figure" id="playerFigure">
               <span class="player-aura" aria-hidden="true"></span>
-              <canvas id="playerCanvas" width="32" height="48" aria-label="Your character"></canvas>
+              <img id="playerSprite" class="boss-sprite-img" src="assets/boss/cap-crusader.png" alt="" aria-hidden="true">
               <figcaption id="playerName">The Presenter</figcaption>
             </figure>
             <span class="boss-vs" aria-hidden="true">VS</span>
