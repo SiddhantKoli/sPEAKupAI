@@ -39,7 +39,7 @@
   const TARGETS = [180, 300, 600];
 
   const BOSS_LEVELS = [
-    { id: "assistant", name: "Assistant Professor", sprite: "assets/boss-pixel/boss-professor.png", variant: "assistant", hp: 80, timer: 60, damage: 14 },
+    { id: "assistant", name: "Assistant Professor", sprite: "assets/boss-upper/boss-assistant.png", variant: "assistant", hp: 80, timer: 60, damage: 14 },
     { id: "professor", name: "Professor", sprite: "assets/boss-pixel/boss-professor.png", hp: 100, timer: 45, damage: 20 },
     { id: "external", name: "External Examiner", sprite: "assets/boss-pixel/boss-external.png", hp: 130, timer: 35, damage: 28 }
   ];
@@ -150,13 +150,23 @@
     return { overlap, reading: overlap >= 0.72 };
   }
 
+  // Pace vs the slide budget. "Ahead" only once you have actually
+  // reached a later slide early — comparing elapsed time to the END
+  // of the current slide labelled everyone "Ahead" seconds in.
+  // "Behind" once you overrun the current slide's budget + tolerance.
   function paceState(elapsedSec, targetSec, slideIndex, slideCount) {
-    if (!targetSec || !slideCount) return { state: "on", label: "On pace" };
-    const expected = (targetSec / slideCount) * (slideIndex + 1);
-    const drift = elapsedSec - expected;
-    if (drift > targetSec * 0.12) return { state: "behind", label: "Behind pace", drift: Math.round(drift) };
-    if (drift < -targetSec * 0.12) return { state: "ahead", label: "Ahead of pace", drift: Math.round(drift) };
-    return { state: "on", label: "On pace", drift: Math.round(drift) };
+    if (!targetSec || !slideCount) return { state: "on", label: "On pace", drift: 0 };
+    const perSlide = targetSec / slideCount;
+    const tolerance = Math.max(10, targetSec * 0.12);
+    const slideStart = perSlide * slideIndex;
+    const slideEnd = perSlide * (slideIndex + 1);
+    if (elapsedSec > slideEnd + tolerance) {
+      return { state: "behind", label: "Behind pace", drift: Math.round(elapsedSec - slideEnd) };
+    }
+    if (slideIndex > 0 && elapsedSec < slideStart - tolerance) {
+      return { state: "ahead", label: "Ahead of pace", drift: Math.round(elapsedSec - slideStart) };
+    }
+    return { state: "on", label: "On pace", drift: Math.round(elapsedSec - slideStart) };
   }
 
   const clamp10 = (n) => Math.max(1, Math.min(10, Math.round(n * 10) / 10));
@@ -193,7 +203,25 @@
     const last = sentences[sentences.length - 1] || "";
     let takeaway = 4 + (/(try|start|remember|so|in short|takeaway|ask|join|build)/i.test(last) ? 2.5 : 0)
       + (last.split(/\s+/).length >= 5 ? 1 : 0);
-    const coverage = notesCoverage(slides.map((s) => s.notes || ""), transcript);
+    // Coverage is per slide: a note only counts when its points were
+    // spoken ON that slide, and slides never presented are excluded
+    // from the total instead of silently counting as missed.
+    const coverageItems = slides.map((slide, i) => {
+      const text = slide.notes || "";
+      if (!text.trim()) return null;
+      const hasSegment = slide.spoken !== undefined || slide.seconds !== undefined;
+      const presented = !hasSegment || (slide.seconds || 0) > 0 || (slide.spoken || "").trim().length > 0;
+      const item = notesCoverage([text], hasSegment ? (slide.spoken || "") : transcript).items[0];
+      return { slide: i + 1, text, covered: Boolean(presented && item?.covered),
+        ratio: item?.ratio || 0, presented };
+    }).filter(Boolean);
+    const presentedItems = coverageItems.filter((n) => n.presented);
+    const coveredCount = presentedItems.filter((n) => n.covered).length;
+    const coverage = {
+      items: coverageItems, covered: coveredCount, total: presentedItems.length,
+      percent: presentedItems.length ? Math.round((coveredCount / presentedItems.length) * 100) : null,
+      notPresented: coverageItems.length - presentedItems.length
+    };
     if (coverage.percent !== null) flow += (coverage.percent / 100) * 1 - 0.3;
     const reading = slides.map((s, i) => ({ slide: i + 1, ...readingScore(s.text, s.spoken || transcript) }))
       .filter((r) => r.reading);
@@ -234,11 +262,40 @@
       heal: strong && character.heal ? character.heal : 0 };
   }
 
+  // One boss strike. This is the ONLY path app.js uses to turn an
+  // answer into damage, and it deliberately takes no round/coverage
+  // inputs: every fighter hits exactly as hard (equal stats promise).
+  // Ability text is flavour; there are no hidden character bonuses.
+  function bossStrikeOutcome(answer, levelId, characterId, rng) {
+    return bossDamage(answer, levelId, characterId, rng);
+  }
+
+  // Short human title for a slide. PDF text arrives as one long
+  // space-joined string, so splitting on newline/period alone made
+  // the "title" the whole first slide.
+  function slideTitle(text, fallback) {
+    const clean = String(text || "").replace(/\s+/g, " ").trim()
+      .replace(/^slide\s+\d+\s*[:.\-]\s*/i, "");
+    if (!clean) return fallback || "";
+    const firstLine = String(text || "").split(/\n/).map((l) => l.trim()).find(Boolean) || "";
+    const line = firstLine.replace(/^slide\s+\d+\s*[:.\-]\s*/i, "");
+    if (line && line.length <= 70) return line;
+    const sentence = clean.split(/(?<=[.!?])\s+/)[0] || clean;
+    if (sentence.length <= 70) return sentence.replace(/[.!?]+$/, "");
+    const words = clean.split(" ").slice(0, 8).join(" ");
+    return `${words}…`;
+  }
+  function deckTitle(slides, deckName) {
+    const fromSlide = slideTitle(slides?.[0]?.text, "");
+    if (fromSlide) return fromSlide;
+    return String(deckName || "My presentation").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() || "My presentation";
+  }
+
   // Deterministic fallback boss questions from slide/content text.
   // Labelled in UI when AI questions are unavailable.
   function fallbackBossQuestions(slides, topic, levelId) {
     const level = getBossLevel(levelId);
-    const titles = (slides || []).map((s) => (s.text || "").split(/\n|\./)[0].trim()).filter((t) => t.length > 4);
+    const titles = (slides || []).map((s) => slideTitle(s.text, "")).filter((t) => t.length > 4);
     const base = titles.length ? titles : [topic || "your presentation"];
     const templates = level.id === "external"
       ? [
@@ -255,7 +312,7 @@
           (t) => `How would you defend "${t}" to a skeptic?`,
           (t) => `What happens next after "${t}"?`
         ];
-    return templates.map((fn, i) => ({ question: fn(base[i % base.length].slice(0, 90)), slide: (i % base.length) + 1, source: "local" }));
+    return templates.map((fn, i) => ({ question: fn(base[i % base.length]), slide: (i % base.length) + 1, source: "local" }));
   }
 
   // --- PPTX: minimal zip reader (stored + deflate via DecompressionStream)
@@ -358,7 +415,7 @@
   const api = { BOSS_SPRITE, BOSS_PALETTE,
     FORMATS, PROMPTS, PHASES, TARGETS, BOSS_LEVELS,
     getFormat, getBossLevel, CHARACTERS, getCharacter, characterSprite, notesCoverage, readingScore, paceState,
-    scorePresentationLocally, bossDamage, fallbackBossQuestions,
+    scorePresentationLocally, bossDamage, bossStrikeOutcome, slideTitle, deckTitle, fallbackBossQuestions,
     parseZipEntries, xmlText, parsePptx
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

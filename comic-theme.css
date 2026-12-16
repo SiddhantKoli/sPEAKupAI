@@ -2279,3 +2279,69 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
 /* Interview room waveform: visible bars, not tiny dots */
 .room-waveform { height: 64px; }
 .room-waveform span { flex-basis: 10px; width: 10px; height: 42px; }
+/* Typed presenting: the slide bar must stay reachable. The mic stage
+   is fixed-height/no-scroll, but with a typed textarea the content is
+   taller than the viewport — let it scroll in flow instead of the
+   textarea painting over Prev/Next/Notes. */
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) {
+  overflow-y: auto; height: auto; min-height: calc(100dvh - 70px);
+  justify-content: flex-start;
+}
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .pres-slide {
+  height: min(30dvh, 340px);
+}
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .pres-slide-bar {
+  position: relative; z-index: 5;
+}
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .typed-answer {
+  position: relative; z-index: 1; margin-top: 4px;
+}
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .typed-answer textarea {
+  min-height: 110px;
+}
+@media (max-width: 700px) {
+  body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .pres-slide {
+    height: min(26dvh, 260px);
+  }
+  body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .typed-answer textarea {
+    min-height: 96px;
+  }
+}
+
+/* Waveform: bars tall enough to read as live, boss wave animates
+   while answering (it has no analyser of its own). */
+.waveform span { height: 34px; transition: transform .08s linear; }
+.speaking-screen:has(.pres-stage:not([hidden])) .waveform span { height: 18px; width: 12px; }
+.boss-wave { align-items: center; }
+.boss-wave span { height: 22px; transform: scaleY(.45); transform-origin: center; }
+.boss-wave.is-live span { animation: boss-wave-live .7s ease-in-out infinite alternate; }
+.boss-wave.is-live span:nth-child(2n) { animation-delay: .12s; animation-duration: .55s; }
+.boss-wave.is-live span:nth-child(3n) { animation-delay: .24s; animation-duration: .85s; }
+.boss-wave.is-live span:nth-child(4n) { animation-delay: .06s; }
+@keyframes boss-wave-live {
+  from { transform: scaleY(.35); }
+  to { transform: scaleY(1.9); }
+}
+.pres-pace[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .boss-wave.is-live span { animation: none; transform: scaleY(.8); }
+  .waveform span { transition: none; }
+}
+
+/* Rubric meters colour by VALUE, not by position: a low score is red
+   wherever it sits, a high score green. */
+.rubric-item.score-low .meter div, .report .rubric-item.score-low .meter div { background: #ff3b57; }
+.rubric-item.score-mid .meter div, .report .rubric-item.score-mid .meter div { background: #ffb020; }
+.rubric-item.score-high .meter div, .report .rubric-item.score-high .meter div { background: #2fbf71; }
+
+/* Assistant Professor has his own sprite now — no sepia Professor. */
+.boss-figure img.boss-sprite-img.is-assistant {
+  object-fit: contain; background: #241b10; padding: 6px;
+  filter: drop-shadow(-3px 0 0 #ffe9ec) drop-shadow(3px 0 0 #ffb03b)
+    drop-shadow(0 0 42px rgba(255,170,59,.8)) drop-shadow(-12px 14px 0 rgba(0,0,0,.75));
+}
+.sprite-credits form { position: sticky; bottom: 0; background: #fffdf7; padding-top: 10px; }
+
+/* Hidden report sections stay hidden (generic rubric must not show
+   above the story/presentation rubric). */
+.report-rubric[hidden], .story-result[hidden], .pres-result[hidden] { display: none !important; }

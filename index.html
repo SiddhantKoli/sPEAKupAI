@@ -425,7 +425,7 @@
               </label>
               <p class="setup-status" id="presUploadStatus" role="status" aria-live="polite"></p>
               <div class="pres-notes" id="presNotes" hidden>
-                <div class="pres-notes-head"><strong>Slide notes</strong><span>Talking points per slide — judge checks coverage</span></div>
+                <div class="pres-notes-head"><strong>Slide notes</strong><span>Talking points per slide — judge checks coverage</span><button class="button ghost" id="presRemoveDeck" type="button">Remove deck</button></div>
                 <div class="pres-notes-list" id="presNotesList"></div>
               </div>
             </div>
@@ -659,7 +659,7 @@
       </section>
       <dialog id="spriteCredits" class="sprite-credits" aria-label="Sprite credits">
         <h3>Sprite credits</h3>
-        <p>Boss-fight fighters are original pixel-art splashes (224x336, waist-up). Earlier LPC sprite credits:</p>
+        <p>Boss-fight fighters are pixel-art splashes adapted for SpeakUp from Liberated Pixel Cup (LPC) character parts, recoloured and detailed in-house. Full author and licence list below; derivative sprites are shared under CC-BY-SA 3.0 where that licence applies.</p>
         <pre id="spriteCreditsText">Loading…</pre>
         <form method="dialog"><button class="button primary" type="submit">Close</button></form>
       </dialog>
@@ -700,7 +700,7 @@
           <div class="boss-figure" id="bossFigure" aria-hidden="true">
             <span class="boss-aura"></span>
             <img id="bossSprite" class="boss-sprite-img" src="assets/boss-pixel/boss-professor.png" alt="" aria-hidden="true">
-            <strong id="bossFigureName">PROFESSOR</strong><em>“Defend slide four.”</em>
+            <strong id="bossFigureName">PROFESSOR</strong><em id="bossFigureLine">“Defend slide four.”</em>
           </div>
           <div class="boss-versus">
             <figure class="player-figure" id="playerFigure">
@@ -720,6 +720,7 @@
             <textarea id="bossTyped" rows="2" placeholder="Mic unavailable? Type your defence…" hidden></textarea>
             <div class="boss-actions">
               <button class="button primary" id="bossAnswerBtn" type="button">🎙 Answer</button>
+              <button class="button ghost" id="bossTypeBtn" type="button" hidden>Type instead</button>
               <button class="button secondary" id="bossSubmitBtn" type="button" hidden>Strike ⚔</button>
               <button class="button ghost" id="bossFlee" type="button">Flee</button>
             </div>
@@ -829,11 +830,6 @@
 
           <div class="report-playback" id="resultPlayback" hidden></div>
 
-          <section class="report-section report-rubric">
-            <h2>Rubric</h2>
-            <div class="rubric-grid" id="rubricGrid"></div>
-          </section>
-
           <section class="report-section story-result" id="storyResult" hidden>
             <h2>Your story</h2>
             <p class="story-result-source" id="storyResultSource"></p>
@@ -856,6 +852,11 @@
               <button class="button primary" id="presBossStart" type="button">⚔ Face the boss</button>
               <button class="button secondary" id="presAgain" type="button">Present again</button>
             </div>
+          </section>
+
+          <section class="report-section report-rubric">
+            <h2>Rubric</h2>
+            <div class="rubric-grid" id="rubricGrid"></div>
           </section>
 
           <section class="report-section drill-result" id="drillResult" hidden>

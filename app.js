@@ -475,6 +475,7 @@ const el = {
   presUploadStatus: document.querySelector("#presUploadStatus"),
   presNotes: document.querySelector("#presNotes"),
   presNotesList: document.querySelector("#presNotesList"),
+  presRemoveDeck: document.querySelector("#presRemoveDeck"),
   startPres: document.querySelector("#startPres"),
   presSetupStatus: document.querySelector("#presSetupStatus"),
   presStartWithoutMic: document.querySelector("#presStartWithoutMic"),
@@ -1239,6 +1240,7 @@ function renderPresSlide() {
     el.presLiveNotes.hidden = !round.notesVisible || !notes;
     el.presLiveNotes.textContent = notes ? `Notes: ${notes}` : "";
   }
+  if (el.presPace) el.presPace.hidden = state.typedOnly || round.path !== "slides" || slides.length <= 1;
   if (el.presPrev) el.presPrev.disabled = round.slideIndex <= 0;
   if (el.presNext) el.presNext.disabled = !isSlides || round.slideIndex >= slides.length - 1;
 }
@@ -1264,9 +1266,16 @@ function updatePresLive() {
   if (el.presSlideTime) el.presSlideTime.textContent = `Slide ${formatTime(slideElapsed)}`;
   const slides = presSlides();
   if (el.presPace && pres) {
-    const pace = pres.paceState(elapsed, state.challenge.duration, round.slideIndex, Math.max(slides.length, 4));
-    el.presPace.textContent = pace.label;
-    el.presPace.className = `pres-pace ${pace.state === "on" ? "" : pace.state}`;
+    // Pace is a speaking signal: typed rounds have no speaking pace
+    // and practice topics have no slides to budget against (the phase
+    // bar shows progress there), so the chip would be fake in both.
+    const showPace = !state.typedOnly && round.path === "slides" && slides.length > 1;
+    el.presPace.hidden = !showPace;
+    if (showPace) {
+      const pace = pres.paceState(elapsed, state.challenge.duration, round.slideIndex, slides.length);
+      el.presPace.textContent = pace.label;
+      el.presPace.className = `pres-pace ${pace.state === "on" ? "" : pace.state}`;
+    }
   }
   if (round.path === "topics") {
     const fraction = Math.min(1, elapsed / Math.max(state.challenge.duration, 1));
@@ -1916,7 +1925,8 @@ function renderPresResult(result) {
     ? "Local scoring — presentation heuristics, no AI ran"
     : `Scored by ${labelForProvider(pres.source)} — presentation rubric`;
   const extras = [];
-  if (pres.coverage?.total) extras.push(`Notes covered ${pres.coverage.covered}/${pres.coverage.total}`);
+  if (pres.coverage?.total) extras.push(`Notes covered ${pres.coverage.covered}/${pres.coverage.total} presented slides`);
+  if (pres.coverage?.notPresented) extras.push(`${pres.coverage.notPresented} slide${pres.coverage.notPresented === 1 ? "" : "s"} never presented — not counted`);
   if (pres.reading?.length) extras.push(`Reading slides aloud: ${pres.reading.map((r) => r.slide).join(", ")}`);
   if (el.presResultSource) el.presResultSource.textContent = [sourceLabel, ...extras].join(" · ");
   if (el.presRubricGrid) el.presRubricGrid.innerHTML = rubricItemsHtml(pres.scores);
@@ -1927,7 +1937,7 @@ function renderPresResult(result) {
       return `<article class="${warn ? "warn" : ""}">Slide ${i + 1} · ${slide.seconds || 0}s`
         + `${pres.rambling?.includes(i + 1) ? " · rambling here" : ""}`
         + `${pres.reading?.some((r) => r.slide === i + 1) ? " · mostly reading the slide" : ""}`
-        + `${note ? ` · notes ${note.covered ? "covered ✓" : "missed ✗"}` : ""}</article>`;
+        + `${note ? (note.presented === false ? " · never presented" : ` · notes ${note.covered ? "covered ✓" : "missed ✗"}`) : ""}</article>`;
     }).join("");
   }
   if (el.presResultFix) el.presResultFix.textContent = pres.fix ? `One fix: ${pres.fix}` : "";
@@ -1942,7 +1952,7 @@ function renderPresResult(result) {
 // Home tease: same pixel bosses darkened to silhouettes, red-eye hint.
 function drawBossShadows() {
   const dark = { assistant: 0.32, professor: 0.18, external: 0.08 };
-  const srcs = { assistant: "assets/boss-pixel/boss-professor.png",
+  const srcs = { assistant: "assets/boss-upper/boss-assistant.png",
     professor: "assets/boss-pixel/boss-professor.png",
     external: "assets/boss-pixel/boss-external.png" };
   (document.querySelectorAll?.("[data-boss-shadow]") || []).forEach((canvas) => {
@@ -1953,7 +1963,10 @@ function drawBossShadows() {
       const ctx = canvas.getContext("2d");
       ctx.imageSmoothingEnabled = false;
       ctx.filter = `brightness(${dark[level] ?? 0.18}) saturate(.4)`;
-      ctx.drawImage(img, 0, 0, 224, 336);
+      // Contain, not stretch: the Assistant sprite is not 2:3.
+      const scale = Math.min(224 / img.naturalWidth, 336 / img.naturalHeight);
+      const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+      ctx.drawImage(img, (224 - w) / 2, 336 - h, w, h);
       ctx.filter = "none";
       ctx.fillStyle = "rgba(255,59,87,.95)"; // red eyes hint
       ctx.fillRect(93, 79, 12, 7); ctx.fillRect(121, 79, 12, 7);
@@ -1970,7 +1983,7 @@ document.querySelector?.("#spriteCreditsBtn")?.addEventListener("click", async (
   const dialog = document.querySelector("#spriteCredits");
   const pre = document.querySelector("#spriteCreditsText");
   try { pre.textContent = await (await fetch("assets/boss/CREDITS.txt")).text(); }
-  catch { pre.textContent = "Credits file: assets/boss/CREDITS.txt"; }
+  catch { pre.textContent = "Full LPC author/licence list: assets/boss/CREDITS.txt in the SpeakUp repo."; }
   dialog?.showModal();
 });
 
@@ -2034,7 +2047,7 @@ async function startBossFight() {
     level, character, questions, round: 0,
     bossHp: level.hp, bossMax: level.hp,
     playerHp: character.hp, playerMax: character.hp,
-    kills: [], answering: false, timerId: null, recognition: null, transcript: ""
+    kills: [], answering: false, transitioning: false, timerId: null, typedTimerId: null, recognition: null, transcript: ""
   };
   showPage("bossFight");
   renderBoss();
@@ -2053,6 +2066,10 @@ function renderBoss(message) {
   $("#playerSprite").src = fight.character.sprite;
   $("#bossSprite").src = fight.level.sprite;
   $("#bossSprite").classList.toggle("is-assistant", fight.level.variant === "assistant");
+  const bossLine = $("#bossFigureLine");
+  if (bossLine) bossLine.textContent = fight.level.id === "assistant"
+    ? "“I'm only the assistant. Still — defend slide four.”"
+    : fight.level.id === "external" ? "“Defend every slide.”" : "“Defend slide four.”";
   $("#playerName").textContent = fight.character.name;
   $("#playerFigure").style.setProperty("--char-aura", fight.character.palette.A);
   const q = fight.questions[fight.round];
@@ -2062,26 +2079,53 @@ function renderBoss(message) {
     ? (q.source === "local" ? "Questions forged locally from your slides" : `Questions by ${labelForProvider(q.source)} from your slides`)
     : "";
   $("#bossTimer").textContent = formatTime(Math.max(10, fight.level.timer + fight.character.composure));
+  const answerBtn = $("#bossAnswerBtn");
+  if (answerBtn) answerBtn.disabled = Boolean(fight.transitioning);
   $("#bossEnd").hidden = true;
+}
+
+function revealBossTyped(message) {
+  const fight = state.bossFight;
+  const $ = (id) => document.querySelector(id);
+  if (!fight || !fight.answering) return;
+  $("#bossTyped").hidden = false;
+  const typeBtn = $("#bossTypeBtn");
+  if (typeBtn) typeBtn.hidden = true;
+  if (message && !fight.transcript) $("#bossTranscript").textContent = message;
 }
 
 function bossAnswer() {
   const fight = state.bossFight;
-  if (!fight || fight.answering) return;
+  if (!fight || fight.answering || fight.transitioning) return;
   fight.answering = true;
   fight.transcript = "";
   const $ = (id) => document.querySelector(id);
   $("#bossAnswerBtn").hidden = true;
   $("#bossSubmitBtn").hidden = false;
-  $("#bossTranscript").textContent = "Listening… speak your defence.";
+  $("#bossTyped").hidden = true;
+  $("#bossTyped").value = "";
+  const typeBtn = $("#bossTypeBtn");
+  if (typeBtn) typeBtn.hidden = false;
+  $("#bossWave")?.classList.add("is-live");
+  $("#bossTranscript").textContent = "Listening… speak your defence, or tap Type instead.";
   let remaining = Math.max(10, fight.level.timer + fight.character.composure);
   $("#bossTimer").textContent = formatTime(remaining);
   clearInterval(fight.timerId);
   fight.timerId = setInterval(() => {
     remaining -= 1;
     $("#bossTimer").textContent = formatTime(Math.max(remaining, 0));
-    if (remaining <= 0) bossStrike();
+    if (remaining <= 0) bossStrike(true);
   }, 1000);
+  // Mic-blocked Chrome can leave SpeechRecognition hanging with no
+  // result, error, or end event — never strand the player on
+  // "Listening…". If nothing is heard quickly, offer typing while
+  // recognition keeps running in case speech arrives late.
+  clearTimeout(fight.typedTimerId);
+  fight.typedTimerId = setTimeout(() => {
+    if (fight.answering && !fight.transcript) {
+      revealBossTyped("No speech heard yet — type your defence below, or keep speaking.");
+    }
+  }, 4000);
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (Recognition) {
     const rec = new Recognition();
@@ -2090,35 +2134,41 @@ function bossAnswer() {
       let text = "";
       for (const res of event.results) text += res[0].transcript;
       fight.transcript = text;
-      $("#bossTranscript").textContent = text || "Listening…";
+      if (text) $("#bossTranscript").textContent = text;
     };
-    rec.onerror = () => { $("#bossTyped").hidden = false; };
-    try { rec.start(); fight.recognition = rec; } catch { $("#bossTyped").hidden = false; }
+    rec.onerror = () => revealBossTyped("Microphone unavailable or blocked — type your defence below, then Strike.");
+    rec.onend = () => {
+      if (fight.answering && !fight.transcript) {
+        revealBossTyped("No speech heard — type your defence below, then Strike.");
+      }
+    };
+    try { rec.start(); fight.recognition = rec; }
+    catch { revealBossTyped("Microphone unavailable or blocked — type your defence below, then Strike."); }
   } else {
-    $("#bossTyped").hidden = false;
-    $("#bossTranscript").textContent = "No live speech recognition here — type your defence, then Strike.";
+    revealBossTyped("No live speech recognition here — type your defence, then Strike.");
   }
 }
 
-function bossStrike() {
+function bossStrike(timedOut = false) {
   const fight = state.bossFight;
   if (!fight || !fight.answering) return;
   fight.answering = false;
+  fight.transitioning = true;
   clearInterval(fight.timerId);
+  clearTimeout(fight.typedTimerId);
   try { fight.recognition?.stop(); } catch { /* already stopped */ }
   const $ = (id) => document.querySelector(id);
-  const answer = (fight.transcript || $("#bossTyped").value || "").trim();
+  const answer = ($("#bossTyped").value || fight.transcript || "").trim();
   $("#bossTyped").value = ""; $("#bossTyped").hidden = true;
   $("#bossAnswerBtn").hidden = false;
+  $("#bossAnswerBtn").disabled = true;
   $("#bossSubmitBtn").hidden = true;
+  const typeBtn = $("#bossTypeBtn");
+  if (typeBtn) typeBtn.hidden = true;
+  $("#bossWave")?.classList.remove("is-live");
   const pres = window.SpeakUpPresentation;
-  let outcome = pres.bossDamage(answer, fight.level.id, fight.character.id);
-  // Specials: Storyteller-style hook bonus is baked into roster
-  // archetypes — Quiet Killer first-strike, Topper notes power via
-  // coverage, Vampire Lord time-stop heal.
-  if (fight.character.id === "quiet-killer" && fight.round === 0) outcome.damage = Math.round(outcome.damage * 1.3);
-  const coverage = state.activeResult?.presentation?.coverage?.percent;
-  if (fight.character.id === "string-fighter" && coverage >= 70) outcome.damage = Math.round(outcome.damage * 1.15);
+  // Equal stats: one shared strike path, no per-fighter bonuses.
+  const outcome = pres.bossStrikeOutcome(answer, fight.level.id, fight.character.id);
   fight.bossHp -= outcome.damage;
   if (outcome.heal) fight.playerHp = Math.min(fight.playerMax, fight.playerHp + outcome.heal);
   const damageEl = $("#bossDamage");
@@ -2135,9 +2185,13 @@ function bossStrike() {
     $("#bossArena").classList.add("freeze");
     $("#playerFigure").classList.add("hurt");
     setTimeout(() => { $("#bossArena").classList.remove("freeze"); $("#playerFigure").classList.remove("hurt"); }, 1400);
-    renderBoss(`Too slow. The ${fight.level.name} counters for ${outcome.counter}.`);
+    renderBoss(timedOut
+      ? `Time's up. The ${fight.level.name} counters for ${outcome.counter}.`
+      : answer
+        ? `Not convincing enough. The ${fight.level.name} counters for ${outcome.counter}.`
+        : `No defence given. The ${fight.level.name} counters for ${outcome.counter}.`);
   } else {
-    renderBoss(outcome.crit ? "CRITICAL HIT. The Professor staggers…" : "The Professor staggers…");
+    renderBoss(outcome.crit ? `CRITICAL HIT. The ${fight.level.name} staggers…` : `The ${fight.level.name} staggers…`);
   }
   fight.round += 1;
   const won = fight.bossHp <= 0;
@@ -2146,6 +2200,7 @@ function bossStrike() {
   if (done) {
     const victory = won || (!lost && fight.bossHp < fight.bossMax * 0.45);
     setTimeout(() => {
+      fight.transitioning = false;
       $("#bossEnd").hidden = false;
       $("#bossEndTitle").textContent = victory ? "TO BE CONTINUED →" : "DEFEATED";
       $("#bossEndBody").textContent = victory
@@ -2153,7 +2208,7 @@ function bossStrike() {
         : `The ${fight.level.name} wins. Questions that killed you: ${fight.kills.join(" | ") || "time itself"}`;
     }, 1300);
   } else {
-    setTimeout(() => renderBoss(), 1600);
+    setTimeout(() => { fight.transitioning = false; renderBoss(); }, 1600);
   }
 }
 
@@ -2385,6 +2440,7 @@ function updateRoundSetupCopy() {
 // prompt draw, prep beats, phase bar, twist/words, and rubric differ.
 // ==========================================
 function setStoryFormat(format) {
+  if (el.storySetupStatus) el.storySetupStatus.textContent = "";
   state.storyFormat = window.SpeakUpStory?.getFormat(format).id || "personal";
   selectChoice("[data-story-format]", "data-story-format", state.storyFormat);
   if (el.storyEdgyRow) el.storyEdgyRow.hidden = state.storyFormat !== "twist";
@@ -2398,6 +2454,7 @@ function setStoryEdgy(on) {
 }
 
 function setStoryDuration(duration) {
+  if (el.storySetupStatus) el.storySetupStatus.textContent = "";
   const value = Number(duration);
   state.storyDuration = [60, 120, 180].includes(value) ? value : 120;
   selectChoice("[data-story-duration]", "data-story-duration", String(state.storyDuration));
@@ -2467,34 +2524,58 @@ function beginStorySession(fixed) {
 // ==========================================
 const PRES_DECK_KEY = "speakup-pres-deck-v1";
 
+// A setup error (no deck, mic blocked) describes the last attempt;
+// once the user changes anything it is stale and must not linger.
+function clearPresSetupStatus() {
+  if (el.presSetupStatus) el.presSetupStatus.textContent = "";
+}
 function setPresPath(path) {
+  clearPresSetupStatus();
   state.presPath = path === "topics" ? "topics" : "slides";
   selectChoice("[data-pres-path]", "data-pres-path", state.presPath);
   if (el.presUpload) el.presUpload.hidden = state.presPath !== "slides";
   if (el.presTopics) el.presTopics.hidden = state.presPath !== "topics";
 }
 function setPresFormat(format) {
+  clearPresSetupStatus();
   state.presFormat = window.SpeakUpPresentation?.getFormat(format).id || "pitch";
   selectChoice("[data-pres-format]", "data-pres-format", state.presFormat);
 }
 function setPresTarget(target) {
+  clearPresSetupStatus();
   const value = Number(target);
   state.presTarget = [180, 300, 600].includes(value) ? value : 180;
   selectChoice("[data-pres-target]", "data-pres-target", String(state.presTarget));
 }
 function setPresBoss(level) {
+  clearPresSetupStatus();
   state.presBossLevel = window.SpeakUpPresentation?.getBossLevel(level).id || "professor";
   selectChoice("[data-pres-boss]", "data-pres-boss", state.presBossLevel);
 }
 
 function savePresDeck() {
+  // Returns how many slide images were too large to persist, so the
+  // upload flow can say so instead of dropping them silently.
+  let droppedImages = 0;
   try {
-    if (!state.presDeck) { localStorage.removeItem(PRES_DECK_KEY); return; }
-    const slim = { name: state.presDeck.name, slides: state.presDeck.slides.map((s) => ({
-      text: (s.text || "").slice(0, 4000), notes: (s.notes || "").slice(0, 2000),
-      image: s.image && s.image.length < 350000 ? s.image : null })) };
+    if (!state.presDeck) { localStorage.removeItem(PRES_DECK_KEY); return 0; }
+    const slim = { name: state.presDeck.name, slides: state.presDeck.slides.map((s) => {
+      const keepImage = s.image && s.image.length < 350000;
+      if (s.image && !keepImage) droppedImages += 1;
+      return { text: (s.text || "").slice(0, 4000), notes: (s.notes || "").slice(0, 2000),
+        image: keepImage ? s.image : null };
+    }) };
     localStorage.setItem(PRES_DECK_KEY, JSON.stringify(slim));
   } catch { /* deck too large for localStorage; session-only */ }
+  return droppedImages;
+}
+function removePresDeck() {
+  state.presDeck = null;
+  savePresDeck();
+  renderPresNotes();
+  clearPresSetupStatus();
+  if (el.presFile) el.presFile.value = "";
+  if (el.presUploadStatus) el.presUploadStatus.textContent = "Deck removed. Upload slides, or switch to Practice topics.";
 }
 function loadPresDeck() {
   try {
@@ -2507,7 +2588,10 @@ function renderPresNotes() {
   const deck = state.presDeck;
   if (!el.presNotes || !el.presNotesList) return;
   el.presNotes.hidden = !deck?.slides?.length;
-  if (!deck?.slides?.length) return;
+  if (!deck?.slides?.length) {
+    if (el.presDropTitle) el.presDropTitle.textContent = "Drop slides here or tap to upload";
+    return;
+  }
   if (el.presDropTitle) el.presDropTitle.textContent = `${deck.name} — ${deck.slides.length} slides loaded. Drop to replace.`;
   el.presNotesList.innerHTML = deck.slides.map((slide, i) => `
     <div class="pres-note-row">
@@ -2556,32 +2640,47 @@ async function handlePresFiles(files) {
   const list = [...(files || [])];
   if (!list.length) return;
   const status = (msg) => { if (el.presUploadStatus) el.presUploadStatus.textContent = msg; };
+  const notices = [];
   try {
     status("Reading your slides…");
     let slides = [];
     const first = list[0];
-    if (/\.pdf$/i.test(first.name) || first.type === "application/pdf") {
-      slides = await parsePresPdf(first);
-    } else if (/\.pptx$/i.test(first.name)) {
-      slides = await window.SpeakUpPresentation.parsePptx(await first.arrayBuffer());
-      status("PPTX imported: slide text + speaker notes. Layout renders as text cards — PDF renders exact.");
+    const isPdf = /\.pdf$/i.test(first.name) || first.type === "application/pdf";
+    const isPptx = /\.pptx$/i.test(first.name);
+    if (isPdf || isPptx) {
+      if (list.length > 1) notices.push(`Only ${first.name} was used — ${list.length - 1} extra file${list.length === 2 ? "" : "s"} ignored.`);
+      if (isPdf) {
+        slides = await parsePresPdf(first);
+      } else {
+        slides = await window.SpeakUpPresentation.parsePptx(await first.arrayBuffer());
+        notices.push("PPTX imported: slide text + speaker notes. Layout renders as text cards — PDF renders exact.");
+      }
     } else if (list.every((f) => f.type.startsWith("image/"))) {
       slides = await Promise.all(list.map((f) => new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => resolve({ text: f.name.replace(/\.[^.]+$/, ""), notes: "", image: reader.result });
+        // Filename is not slide content: leaving it as text made boss
+        // questions and titles quote "IMG_2041" back at the user.
+        reader.onload = () => resolve({ text: "", notes: "", image: reader.result });
         reader.onerror = reject; reader.readAsDataURL(f);
       })));
+    } else if (list.some((f) => f.type.startsWith("image/"))) {
+      status("Mixing slide images with other files isn't supported — upload one PDF/PPTX, or images only.");
+      return;
     } else {
       status("Upload a PDF, a PPTX, or slide images.");
       return;
     }
     if (!slides.length) { status("No slides found in that file."); return; }
-    state.presDeck = { name: first.name, slides: slides.slice(0, 60) };
-    savePresDeck();
-    renderPresNotes();
-    if (!/PPTX imported/.test(el.presUploadStatus?.textContent || "")) {
-      status(`${slides.length} slides ready. Add notes, then present.`);
+    if (slides.length > 60) notices.push(`Kept the first 60 of ${slides.length} slides.`);
+    const kept = slides.slice(0, 60);
+    state.presDeck = { name: first.name, slides: kept };
+    const droppedImages = savePresDeck();
+    if (droppedImages) {
+      notices.push(`${droppedImages} slide image${droppedImages === 1 ? "" : "s"} too large to save for your next visit — still fine this session.`);
     }
+    renderPresNotes();
+    clearPresSetupStatus();
+    status([`${kept.length} slides ready. Add notes, then present.`, ...notices].join(" "));
   } catch (error) {
     status(error.message || "Couldn't read that file.");
   }
@@ -2591,7 +2690,7 @@ function buildPresChallenge() {
   const pres = window.SpeakUpPresentation;
   if (state.presPath === "slides") {
     const deck = state.presDeck;
-    const title = (deck.slides[0]?.text || deck.name || "My presentation").split(/\n|\./)[0].slice(0, 90);
+    const title = window.SpeakUpPresentation.deckTitle(deck.slides, deck.name);
     return {
       mode: "presentation", difficulty: "Presentation", duration: state.presTarget,
       text: `Present: ${title}`, label: "Presentation · Your slides",
@@ -3774,7 +3873,7 @@ function startWaveform(stream) {
   state.audioContext = audioContext;
   state.analyser = analyser;
   state.waveformBars = [...waveform.querySelectorAll("span")];
-  state.waveformLevels = state.waveformBars.map(() => 0.35);
+  state.waveformLevels = state.waveformBars.map(() => 0.5);
 
   const frequencyData = new Uint8Array(analyser.frequencyBinCount);
 
@@ -3793,9 +3892,12 @@ function startWaveform(stream) {
       for (let bin = start; bin < end; bin += 1) sum += frequencyData[bin];
       levelTotal += sum;
       const average = sum / (end - start);
-      const normalized = Math.min(1, Math.pow(average / 180, 0.85));
-      const target = 0.3 + normalized * 3.5;
-      state.waveformLevels[index] += (target - state.waveformLevels[index]) * 0.45;
+      // Normal speech sat far below the old /180 knee, so bars barely
+      // moved ("decorative tiny squares"). Amplify normal levels and
+      // keep a visible idle floor while live.
+      const normalized = Math.min(1, Math.pow(average / 85, 0.7));
+      const target = 0.5 + normalized * 2.7;
+      state.waveformLevels[index] += (target - state.waveformLevels[index]) * 0.55;
       state.waveformBars[index].style.transform = `scaleY(${state.waveformLevels[index].toFixed(3)})`;
     }
 
@@ -3857,7 +3959,7 @@ function stopWaveform() {
       ? [...el.waveform.querySelectorAll("span")]
       : [];
   bars.forEach((bar) => {
-    bar.style.transform = "scaleY(0.35)";
+    bar.style.transform = "scaleY(0.5)";
   });
   state.waveformBars = [];
   state.waveformLevels = [];
@@ -4716,8 +4818,9 @@ function rubricItemsHtml(scores, itemClass = "rubric-item", meterClass = "meter"
     .filter(([key, value]) => SCORE_LABELS[key] && Number.isFinite(Number(value)))
     .map(([key, value]) => {
       const score = Math.max(0, Math.min(10, Number(value)));
+      const band = score >= 7.5 ? "score-high" : score >= 5 ? "score-mid" : "score-low";
       return `
-    <div class="${itemClass}">
+    <div class="${itemClass} ${band}">
       <span>${escapeHtml(labelFor(key))}</span>
       <strong>${score.toFixed(1)}</strong>
       <div class="${meterClass}" aria-hidden="true"><div style="width: ${score * 10}%"></div></div>
@@ -7385,6 +7488,7 @@ bindChoiceGroup("[data-pres-boss]", (button) => setPresBoss(button.dataset.presB
 el.startPres?.addEventListener("click", () => beginPresSession());
 el.presStartWithoutMic?.addEventListener("click", beginTypedSession);
 el.presFile?.addEventListener("change", () => handlePresFiles(el.presFile.files));
+el.presRemoveDeck?.addEventListener("click", removePresDeck);
 ["dragover", "dragleave", "drop"].forEach((name) => el.presDrop?.addEventListener(name, (event) => {
   event.preventDefault();
   el.presDrop.classList.toggle("drag", name === "dragover");
@@ -7400,13 +7504,20 @@ el.presNotesToggle?.addEventListener("click", () => {
   renderPresSlide();
 });
 document.addEventListener("keydown", (event) => {
+  // Slide keys must never fire while the user is editing text
+  // (typed answer, notes, any input) or using a modifier shortcut.
+  const target = event.target;
+  const editing = target && (target.isContentEditable
+    || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+  if (editing || event.metaKey || event.ctrlKey || event.altKey) return;
   if ((event.code === "ArrowRight" || event.code === "ArrowLeft") && state.presRound
     && document.querySelector("#speaking.active")) {
     presGoSlide(event.code === "ArrowRight" ? 1 : -1);
     return;
   }
   if (event.code === "Space" && state.presRound && state.challenge?.mode === "presentation"
-    && document.querySelector("#speaking.active") && !state.typedOnly) {
+    && document.querySelector("#speaking.active") && !state.typedOnly
+    && target?.tagName !== "BUTTON") {
     event.preventDefault();
     presGoSlide(1);
   }
@@ -7423,9 +7534,13 @@ el.presAgain?.addEventListener("click", () => showPage("presentation"));
 document.querySelector("#charBack")?.addEventListener("click", () => showPage("results"));
 document.querySelector("#charFight")?.addEventListener("click", () => startBossFight());
 document.querySelector("#bossAnswerBtn")?.addEventListener("click", bossAnswer);
-document.querySelector("#bossSubmitBtn")?.addEventListener("click", bossStrike);
+document.querySelector("#bossSubmitBtn")?.addEventListener("click", () => bossStrike(false));
+document.querySelector("#bossTypeBtn")?.addEventListener("click", () => {
+  revealBossTyped("Type your defence below, then Strike.");
+  document.querySelector("#bossTyped")?.focus();
+});
 document.querySelector("#bossFlee")?.addEventListener("click", () => {
-  if (state.bossFight) { clearInterval(state.bossFight.timerId); try { state.bossFight.recognition?.stop(); } catch {} }
+  if (state.bossFight) { clearInterval(state.bossFight.timerId); clearTimeout(state.bossFight.typedTimerId); try { state.bossFight.recognition?.stop(); } catch {} }
   showPage("results");
 });
 document.querySelector("#bossEndBtn")?.addEventListener("click", () => showPage("results"));
