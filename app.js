@@ -6522,6 +6522,8 @@ function stopActivePlayback() {
   const current = activePlayback;
   activePlayback = null;
   try { current.audio.pause(); } catch { /* Already stopped. */ }
+  setAudioSessionType("ambient");
+  clearMediaSession();
   if (current.url) URL.revokeObjectURL(current.url);
   current.audio.remove();
   if (current.button) {
@@ -6535,6 +6537,7 @@ async function togglePlayback(key, button, label) {
   if (activePlayback?.key === key) {
     if (activePlayback.audio.paused) {
       try {
+        setAudioSessionType("playback");
         await activePlayback.audio.play();
         button.textContent = "⏸ Pause";
         button.classList.add("is-playing");
@@ -6543,6 +6546,8 @@ async function togglePlayback(key, button, label) {
       }
     } else {
       activePlayback.audio.pause();
+      setAudioSessionType("ambient");
+      clearMediaSession();
       button.textContent = `▶ ${label}`;
       button.classList.remove("is-playing");
     }
@@ -6561,7 +6566,7 @@ async function togglePlayback(key, button, label) {
   const audio = document.createElement("audio");
   audio.src = url;
   audio.className = "playback-audio";
-  audio.preload = "auto";
+  audio.preload = "metadata";
   button.parentElement?.appendChild(audio);
   activePlayback = { key, audio, button, url, label };
   button.disabled = false;
@@ -6570,6 +6575,8 @@ async function togglePlayback(key, button, label) {
   audio.addEventListener("ended", () => { if (activePlayback?.key === key) stopActivePlayback(); });
   audio.addEventListener("error", () => { if (activePlayback?.key === key) stopActivePlayback(); });
   try {
+    // Explicit recording playback may take focus; stop/pause restores ambient.
+    setAudioSessionType("playback");
     await audio.play();
   } catch {
     stopActivePlayback();
