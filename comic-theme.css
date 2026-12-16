@@ -2182,3 +2182,33 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   }
   .setup-inner .pres-start .start-btn { min-height: 56px; font-size: 1.3rem; }
 }
+
+/* Mobile presenting: shrink the stack so slide, controls, notes,
+   waveform and Stop all fit without painting over each other
+   (audit P0-14). Typed presenting scrolls instead of overlapping. */
+.pres-live-notes:empty { display: none; }
+@media (max-width: 700px) {
+  .speaking-screen:has(.pres-stage:not([hidden])) {
+    height: calc(100dvh - 70px); gap: 8px; padding: 10px 12px;
+    justify-content: flex-start;
+  }
+  .speaking-screen:has(.pres-stage:not([hidden])) .on-air { min-height: 32px; padding: 4px 10px; }
+  .speaking-screen:has(.pres-stage:not([hidden])) .topic-reminder { font-size: 1.4rem; }
+  .speaking-screen:has(.pres-stage:not([hidden])) .timer { font-size: 2.6rem; }
+  .pres-stage { width: 100%; gap: 6px; }
+  .pres-slide { height: 29dvh; box-shadow: 6px 6px 0 #111; }
+  .pres-slide-text { padding: 14px; font-size: 1.05rem; }
+  .pres-slide-bar { gap: 6px; }
+  .pres-slide-bar .button { min-height: 44px; padding: 8px 10px; font-size: .85rem; }
+  .pres-pace { padding: 6px 8px; font-size: .85rem; }
+  .pres-slide-time { font-size: .85rem; }
+  .pres-live-notes { max-height: 48px; padding: 6px 10px; font-size: .9rem; }
+  .speaking-screen:has(.pres-stage:not([hidden])) .waveform { height: 36px; margin: 0 auto; }
+  .speaking-screen:has(.pres-stage:not([hidden])) #stopRecording { min-height: 44px; padding: 8px 14px; }
+  body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) {
+    height: auto; min-height: calc(100dvh - 70px); overflow: visible;
+  }
+  body.typed-mode .pres-slide { height: 24dvh; }
+  body.typed-mode .typed-answer { margin-top: 4px; }
+  body.typed-mode .typed-answer textarea { min-height: 110px; }
+}
