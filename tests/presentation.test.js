@@ -151,3 +151,14 @@ test("coverage is per-slide and excludes never-presented slides", () => {
   assert.equal(r.coverage.notPresented, 1);
   assert.equal(r.coverage.percent, 50);
 });
+
+test("assistant boss has a distinct sprite asset, credits copy is honest", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const assistant = P.getBossLevel("assistant");
+  assert.notEqual(assistant.sprite, P.getBossLevel("professor").sprite);
+  assert.ok(fs.existsSync(path.join(__dirname, "..", assistant.sprite)), assistant.sprite);
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.doesNotMatch(html, /original pixel-art splashes/);
+  assert.match(html, /Liberated Pixel Cup \(LPC\)/);
+});

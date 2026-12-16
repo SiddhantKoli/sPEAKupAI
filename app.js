@@ -1924,7 +1924,7 @@ function renderPresResult(result) {
 // Home tease: same pixel bosses darkened to silhouettes, red-eye hint.
 function drawBossShadows() {
   const dark = { assistant: 0.32, professor: 0.18, external: 0.08 };
-  const srcs = { assistant: "assets/boss-pixel/boss-professor.png",
+  const srcs = { assistant: "assets/boss-upper/boss-assistant.png",
     professor: "assets/boss-pixel/boss-professor.png",
     external: "assets/boss-pixel/boss-external.png" };
   (document.querySelectorAll?.("[data-boss-shadow]") || []).forEach((canvas) => {
@@ -1935,7 +1935,10 @@ function drawBossShadows() {
       const ctx = canvas.getContext("2d");
       ctx.imageSmoothingEnabled = false;
       ctx.filter = `brightness(${dark[level] ?? 0.18}) saturate(.4)`;
-      ctx.drawImage(img, 0, 0, 224, 336);
+      // Contain, not stretch: the Assistant sprite is not 2:3.
+      const scale = Math.min(224 / img.naturalWidth, 336 / img.naturalHeight);
+      const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+      ctx.drawImage(img, (224 - w) / 2, 336 - h, w, h);
       ctx.filter = "none";
       ctx.fillStyle = "rgba(255,59,87,.95)"; // red eyes hint
       ctx.fillRect(93, 79, 12, 7); ctx.fillRect(121, 79, 12, 7);
@@ -1952,7 +1955,7 @@ document.querySelector?.("#spriteCreditsBtn")?.addEventListener("click", async (
   const dialog = document.querySelector("#spriteCredits");
   const pre = document.querySelector("#spriteCreditsText");
   try { pre.textContent = await (await fetch("assets/boss/CREDITS.txt")).text(); }
-  catch { pre.textContent = "Credits file: assets/boss/CREDITS.txt"; }
+  catch { pre.textContent = "Full LPC author/licence list: assets/boss/CREDITS.txt in the SpeakUp repo."; }
   dialog?.showModal();
 });
 
@@ -2035,6 +2038,10 @@ function renderBoss(message) {
   $("#playerSprite").src = fight.character.sprite;
   $("#bossSprite").src = fight.level.sprite;
   $("#bossSprite").classList.toggle("is-assistant", fight.level.variant === "assistant");
+  const bossLine = $("#bossFigureLine");
+  if (bossLine) bossLine.textContent = fight.level.id === "assistant"
+    ? "“I'm only the assistant. Still — defend slide four.”"
+    : fight.level.id === "external" ? "“Defend every slide.”" : "“Defend slide four.”";
   $("#playerName").textContent = fight.character.name;
   $("#playerFigure").style.setProperty("--char-aura", fight.character.palette.A);
   const q = fight.questions[fight.round];

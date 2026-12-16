@@ -39,7 +39,7 @@
   const TARGETS = [180, 300, 600];
 
   const BOSS_LEVELS = [
-    { id: "assistant", name: "Assistant Professor", sprite: "assets/boss-pixel/boss-professor.png", variant: "assistant", hp: 80, timer: 60, damage: 14 },
+    { id: "assistant", name: "Assistant Professor", sprite: "assets/boss-upper/boss-assistant.png", variant: "assistant", hp: 80, timer: 60, damage: 14 },
     { id: "professor", name: "Professor", sprite: "assets/boss-pixel/boss-professor.png", hp: 100, timer: 45, damage: 20 },
     { id: "external", name: "External Examiner", sprite: "assets/boss-pixel/boss-external.png", hp: 130, timer: 35, damage: 28 }
   ];

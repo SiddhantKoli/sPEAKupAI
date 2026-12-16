@@ -2176,3 +2176,11 @@ body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .typed-answer te
 .rubric-item.score-low .meter div, .report .rubric-item.score-low .meter div { background: #ff3b57; }
 .rubric-item.score-mid .meter div, .report .rubric-item.score-mid .meter div { background: #ffb020; }
 .rubric-item.score-high .meter div, .report .rubric-item.score-high .meter div { background: #2fbf71; }
+
+/* Assistant Professor has his own sprite now — no sepia Professor. */
+.boss-figure img.boss-sprite-img.is-assistant {
+  object-fit: contain; background: #241b10; padding: 6px;
+  filter: drop-shadow(-3px 0 0 #ffe9ec) drop-shadow(3px 0 0 #ffb03b)
+    drop-shadow(0 0 42px rgba(255,170,59,.8)) drop-shadow(-12px 14px 0 rgba(0,0,0,.75));
+}
+.sprite-credits form { position: sticky; bottom: 0; background: #fffdf7; padding-top: 10px; }
