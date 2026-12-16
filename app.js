@@ -2038,23 +2038,48 @@ function renderBoss(message) {
   $("#bossEnd").hidden = true;
 }
 
+function revealBossTyped(message) {
+  const fight = state.bossFight;
+  const $ = (id) => document.querySelector(id);
+  if (!fight || !fight.answering) return;
+  $("#bossTyped").hidden = false;
+  const typeBtn = $("#bossTypeBtn");
+  if (typeBtn) typeBtn.hidden = true;
+  if (message && !fight.transcript) $("#bossTranscript").textContent = message;
+}
+
 function bossAnswer() {
   const fight = state.bossFight;
-  if (!fight || fight.answering) return;
+  if (!fight || fight.answering || fight.transitioning) return;
   fight.answering = true;
   fight.transcript = "";
   const $ = (id) => document.querySelector(id);
   $("#bossAnswerBtn").hidden = true;
   $("#bossSubmitBtn").hidden = false;
-  $("#bossTranscript").textContent = "Listening… speak your defence.";
+  $("#bossTyped").hidden = true;
+  $("#bossTyped").value = "";
+  const typeBtn = $("#bossTypeBtn");
+  if (typeBtn) typeBtn.hidden = false;
+  $("#bossWave")?.classList.add("is-live");
+  $("#bossTranscript").textContent = "Listening… speak your defence, or tap Type instead.";
   let remaining = Math.max(10, fight.level.timer + fight.character.composure);
   $("#bossTimer").textContent = formatTime(remaining);
   clearInterval(fight.timerId);
   fight.timerId = setInterval(() => {
     remaining -= 1;
     $("#bossTimer").textContent = formatTime(Math.max(remaining, 0));
-    if (remaining <= 0) bossStrike();
+    if (remaining <= 0) bossStrike(true);
   }, 1000);
+  // Mic-blocked Chrome can leave SpeechRecognition hanging with no
+  // result, error, or end event — never strand the player on
+  // "Listening…". If nothing is heard quickly, offer typing while
+  // recognition keeps running in case speech arrives late.
+  clearTimeout(fight.typedTimerId);
+  fight.typedTimerId = setTimeout(() => {
+    if (fight.answering && !fight.transcript) {
+      revealBossTyped("No speech heard yet — type your defence below, or keep speaking.");
+    }
+  }, 4000);
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (Recognition) {
     const rec = new Recognition();
@@ -2063,27 +2088,36 @@ function bossAnswer() {
       let text = "";
       for (const res of event.results) text += res[0].transcript;
       fight.transcript = text;
-      $("#bossTranscript").textContent = text || "Listening…";
+      if (text) $("#bossTranscript").textContent = text;
     };
-    rec.onerror = () => { $("#bossTyped").hidden = false; };
-    try { rec.start(); fight.recognition = rec; } catch { $("#bossTyped").hidden = false; }
+    rec.onerror = () => revealBossTyped("Microphone unavailable or blocked — type your defence below, then Strike.");
+    rec.onend = () => {
+      if (fight.answering && !fight.transcript) {
+        revealBossTyped("No speech heard — type your defence below, then Strike.");
+      }
+    };
+    try { rec.start(); fight.recognition = rec; }
+    catch { revealBossTyped("Microphone unavailable or blocked — type your defence below, then Strike."); }
   } else {
-    $("#bossTyped").hidden = false;
-    $("#bossTranscript").textContent = "No live speech recognition here — type your defence, then Strike.";
+    revealBossTyped("No live speech recognition here — type your defence, then Strike.");
   }
 }
 
-function bossStrike() {
+function bossStrike(timedOut = false) {
   const fight = state.bossFight;
   if (!fight || !fight.answering) return;
   fight.answering = false;
   clearInterval(fight.timerId);
+  clearTimeout(fight.typedTimerId);
   try { fight.recognition?.stop(); } catch { /* already stopped */ }
   const $ = (id) => document.querySelector(id);
-  const answer = (fight.transcript || $("#bossTyped").value || "").trim();
+  const answer = ($("#bossTyped").value || fight.transcript || "").trim();
   $("#bossTyped").value = ""; $("#bossTyped").hidden = true;
   $("#bossAnswerBtn").hidden = false;
   $("#bossSubmitBtn").hidden = true;
+  const typeBtn = $("#bossTypeBtn");
+  if (typeBtn) typeBtn.hidden = true;
+  $("#bossWave")?.classList.remove("is-live");
   const pres = window.SpeakUpPresentation;
   // Equal stats: one shared strike path, no per-fighter bonuses.
   const outcome = pres.bossStrikeOutcome(answer, fight.level.id, fight.character.id);
@@ -7175,9 +7209,13 @@ el.presAgain?.addEventListener("click", () => showPage("presentation"));
 document.querySelector("#charBack")?.addEventListener("click", () => showPage("results"));
 document.querySelector("#charFight")?.addEventListener("click", () => startBossFight());
 document.querySelector("#bossAnswerBtn")?.addEventListener("click", bossAnswer);
-document.querySelector("#bossSubmitBtn")?.addEventListener("click", bossStrike);
+document.querySelector("#bossSubmitBtn")?.addEventListener("click", () => bossStrike(false));
+document.querySelector("#bossTypeBtn")?.addEventListener("click", () => {
+  revealBossTyped("Type your defence below, then Strike.");
+  document.querySelector("#bossTyped")?.focus();
+});
 document.querySelector("#bossFlee")?.addEventListener("click", () => {
-  if (state.bossFight) { clearInterval(state.bossFight.timerId); try { state.bossFight.recognition?.stop(); } catch {} }
+  if (state.bossFight) { clearInterval(state.bossFight.timerId); clearTimeout(state.bossFight.typedTimerId); try { state.bossFight.recognition?.stop(); } catch {} }
   showPage("results");
 });
 document.querySelector("#bossEndBtn")?.addEventListener("click", () => showPage("results"));

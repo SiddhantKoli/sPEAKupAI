@@ -115,3 +115,15 @@ test("bossStrikeOutcome: no hidden character bonuses in any round/coverage conte
   assert.match(strike, /bossStrikeOutcome/);
   assert.doesNotMatch(strike, /quiet-killer|string-fighter|1\.3|1\.15|coverage/);
 });
+
+test("boss typed fallback: manual button, no-speech timeout, error/end reveal", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /id="bossTypeBtn"[^>]*>Type instead</);
+  assert.match(app, /fight\.typedTimerId = setTimeout/);
+  assert.match(app, /rec\.onerror = \(\) => revealBossTyped/);
+  assert.match(app, /rec\.onend = \(\) => \{[^}]*revealBossTyped/s);
+  assert.match(app, /#bossTypeBtn"\)\?\.addEventListener\("click"/);
+});
