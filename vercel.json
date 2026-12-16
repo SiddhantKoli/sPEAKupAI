@@ -172,6 +172,10 @@
     {
       "src": "assets/boss/CREDITS.txt",
       "use": "@vercel/static"
+    },
+    {
+      "src": "auth-pwa.css",
+      "use": "@vercel/static"
     }
   ],
   "routes": [

@@ -7266,7 +7266,7 @@ el.googleSignIn?.addEventListener("click", async () => {
   el.googleSignIn.disabled = true;
   markLoginAttempt();
   try {
-    if (!window.SpeakUpFirebase) throw new Error("Firebase did not load. Check your connection and local Firebase config.");
+    if (!window.SpeakUpFirebase) throw new Error("Sign-in couldn’t load. Check your connection and try again.");
     await window.SpeakUpFirebase.signIn();
     completeExplicitLogin();
   }
@@ -7374,17 +7374,17 @@ function authErrorMessage(error) {
   const messages = {
     "auth/email-already-in-use": "An account already uses this email. Try logging in instead.",
     "auth/invalid-credential": "That email or password didn’t match. Check them and try again.",
-    "auth/user-not-found": "No account was found with that email. Sign up to get started.",
+    "auth/user-not-found": "That email or password didn’t match. Check them and try again, or sign up.",
     "auth/invalid-email": "That email address doesn’t look valid. Check it and try again.",
     "auth/weak-password": "Choose a stronger password with at least 8 characters.",
-    "auth/operation-not-allowed": "This sign-in method isn’t enabled in Firebase yet."
+    "auth/operation-not-allowed": "This sign-in method isn’t available right now. Continue as a guest or try Google."
   };
   return messages[error.code] || error.message || "We couldn’t complete that request. Try again.";
 }
 el.authForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!el.authFeedback || !el.authEmail || !el.authPassword) return;
-  if (!window.SpeakUpFirebase) { el.authFeedback.textContent = "Firebase didn’t load. Check your connection and local Firebase config."; return; }
+  if (!window.SpeakUpFirebase) { el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
   const email = el.authEmail.value.trim();
   const password = el.authPassword.value;
   if (!el.authEmail.checkValidity() || !password || (authMode === "signup" && (!el.authName.value.trim() || password.length < 8))) {
@@ -7411,7 +7411,7 @@ el.authForm?.addEventListener("submit", async (event) => {
   }
 });
 el.authGoogleSignIn?.addEventListener("click", async () => {
-  if (!window.SpeakUpFirebase) { if (el.authFeedback) el.authFeedback.textContent = "Firebase didn’t load. Check your connection and local Firebase config."; return; }
+  if (!window.SpeakUpFirebase) { if (el.authFeedback) el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
   el.authGoogleSignIn.disabled = true;
   if (el.authFeedback) el.authFeedback.textContent = "Opening Google sign-in…";
   markLoginAttempt();
@@ -7423,7 +7423,7 @@ el.authGoogleSignIn?.addEventListener("click", async () => {
   finally { el.authGoogleSignIn.disabled = false; }
 });
 el.authForgotPassword?.addEventListener("click", async () => {
-  if (!window.SpeakUpFirebase) { if (el.authFeedback) el.authFeedback.textContent = "Firebase didn’t load. Check your connection and local Firebase config."; return; }
+  if (!window.SpeakUpFirebase) { if (el.authFeedback) el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
   const email = el.authEmail?.value.trim();
   if (!email || !el.authEmail.checkValidity()) { if (el.authFeedback) el.authFeedback.textContent = "Enter your email above and we’ll send a reset link."; el.authEmail?.focus(); return; }
   try { await window.SpeakUpFirebase.resetPassword(email); if (el.authFeedback) el.authFeedback.textContent = "Password reset email sent. Check your inbox."; }
@@ -7571,7 +7571,8 @@ window.addEventListener("speakup:auth-state", (event) => {
     setGuestAccess(false);
   }
   if (!initialEntryResolved || document.body.classList.contains("auth-check")) {
-    if (explicitLogin) {
+    if (user) {
+      // Explicit login AND a restored signed-in session both enter.
       const requested = location.hash.replace(/^#/, "");
       const initialPage = ["auth", "login", "signup"].includes(requested) ? "home" : undefined;
       enterWebsite(initialPage || undefined);
@@ -7582,7 +7583,7 @@ window.addEventListener("speakup:auth-state", (event) => {
     }
   } else if (!user && !guestAccessGranted) {
     enterAuthGate();
-  } else if (explicitLogin && document.body.classList.contains("auth-gate")) {
+  } else if (user && document.body.classList.contains("auth-gate")) {
     enterWebsite("home");
   }
   if (explicitLogin) playEntryIntro();
@@ -7653,13 +7654,18 @@ window.addEventListener("speakup:cloud-sync-status", (event) => {
   else if (status === "failed") el.profileSaveStatus.textContent = `Cloud sync failed — will retry automatically. (${pendingCount} change${pendingCount === 1 ? "" : "s"} pending)`;
   else if (status === "synced") el.profileSaveStatus.textContent = "Cloud sync is up to date.";
 });
-window.addEventListener("speakup:firebase-load-error", (event) => {
+window.addEventListener("speakup:firebase-load-error", () => {
   if (shareViewOpen) return;
-  const error = event.detail?.error;
+  // Guests and anyone already inside stay inside: cloud sync is optional,
+  // local practice/history must keep working when Firebase fails to load.
+  if (guestAccessGranted) {
+    if (!initialEntryResolved) enterWebsite("home");
+    return;
+  }
+  if (initialEntryResolved && !document.body.classList.contains("auth-gate")) return;
   enterAuthGate();
   if (el.authFeedback) {
-    const reason = error?.code || error?.message || "Unknown module-loading error";
-    el.authFeedback.textContent = `Firebase initialization failed: ${reason}`;
+    el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest — your practice still saves on this device.";
   }
 });
 window.addEventListener("speakup:coach-change", (event) => {
@@ -7694,6 +7700,10 @@ el.copySummary?.addEventListener("click", async () => {
 el.copyReplyText?.addEventListener("click", () => copyPeerReply(false));
 el.copyReplyLink?.addEventListener("click", () => copyPeerReply(true));
 el.openSpeakUp?.addEventListener("click", () => {
+  // Decision: a share link alone grants nothing. Clicking "Practice
+  // yourself" is the recipient explicitly choosing guest access.
+  guestAccessGranted = true;
+  setGuestAccess(true);
   exitShareView();
   history.replaceState(null, "", "#setup");
   showPage("setup");
@@ -7720,7 +7730,7 @@ setTimeout(() => {
     } else {
       enterAuthGate();
       if (!window.SpeakUpFirebase && el.authFeedback) {
-        el.authFeedback.textContent = "Firebase didn’t load. You can continue as a guest or check your connection and local Firebase config.";
+        el.authFeedback.textContent = "Sign-in is taking a while. You can continue as a guest — your practice saves on this device.";
       }
     }
   }

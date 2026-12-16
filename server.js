@@ -34,6 +34,7 @@ const servableFiles = new Set([
   "firebase-auth.bundle.js",
   "styles.css",
   "comic-theme.css",
+  "auth-pwa.css",
   "manifest.json",
   "version.json",
   "sw.js",

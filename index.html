@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="./styles.css?v=center-start-live-coach-20261213">
     <link rel="stylesheet" href="./coach/coach.css?v=big-doodle-gallery-20261028">
     <link rel="stylesheet" href="./comic-theme.css?v=ghost-hover-20261214">
+    <link rel="stylesheet" href="./auth-pwa.css?v=auth-pwa-20261216">
     <noscript>
       <style>
         #splashScreen { display: none !important; }
@@ -34,6 +35,7 @@
     </noscript>
   </head>
   <body class="auth-check">
+    <div class="auth-loading" id="authLoading" role="status" aria-live="polite"><div><div class="spinner" aria-hidden="true"></div><p>Loading SpeakUp…</p></div></div>
     <div id="chargeVeil" class="charge-veil" aria-hidden="true"></div>
     <div id="modeShift" class="mode-shift" aria-hidden="true">
       <div class="ms-bg">
@@ -1040,6 +1042,7 @@
             <div class="auth-form-heading"><p class="kicker">A better way to find your words</p><h2 id="authTitle">Welcome back.</h2><p id="authSubtitle">Pick up right where your voice left off.</p></div>
             <div class="auth-tabs" role="tablist" aria-label="Choose account action"><button type="button" class="is-active" id="authLoginTab" role="tab" aria-selected="true" aria-controls="authForm" data-auth-mode="login">Log in</button><button type="button" id="authSignupTab" role="tab" aria-selected="false" aria-controls="authForm" data-auth-mode="signup">Sign up</button></div>
             <button class="auth-google-button" id="authGoogleSignIn" type="button"><span class="google-g" aria-hidden="true">G</span><span>Continue with Google</span></button>
+            <button class="auth-guest-link" id="authGuestEntry" type="button">Continue as a guest — no account needed</button>
             <div class="auth-divider"><span>or use your email</span></div>
             <form id="authForm" class="auth-form" novalidate>
               <label id="authNameLabel" for="authName" hidden>Your name</label><input id="authName" name="name" type="text" autocomplete="name" placeholder="Your name" maxlength="60" hidden>
@@ -1050,7 +1053,6 @@
             </form>
             <p class="auth-feedback" id="authFeedback" role="status" aria-live="polite"></p>
             <p class="auth-privacy"><span aria-hidden="true">✦</span> Guest history stays in this browser. Sign in to sync it across devices.</p>
-            <button class="auth-guest-link" id="authGuestEntry" type="button">Continue as a guest</button>
           </section>
         </div>
       </section>
