@@ -85,3 +85,10 @@ test("CSV formula injection neutralized; story/pres scores exported", () => {
   assert.match(app, /HISTORY_EXPORT_SCORE_KEYS = \[\.\.\.KNOWN_SCORE_KEYS\]/);
   assert.match(app, /KNOWN_SCORE_KEYS = \[[^\]]*"hook"[^\]]*"slideFlow"/);
 });
+
+test("PNG export is real; print button labelled honestly", () => {
+  assert.match(read("app.js"), /function downloadReportPng/);
+  assert.match(read("app.js"), /toBlob/);
+  assert.match(read("index.html"), /Print \/ PDF report/);
+  assert.match(read("index.html"), /id="exportPng"/);
+});

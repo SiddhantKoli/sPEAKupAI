@@ -688,6 +688,7 @@ const el = {
   streakNudgeDismiss: document.querySelector("#streakNudgeDismiss"),
   themeToggle: document.querySelector("#themeToggle"),
   exportPdf: document.querySelector("#exportPdf"),
+  exportPng: document.querySelector("#exportPng"),
   printSheet: document.querySelector("#printSheet"),
   practiceAgain: document.querySelector("#practiceAgain"),
   viewHistory: document.querySelector("#viewHistory"),
@@ -5865,6 +5866,74 @@ async function printReport(result) {
   catch (error) { cleanup(); throw error; }
 }
 
+// Real PNG export: a canvas-drawn report card (no extra dependency).
+// The old "Download report" button only opened the print dialog.
+function downloadReportPng(result) {
+  const W = 1200, H = 800;
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  const ink = "#141b2b", paper = "#fff8e6", yellow = "#ffe600", red = "#e62e50";
+  ctx.fillStyle = paper; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = yellow; ctx.fillRect(0, 0, W, 150);
+  ctx.strokeStyle = ink; ctx.lineWidth = 8; ctx.strokeRect(4, 4, W - 8, H - 8);
+  ctx.beginPath(); ctx.moveTo(0, 150); ctx.lineTo(W, 150); ctx.stroke();
+  ctx.fillStyle = ink;
+  ctx.font = "900 44px system-ui, sans-serif";
+  ctx.fillText("SpeakUp AI — Speech Report", 48, 72);
+  ctx.font = "700 26px system-ui, sans-serif";
+  const title = String(result.interview?.config?.position || result.challenge?.text || "Speech report");
+  const wrap = (text, x, y, maxWidth, lineHeight, maxLines) => {
+    const words = String(text).split(/\s+/); let line = "", lines = 0;
+    for (const word of words) {
+      const test = line ? `${line} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        ctx.fillText(line, x, y); y += lineHeight; lines += 1; line = word;
+        if (lines >= maxLines) return y;
+      } else line = test;
+    }
+    if (line) { ctx.fillText(line, x, y); y += lineHeight; }
+    return y;
+  };
+  wrap(title, 48, 118, W - 96, 32, 1);
+  const hasScore = Number.isFinite(result.overall) && result.overall > 0;
+  ctx.fillStyle = red; ctx.font = "900 150px system-ui, sans-serif";
+  ctx.fillText(hasScore ? result.overall.toFixed(1) : "—", 48, 360);
+  ctx.fillStyle = ink; ctx.font = "800 34px system-ui, sans-serif";
+  ctx.fillText("/ 10 overall", 48, 410);
+  const m = result.metrics || {};
+  ctx.font = "700 28px system-ui, sans-serif";
+  const metricBits = [
+    Number.isFinite(m.words) ? `${m.words} words` : null,
+    Number.isFinite(m.wpm) && m.wpm != null ? `${m.wpm} WPM` : null,
+    Number.isFinite(m.fillerCount) && m.fillerCount != null ? `${m.fillerCount} fillers` : null
+  ].filter(Boolean).join("  ·  ");
+  if (metricBits) ctx.fillText(metricBits, 48, 470);
+  let y = 210;
+  ctx.font = "800 28px system-ui, sans-serif";
+  Object.entries(result.scores || {})
+    .filter(([key, value]) => SCORE_LABELS[key] && Number.isFinite(Number(value)))
+    .slice(0, 6)
+    .forEach(([key, value]) => {
+      ctx.fillStyle = ink;
+      ctx.fillText(labelFor(key), 560, y);
+      ctx.strokeRect(560, y + 12, 420, 22);
+      ctx.fillStyle = yellow;
+      ctx.fillRect(564, y + 16, Math.max(0, Math.min(10, Number(value))) / 10 * 412, 14);
+      ctx.fillStyle = ink;
+      ctx.fillText(Number(value).toFixed(1), 1000, y + 30);
+      y += 64;
+    });
+  ctx.font = "700 26px system-ui, sans-serif";
+  const strength = (result.strengths || [])[0];
+  if (strength) { ctx.fillText("Strength:", 48, 560); wrap(strength, 48, 600, W - 96, 34, 2); }
+  ctx.font = "600 22px system-ui, sans-serif";
+  ctx.fillText(new Date(result.date || Date.now()).toLocaleDateString(), 48, H - 40);
+  canvas.toBlob((blob) => {
+    if (blob) downloadBlob(blob, `speakup-report-${localDayKey(new Date())}.png`);
+  }, "image/png");
+}
+
 function buildPrintMarkup(result) {
   const hasSpeech = hasUsableResultSpeech(result);
   const strengths = hasSpeech && Array.isArray(result.strengths) ? result.strengths.slice(0, 4) : [];
@@ -7748,6 +7817,9 @@ el.streakNudgeDismiss?.addEventListener("click", dismissStreakNudge);
 el.themeToggle.addEventListener("click", toggleTheme);
 el.exportPdf.addEventListener("click", () => {
   if (state.activeResult) printReport(state.activeResult);
+});
+el.exportPng?.addEventListener("click", () => {
+  if (state.activeResult) downloadReportPng(state.activeResult);
 });
 el.copyShareLink?.addEventListener("click", () => copyShareLinkFor(state.activeResult, el.shareStatus));
 el.copySummary?.addEventListener("click", async () => {
