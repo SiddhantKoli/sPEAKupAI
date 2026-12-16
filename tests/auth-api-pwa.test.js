@@ -17,7 +17,7 @@ test("restored signed-in session enters; firebase failure keeps guests in", () =
   const app = read("app.js");
   assert.match(app, /if \(user\) \{\s*\/\/ Explicit login AND a restored/);
   assert.match(app, /else if \(user && document\.body\.classList\.contains\("auth-gate"\)\)/);
-  const handler = app.slice(app.indexOf("speakup:firebase-load-error"));
+  const handler = app.slice(app.indexOf('addEventListener("speakup:firebase-load-error"'));
   assert.match(handler.slice(0, 700), /if \(guestAccessGranted\)/);
   assert.doesNotMatch(app, /local Firebase config/);
 });
@@ -37,4 +37,18 @@ test("API rate limit, 405s, JSON errors and user-facing copy", () => {
   assert.match(server, /throw httpError\(400, "Request data is invalid\."\)/);
   assert.doesNotMatch(server, /JSON\.parse\(bodyBuffer/);
   assert.doesNotMatch(server, /Add GEMINI_API_KEY|to \.env, then/);
+});
+
+test("payload: firebase/coach lazy, scripts deferred, one logo, music preload none", () => {
+  const html = read("index.html"); const app = read("app.js");
+  assert.doesNotMatch(html, /firebase-auth\.bundle\.js|coach\/coach\.bundle\.js/);
+  assert.match(html, /app\.js\?v=[^"]*" defer/);
+  assert.equal((html.match(/data-theme-logo/g) || []).length, 4);
+  assert.doesNotMatch(html, /rel="icon"[^>]*speakup-logo/);
+  assert.match(app, /function ensureFirebase\(\)/);
+  assert.match(app, /function ensureCoach\(\)/);
+  // audio-focus fix verified: no src/preload until enabled on setup page
+  assert.match(app, /audio\.preload = "none"/);
+  assert.match(app, /activePage === "setup" && enabled/);
+  assert.doesNotMatch(read("vercel.json"), /"logo\.png"/);
 });

@@ -6956,8 +6956,12 @@ function getPreferredTheme() {
 function applyTheme(theme) {
   const next = theme === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", next);
-  const siteIcon = document.querySelector("#siteIcon");
-  if (siteIcon) siteIcon.href = next === "dark" ? "./speakup-logo.svg" : "./speakup-logo-on-light.svg";
+  const logoSrc = next === "dark" ? "./speakup-logo.svg" : "./speakup-logo-on-light.svg";
+  document.querySelectorAll("[data-theme-logo]").forEach((img) => {
+    if (img.getAttribute("src") !== logoSrc && img.getAttribute("href") !== logoSrc) {
+      img.setAttribute(img.tagName.toLowerCase() === "image" ? "href" : "src", logoSrc);
+    }
+  });
   try {
     localStorage.setItem(THEME_KEY, next);
   } catch {
@@ -7054,6 +7058,8 @@ function showPage(pageName) {
   // Growth charts are drawn at their card's measured size, so redraw once
   // the page is actually on screen (the boot render happens while hidden).
   if (safePage === "progress") requestAnimationFrame(renderTrends);
+  if (safePage === "profile" || safePage === "doodles") ensureCoach();
+  if (safePage === "profile") ensureFirebase().catch(() => {});
 
   // A busy START label ("Starting…") never survives a return to Setup.
   if (safePage === "setup" && el.startSession) el.startSession.textContent = "Start";
@@ -7266,7 +7272,7 @@ el.googleSignIn?.addEventListener("click", async () => {
   el.googleSignIn.disabled = true;
   markLoginAttempt();
   try {
-    if (!window.SpeakUpFirebase) throw new Error("Sign-in couldn’t load. Check your connection and try again.");
+    await ensureFirebase();
     await window.SpeakUpFirebase.signIn();
     completeExplicitLogin();
   }
@@ -7294,6 +7300,56 @@ function setGuestAccess(value) {
   } catch { /* Keep guest access for this session only. */ }
 }
 let guestAccessGranted = readGuestAccess();
+// --- Lazy heavy bundles ---------------------------------------------------
+// firebase-auth.bundle.js (1.3MB) and coach.bundle.js (388KB) used to load
+// on every visit. Firebase now loads immediately only when it can change
+// the entry decision (new visitor or a possibly signed-in user); returning
+// guests and share-link viewers skip it until they actually ask to sign in.
+// The coach/doodle bundle loads on first Profile/Doodles visit.
+let firebaseLoadPromise = null;
+function ensureFirebase() {
+  if (window.SpeakUpFirebase) return Promise.resolve(window.SpeakUpFirebase);
+  if (!firebaseLoadPromise) {
+    firebaseLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "./firebase-auth.bundle.js?v=firebase-standalone-20261020";
+      script.onload = () => window.SpeakUpFirebase
+        ? resolve(window.SpeakUpFirebase)
+        : reject(new Error("Sign-in couldn’t load. Check your connection and try again."));
+      script.onerror = () => {
+        firebaseLoadPromise = null;
+        const error = new Error("Sign-in couldn’t load. Check your connection and try again.");
+        window.dispatchEvent(new CustomEvent("speakup:firebase-load-error", { detail: { error } }));
+        reject(error);
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return firebaseLoadPromise;
+}
+let coachLoadPromise = null;
+function ensureCoach() {
+  if (window.SpeakUpCoach) return Promise.resolve(window.SpeakUpCoach);
+  if (!coachLoadPromise) {
+    coachLoadPromise = new Promise((resolve) => {
+      const script = document.createElement("script");
+      script.src = "./coach/coach.bundle.js?v=curated-doodles-20261028";
+      script.onload = () => {
+        try { window.SpeakUpCoach?.setConfig(state.profile.mascot); } catch { /* preview only */ }
+        resolve(window.SpeakUpCoach || null);
+      };
+      script.onerror = () => { coachLoadPromise = null; resolve(null); };
+      document.head.appendChild(script);
+    });
+  }
+  return coachLoadPromise;
+}
+(function maybeLoadFirebaseAtBoot() {
+  if (location.hash.startsWith("#share=")) return;
+  let cloudMarker = false;
+  try { cloudMarker = Boolean(localStorage.getItem("speakup-cloud-user-v1")); } catch { cloudMarker = false; }
+  if (!guestAccessGranted || cloudMarker) ensureFirebase().catch(() => { /* gate/guest handled by load-error listener */ });
+})();
 let entryIntroStarted = false;
 function markLoginAttempt() { explicitLoginPending = true; backgroundMusic.primeFromGesture(); }
 function cancelLoginAttempt() { explicitLoginPending = false; backgroundMusic.cancelPrimer(); }
@@ -7384,7 +7440,7 @@ function authErrorMessage(error) {
 el.authForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!el.authFeedback || !el.authEmail || !el.authPassword) return;
-  if (!window.SpeakUpFirebase) { el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
+  try { await ensureFirebase(); } catch { el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
   const email = el.authEmail.value.trim();
   const password = el.authPassword.value;
   if (!el.authEmail.checkValidity() || !password || (authMode === "signup" && (!el.authName.value.trim() || password.length < 8))) {
@@ -7411,7 +7467,7 @@ el.authForm?.addEventListener("submit", async (event) => {
   }
 });
 el.authGoogleSignIn?.addEventListener("click", async () => {
-  if (!window.SpeakUpFirebase) { if (el.authFeedback) el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
+  try { await ensureFirebase(); } catch { if (el.authFeedback) el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
   el.authGoogleSignIn.disabled = true;
   if (el.authFeedback) el.authFeedback.textContent = "Opening Google sign-in…";
   markLoginAttempt();
@@ -7423,7 +7479,7 @@ el.authGoogleSignIn?.addEventListener("click", async () => {
   finally { el.authGoogleSignIn.disabled = false; }
 });
 el.authForgotPassword?.addEventListener("click", async () => {
-  if (!window.SpeakUpFirebase) { if (el.authFeedback) el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
+  try { await ensureFirebase(); } catch { if (el.authFeedback) el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
   const email = el.authEmail?.value.trim();
   if (!email || !el.authEmail.checkValidity()) { if (el.authFeedback) el.authFeedback.textContent = "Enter your email above and we’ll send a reset link."; el.authEmail?.focus(); return; }
   try { await window.SpeakUpFirebase.resetPassword(email); if (el.authFeedback) el.authFeedback.textContent = "Password reset email sent. Check your inbox."; }

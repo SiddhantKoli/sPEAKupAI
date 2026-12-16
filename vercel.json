@@ -54,10 +54,6 @@
       "use": "@vercel/static"
     },
     {
-      "src": "logo.png",
-      "use": "@vercel/static"
-    },
-    {
       "src": "speakup-logo.svg",
       "use": "@vercel/static"
     },

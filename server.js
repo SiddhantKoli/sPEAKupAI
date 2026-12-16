@@ -38,7 +38,6 @@ const servableFiles = new Set([
   "manifest.json",
   "version.json",
   "sw.js",
-  "logo.png",
   "speakup-logo.svg",
   "speakup-logo-on-light.svg",
   "icons/icon-192.png",
