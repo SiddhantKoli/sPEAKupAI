@@ -4781,3 +4781,41 @@ body.share-view main .screen {
     padding: 8px 10px;
   }
 }
+
+/* Guest entry is a real button, not a 120x15px text link below the fold
+   on phones (audit P1 auth/guest). */
+.auth-guest-link {
+  align-self: center;
+  min-height: 48px;
+  margin-top: 14px;
+  padding: 10px 20px;
+  border: 3px solid var(--ink);
+  background: var(--soft-2);
+  box-shadow: 4px 4px 0 var(--ink);
+  color: #111;
+  font-size: .92rem;
+  font-weight: 900;
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+.auth-guest-link:hover { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--ink); }
+.auth-guest-link:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+@media (max-width: 700px) {
+  .auth-comic-panel { min-height: 0; padding: 18px 20px; }
+  .auth-comic-copy { margin-top: 16px; }
+  .auth-comic-copy h1 { margin: 10px 0 6px; font-size: clamp(2.4rem, 11vw, 3.2rem); }
+  .auth-comic-copy p { font-size: .82rem; }
+  .auth-coach-art { width: 27%; bottom: -12%; }
+  .auth-speech-bubble { display: none; }
+  .auth-form-panel { padding: 18px 20px 22px; }
+  .auth-form-heading h2 { font-size: 1.9rem; }
+  .auth-form-heading > p:last-child { margin-bottom: 12px; }
+  .auth-tabs { margin-bottom: 12px; }
+  .auth-tabs button { min-height: 44px; }
+  .auth-divider { margin: 10px 0; }
+  /* Guest sits right after the form, before feedback/privacy copy. */
+  .auth-guest-link { order: 1; align-self: stretch; margin-top: 12px; }
+  .auth-feedback { order: 2; }
+  .auth-privacy { order: 3; }
+}
