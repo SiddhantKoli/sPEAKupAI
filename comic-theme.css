@@ -2402,3 +2402,9 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   .pres-note-row textarea { height: 54px; min-height: 54px; }
   .pres-note-slide { max-height: 54px; overflow: hidden; }
 }
+@media (max-width: 700px) {
+  .pres-notes-head { align-items: center; padding: 4px 10px; }
+  .pres-notes-head .button { min-height: 36px; padding: 4px 10px; font-size: .78rem; }
+  .pres-note-row textarea { height: 48px; min-height: 48px; }
+  .pres-note-slide { max-height: 48px; }
+}
