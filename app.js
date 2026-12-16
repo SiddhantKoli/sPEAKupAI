@@ -9513,6 +9513,31 @@ window.addEventListener("beforeunload", (event) => {
   window.addEventListener("load", function () {
     navigator.serviceWorker
       .register("./sw.js", { scope: "./" })
+      .then(function (registration) {
+        var banner = document.getElementById("swUpdate");
+        var reloadButton = document.getElementById("swUpdateReload");
+        function offerUpdate(worker) {
+          if (!banner || !worker) return;
+          banner.hidden = false;
+          if (reloadButton) reloadButton.onclick = function () {
+            worker.postMessage({ type: "SKIP_WAITING" });
+          };
+        }
+        if (registration.waiting && navigator.serviceWorker.controller) offerUpdate(registration.waiting);
+        registration.addEventListener("updatefound", function () {
+          var worker = registration.installing;
+          if (!worker) return;
+          worker.addEventListener("statechange", function () {
+            if (worker.state === "installed" && navigator.serviceWorker.controller) offerUpdate(worker);
+          });
+        });
+        var reloading = false;
+        navigator.serviceWorker.addEventListener("controllerchange", function () {
+          if (reloading) return;
+          reloading = true;
+          window.location.reload();
+        });
+      })
       .catch(function () {
         /* Offline support is best-effort; a failed registration must never
            break the app, so the error is swallowed silently. */

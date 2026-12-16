@@ -65,3 +65,16 @@ test("CSP present, no inline head script, pdf.js self-hosted", () => {
   assert.match(app, /import\("\.\/vendor\/pdf\.min\.mjs"\)/);
   assert.ok(fs.existsSync(path.join(root, "vendor/pdf.worker.min.mjs")));
 });
+
+test("SW precaches versioned shell, ignoreSearch, update prompt, fresh stamp", () => {
+  const sw = read("sw.js"); const html = read("index.html");
+  for (const url of html.matchAll(/(?:src|href)="\.\/([^"]+\?v=[^"]+)"/g)) {
+    if (/firebase|coach\.bundle/.test(url[1])) continue;
+    assert.ok(sw.includes(`"/${url[1]}"`), `precache missing ${url[1]}`);
+  }
+  assert.match(sw, /ignoreSearch: true/);
+  assert.doesNotMatch(sw, /firebase-auth\.bundle/);
+  assert.match(sw, /SKIP_WAITING/);
+  assert.match(read("app.js"), /swUpdate/);
+  assert.doesNotMatch(html + read("version.json"), /375da5e/);
+});
