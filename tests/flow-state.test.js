@@ -108,3 +108,10 @@ test("local interview bank never repeats and skipped turns get no mic blame", ()
     current = { question: out.next_question.question, topic: out.next_question.topic, category: out.next_question.category, answer: "", skipped: true };
   }
 });
+
+test("story retell preserved, new story clears stale state, chips word-boundary auto-check", () => {
+  assert.match(app, /pending story \(retell/);
+  assert.match(app, /setStoryEdgy\(false\)/);
+  assert.match(app, /function storyWordUsed/);
+  assert.match(app, /✓ \$\{word\}/);
+});

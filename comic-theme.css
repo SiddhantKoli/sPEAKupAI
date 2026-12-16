@@ -1082,7 +1082,7 @@ html[data-entry-mode="storytelling"] .story-setup {
   color: #111;
   transform: translate(2px, 2px);
   box-shadow: 2px 2px 0 var(--ink);
-  text-decoration: line-through;
+  text-decoration: none;
 }
 .story-word-chip:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
 

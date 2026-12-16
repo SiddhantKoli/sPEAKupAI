@@ -1299,6 +1299,16 @@ function presSlideSegments(transcript) {
   });
 }
 
+function storyWordUsed(word, text) {
+  const escaped = String(word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\b${escaped}\\b`, "i").test(String(text || ""));
+}
+function paintStoryChip(chip, word, used) {
+  if (!chip) return;
+  chip.classList.toggle("is-used", used);
+  chip.setAttribute("aria-pressed", String(used));
+  chip.textContent = used ? `✓ ${word}` : word;
+}
 function showStoryLive() {
   const round = state.storyRound;
   if (!round || state.challenge?.mode !== "story") {
@@ -1312,15 +1322,14 @@ function showStoryLive() {
   if (el.storyWords) {
     el.storyWords.hidden = !round.words.length;
     el.storyWords.innerHTML = round.words
-      .map((word) => `<button type="button" class="story-word-chip${round.usedWords.has(word) ? " is-used" : ""}" data-story-word="${escapeHtml(word)}" aria-pressed="${round.usedWords.has(word)}">${escapeHtml(word)}</button>`)
+      .map((word) => `<button type="button" class="story-word-chip${round.usedWords.has(word) ? " is-used" : ""}" data-story-word="${escapeHtml(word)}" aria-pressed="${round.usedWords.has(word)}">${round.usedWords.has(word) ? "✓ " : ""}${escapeHtml(word)}</button>`)
       .join("");
     el.storyWords.querySelectorAll("[data-story-word]").forEach((chip) => {
       chip.addEventListener("click", () => {
         const word = chip.dataset.storyWord;
         if (round.usedWords.has(word)) round.usedWords.delete(word);
         else round.usedWords.add(word);
-        chip.classList.toggle("is-used", round.usedWords.has(word));
-        chip.setAttribute("aria-pressed", String(round.usedWords.has(word)));
+        paintStoryChip(chip, word, round.usedWords.has(word));
       });
     });
   }
@@ -1344,14 +1353,14 @@ function updateStoryLive() {
   });
   // Auto-check 3-words as they appear in the live transcript.
   if (round.words.length) {
-    const heard = ` ${String(transcriptTarget().value || "").toLowerCase()} `;
+    const heard = String(transcriptTarget().value || "");
     round.words.forEach((word) => {
-      if (!round.usedWords.has(word) && heard.includes(word.toLowerCase())) {
-        round.usedWords.add(word);
-        const chip = el.storyWords?.querySelector(`[data-story-word="${word}"]`);
-        chip?.classList.add("is-used");
-        chip?.setAttribute("aria-pressed", "true");
-      }
+      const used = storyWordUsed(word, heard);
+      // Auto-check is two-way for typed edits: deleting the word
+      // un-checks the chip instead of leaving a stale tick.
+      if (used && !round.usedWords.has(word)) round.usedWords.add(word);
+      if (!used && state.typedOnly && round.usedWords.has(word)) round.usedWords.delete(word);
+      paintStoryChip(el.storyWords?.querySelector(`[data-story-word="${word}"]`), word, round.usedWords.has(word));
     });
   }
   if (round.twist && !round.twistShown && !state.typedOnly && fraction >= 0.5) {
@@ -1853,7 +1862,7 @@ function attachStoryFeedback(result, transcript) {
   result.story = {
     format: challenge.story?.format || "personal",
     words,
-    wordsUsed: words.filter((word) => lower.includes(word.toLowerCase())),
+    wordsUsed: words.filter((word) => storyWordUsed(word, transcript)),
     twist: challenge.story?.twist || null,
     twistShown: Boolean(state.storyRound?.twistShown),
     scores,
@@ -2443,6 +2452,9 @@ function beginStorySession(fixed) {
   }
   const format = fixed?.format || state.storyFormat;
   const duration = fixed?.duration || state.storyDuration;
+  state.storyRound = null;
+  hideStoryLive();
+  if (el.storySetupStatus) el.storySetupStatus.textContent = "";
   state.storyChallenge = buildStoryChallenge(format, duration, fixed);
   beginSession();
 }
@@ -7357,7 +7369,12 @@ bindChoiceGroup("[data-pack]", (button) => setPack(button.dataset.pack));
 bindChoiceGroup("[data-story-format]", (button) => setStoryFormat(button.dataset.storyFormat));
 bindChoiceGroup("[data-story-duration]", (button) => setStoryDuration(button.dataset.storyDuration));
 el.storyEdgyToggle?.addEventListener("click", () => setStoryEdgy(!state.storyEdgy));
-el.startStory?.addEventListener("click", () => beginStorySession());
+el.startStory?.addEventListener("click", () => {
+  // A pending story (retell after mic denial / transcribe failure) is
+  // resumed as-is — Start must not discard it for a fresh random prompt.
+  if (state.storyChallenge) { beginSession(); return; }
+  beginStorySession();
+});
 el.storyStartWithoutMic?.addEventListener("click", beginTypedSession);
 bindChoiceGroup("[data-pres-path]", (button) => setPresPath(button.dataset.presPath));
 bindChoiceGroup("[data-pres-format]", (button) => setPresFormat(button.dataset.presFormat));
@@ -7458,7 +7475,15 @@ el.storyRetell?.addEventListener("click", () => {
     edgy: challenge.story.edgy
   });
 });
-el.storyNew?.addEventListener("click", () => showPage("storytelling"));
+el.storyNew?.addEventListener("click", () => {
+  state.storyChallenge = null;
+  state.storyRound = null;
+  setStoryEdgy(false);
+  if (el.storySetupStatus) el.storySetupStatus.textContent = "";
+  if (el.storyStartWithoutMic) el.storyStartWithoutMic.hidden = true;
+  hideStoryLive();
+  showPage("storytelling");
+});
 el.storyTwistDismiss?.addEventListener("click", () => {
   stopStoryTwistPixel();
   if (el.storyTwistCard) el.storyTwistCard.hidden = true;
