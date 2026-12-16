@@ -11,6 +11,7 @@ const types = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".png": "image/png",
   ".svg": "image/svg+xml",
@@ -35,6 +36,10 @@ const servableFiles = new Set([
   "styles.css",
   "comic-theme.css",
   "auth-pwa.css",
+  "theme-init.js",
+  "vendor/pdf.min.mjs",
+  "vendor/pdf.worker.min.mjs",
+  "vendor/pdf.js-LICENSE.txt",
   "manifest.json",
   "version.json",
   "sw.js",
@@ -256,7 +261,12 @@ function handleRequest(request, response) {
     }
     response.writeHead(200, {
       "content-type": types[extension],
-      "cache-control": "no-store"
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "strict-origin-when-cross-origin",
+      "x-frame-options": "DENY",
+      "permissions-policy": "microphone=(self), camera=(), geolocation=()",
+      "content-security-policy": "default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'"
     });
     response.end(request.method === "HEAD" ? undefined : data);
   });

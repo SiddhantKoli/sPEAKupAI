@@ -52,3 +52,16 @@ test("payload: firebase/coach lazy, scripts deferred, one logo, music preload no
   assert.match(app, /activePage === "setup" && enabled/);
   assert.doesNotMatch(read("vercel.json"), /"logo\.png"/);
 });
+
+test("CSP present, no inline head script, pdf.js self-hosted", () => {
+  const html = read("index.html"); const app = read("app.js");
+  assert.doesNotMatch(html.split("</head>")[0], /<script>(?![^>]*src)/);
+  assert.match(html, /theme-init\.js/);
+  const vercel = JSON.parse(read("vercel.json"));
+  const csp = vercel.routes[0].headers["Content-Security-Policy"];
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /object-src 'none'/);
+  assert.doesNotMatch(app, /cdnjs/);
+  assert.match(app, /import\("\.\/vendor\/pdf\.min\.mjs"\)/);
+  assert.ok(fs.existsSync(path.join(root, "vendor/pdf.worker.min.mjs")));
+});

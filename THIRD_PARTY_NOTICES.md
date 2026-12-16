@@ -19,3 +19,7 @@ This project uses selected Lucide icons through the `lucide` package. Lucide is
 distributed under the ISC License, with some icons derived from Feather under
 the MIT License. The complete license notices are in `node_modules/lucide/LICENSE`
 when dependencies are installed.
+
+## pdf.js 4.2.67 (vendor/)
+
+Mozilla pdf.js, Apache License 2.0. Full license: `vendor/pdf.js-LICENSE.txt`. Self-hosted and lazy-loaded only for PDF slide uploads.

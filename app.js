@@ -2457,17 +2457,15 @@ function renderPresNotes() {
 }
 
 async function parsePresPdf(file) {
-  // pdf.js loads on demand from CDN only when a PDF is uploaded;
-  // the rest of the app stays offline-capable.
+  // pdf.js is self-hosted (vendor/, v4.2.67) and loads on demand only
+  // when a PDF is uploaded; no CDN, works offline after first use.
   if (!window.pdfjsLib) {
-    await new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
-      script.onload = resolve; script.onerror = () => reject(new Error("PDF engine couldn't load — check connection, or export slides as images."));
-      document.head.appendChild(script);
-    });
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    try {
+      window.pdfjsLib = await import("./vendor/pdf.min.mjs");
+    } catch {
+      throw new Error("PDF engine couldn't load — export slides as images instead.");
+    }
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.min.mjs";
   }
   const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
   const slides = [];

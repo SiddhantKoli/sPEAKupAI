@@ -172,6 +172,22 @@
     {
       "src": "auth-pwa.css",
       "use": "@vercel/static"
+    },
+    {
+      "src": "theme-init.js",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "vendor/pdf.min.mjs",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "vendor/pdf.worker.min.mjs",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "vendor/pdf.js-LICENSE.txt",
+      "use": "@vercel/static"
     }
   ],
   "routes": [
@@ -181,7 +197,8 @@
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "strict-origin-when-cross-origin",
         "X-Frame-Options": "DENY",
-        "Permissions-Policy": "microphone=(self), camera=(), geolocation=()"
+        "Permissions-Policy": "microphone=(self), camera=(), geolocation=()",
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'"
       },
       "continue": true
     },
