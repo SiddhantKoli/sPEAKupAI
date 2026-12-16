@@ -2511,7 +2511,7 @@ main {
 }
 
 /* ATS-friendly resume: plain single-column text, no graphics or tables. */
-.ats-resume { font-family: Arial, Helvetica, sans-serif; color: #111; line-height: 1.5; }
+.ats-resume, .ats-resume h1, .ats-resume h2 { font-family: Arial, Helvetica, sans-serif; color: #111; line-height: 1.5; }
 .ats-resume h1 { margin: 0 0 2px; font-size: 26px; }
 .ats-contact { margin: -10px 0 16px; font-size: 13px; color: #333; }
 .ats-role { margin: 0 0 16px; font-size: 15px; color: #333; }
