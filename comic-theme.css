@@ -2263,3 +2263,7 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   .char-head h2 { line-height: 1; }
   .char-head { margin-bottom: 2px; }
 }
+@media (max-width: 700px) and (max-height: 780px) {
+  .pres-topic span { display: none; }
+  .pres-topic { padding: 8px 12px; }
+}
