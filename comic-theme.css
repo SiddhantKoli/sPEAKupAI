@@ -1692,7 +1692,7 @@ html[data-entry-mode="presentation"] .pres-home {
   gap: 10px; flex: 1; min-height: 0; width: min(1180px,100%); margin: 0 auto;
 }
 .pres-hero {
-  position: relative; overflow: hidden; border: 4px solid #111; background: #ffd23f;
+  position: relative; overflow: hidden; border: 4px solid #111; background: #ffd23f; color: #111;
   box-shadow: 10px 10px 0 #111; display: flex; align-items: center; justify-content: space-between;
   padding: clamp(10px,2.5vh,28px) clamp(16px,4vw,48px); transform-style: preserve-3d; will-change: transform;
 }
@@ -1716,24 +1716,24 @@ html[data-entry-mode="presentation"] .pres-home {
 .pres-boss-eyes { display:block; font-size:1.5rem; color:#ff3b57; letter-spacing:.4em; }
 .pres-boss-line { display:block; font-style:italic; font-size:.9rem; color:#fffdf7; }
 .pres-paths { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-.pres-path, .pres-topic { border:4px solid #111; background:#fffdf7; box-shadow:6px 6px 0 #111; padding:12px 16px;
+.pres-path, .pres-topic { border:4px solid #111; background:#fffdf7; color:#111; box-shadow:6px 6px 0 #111; padding:12px 16px;
   text-align:left; cursor:pointer; font:inherit; transition:transform .12s, background .12s, color .12s; }
 .pres-path strong, .pres-topic strong { display:block; font-family:"Bebas Neue",Impact,sans-serif; font-size:1.7rem; letter-spacing:.04em; }
 .pres-path span, .pres-topic span { font-weight:600; font-size:.9rem; }
 .pres-path:hover, .pres-topic:hover { transform:translate(-2px,-2px) rotate(-.5deg); background:#111; color:#ffd23f; }
 .pres-path[aria-checked="true"], .pres-topic[aria-checked="true"] { background:#2f6bff; color:#fff; }
 .pres-upload, .pres-topics { min-height:0; display:flex; flex-direction:column; gap:8px; }
-.pres-drop { border:4px dashed #111; background:#fffdf7; padding:14px; text-align:center; cursor:pointer; display:block; }
+.pres-drop { border:4px dashed #111; background:#fffdf7; color:#111; padding:14px; text-align:center; cursor:pointer; display:block; }
 .pres-drop.drag { background:#ffd23f; transform:scale(1.01); }
 .pres-drop strong { display:block; font-size:1.15rem; }
 .pres-drop span { font-weight:600; font-size:.85rem; opacity:.75; }
-.pres-notes { min-height:0; display:flex; flex-direction:column; border:4px solid #111; background:#fffdf7; box-shadow:6px 6px 0 #111; }
+.pres-notes { min-height:0; display:flex; flex-direction:column; border:4px solid #111; background:#fffdf7; color:#111; box-shadow:6px 6px 0 #111; }
 .pres-notes-head { display:flex; justify-content:space-between; gap:10px; padding:8px 12px; border-bottom:3px solid #111; background:#ffd23f; font-size:.9rem; }
 .pres-notes-list { overflow-y:auto; min-height:0; padding:8px; display:grid; gap:8px; }
 .pres-note-row { display:grid; grid-template-columns:110px 1fr; gap:10px; align-items:stretch; }
 .pres-note-slide { border:3px solid #111; background:#f4ecd8; padding:8px; font-size:.8rem; font-weight:600; overflow:hidden; max-height:96px; }
 .pres-note-slide img { width:100%; height:64px; object-fit:cover; display:block; }
-.pres-note-row textarea { border:3px solid #111; font:inherit; padding:8px; resize:vertical; min-height:56px; background:#fff; }
+.pres-note-row textarea { border:3px solid #111; font:inherit; padding:8px; resize:vertical; min-height:56px; background:#fff; color:#111; }
 .pres-topic-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
 .pres-controls { display:grid; grid-template-columns:auto auto 1fr; gap:14px; align-items:end; }
 .pres-controls fieldset { border:0; margin:0; padding:0; }
@@ -1744,16 +1744,16 @@ html[data-entry-mode="presentation"] .pres-home {
 .speaking-screen:has(.pres-stage:not([hidden])) { overflow:hidden; height:calc(100dvh - 70px); }
 .pres-stage { width:min(1080px,100%); margin:0 auto; display:grid; gap:8px; min-height:0; }
 .pres-stage[hidden] { display:none !important; }
-.pres-slide { position:relative; border:4px solid #111; background:#fffdf7; box-shadow:10px 10px 0 #111;
+.pres-slide { position:relative; border:4px solid #111; background:#fffdf7; color:#111; box-shadow:10px 10px 0 #111;
   height:min(46dvh,520px); display:grid; place-items:center; overflow:hidden; }
 .pres-slide img { width:100%; height:100%; object-fit:contain; background:#111; }
 .pres-slide-text { padding:24px; font-size:clamp(1.1rem,3.2vh,1.9rem); font-weight:700; white-space:pre-wrap; overflow:hidden; text-align:left; width:100%; }
 .pres-slide-count { position:absolute; right:10px; bottom:8px; background:#111; color:#ffd23f; font-weight:800; padding:2px 10px; }
 .pres-slide-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:center; }
-.pres-pace { font-weight:900; padding:6px 12px; border:3px solid #111; background:#2fbf71; }
+.pres-pace { font-weight:900; padding:6px 12px; border:3px solid #111; background:#2fbf71; color:#111; }
 .pres-pace.behind { background:#ff3b57; color:#fff; } .pres-pace.ahead { background:#ffd23f; }
 .pres-slide-time { font-weight:800; }
-.pres-live-notes { margin:0; border:3px solid #111; background:#fff3b0; padding:8px 12px; font-weight:600; max-height:64px; overflow:hidden; }
+.pres-live-notes { margin:0; border:3px solid #111; background:#fff3b0; color:#111; padding:8px 12px; font-weight:600; max-height:64px; overflow:hidden; }
 .pres-phase-labels li.is-active { background:#ff3b57; color:#fff; }
 
 /* Boss arena — no scroll */
@@ -1793,7 +1793,7 @@ html[data-entry-mode="presentation"] .pres-home {
 .boss-end { position:absolute; inset:0; z-index:20; display:grid; place-content:center; gap:12px; text-align:center; background:rgba(23,19,14,.94); padding:20px; }
 .boss-end strong { font-family:"Bebas Neue",Impact,sans-serif; font-size:clamp(3rem,10vh,6rem); color:#ffd23f; text-shadow:5px 5px 0 #ff3b57; }
 .pres-slide-report { display:grid; gap:6px; }
-.pres-slide-report article { border:3px solid #111; padding:8px 12px; background:#fffdf7; font-weight:600; }
+.pres-slide-report article { border:3px solid #111; padding:8px 12px; background:#fffdf7; color:#111; font-weight:600; }
 .pres-slide-report article.warn { background:#ffd9de; }
 
 @media (max-width:700px) {
