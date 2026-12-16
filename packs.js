@@ -94,6 +94,26 @@
     return QUESTION_PACKS.find((pack) => pack.id === id) || null;
   }
 
+  // Difficulty really changes the draw: easier rounds stay in the first
+  // half of the pack, harder rounds move into the later, tougher prompts.
+  // Within that window prompts are taken in order (cursor), never random
+  // with replacement, so a pack cannot repeat until its window wraps.
+  function packWindow(pack, difficulty) {
+    const prompts = pack?.prompts || [];
+    if (!prompts.length) return [];
+    const half = Math.ceil(prompts.length / 2);
+    if (difficulty === "Easy") return prompts.slice(0, half);
+    if (difficulty === "Hard") return prompts.slice(half);
+    if (difficulty === "Expert") return prompts.slice(Math.floor(prompts.length * 2 / 3));
+    return prompts.slice();
+  }
+  function packPromptAt(pack, difficulty, cursor) {
+    const win = packWindow(pack, difficulty);
+    if (!win.length) return null;
+    const index = ((Number(cursor) || 0) % win.length + win.length) % win.length;
+    return { text: win[index], index, total: win.length };
+  }
+
   // FNV-1a hash: turns a "YYYY-MM-DD" date key into a stable 32-bit seed.
   function hashSeed(text) {
     let hash = 0x811c9dc5;
@@ -132,7 +152,7 @@
     });
   }
 
-  const api = { QUESTION_PACKS, getPack, getDailyPlan, hashSeed, mulberry32 };
+  const api = { QUESTION_PACKS, getPack, getDailyPlan, hashSeed, mulberry32, packWindow, packPromptAt };
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;

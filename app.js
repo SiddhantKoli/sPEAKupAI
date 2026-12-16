@@ -365,8 +365,13 @@ const state = {
   // attachLiveCoachFeedback when the round is evaluated.
   liveCoach: null,
   timerId: null,
+  typedTimerId: null,
   prepId: null,
   tumblerFrame: null,
+  tumblerTimers: [],
+  // Bumped whenever a flow is abandoned; stale tumbler/prep timeouts
+  // captured with an older generation must never yank the user back.
+  flowGeneration: 0,
   transcribeProgressId: null,
   // AbortController for the in-flight Processing request (transcribe or
   // scoring) plus a flag so Cancel is not mistaken for a timeout.
@@ -383,6 +388,9 @@ const state = {
   // a daily-plan prompt the user tapped to start (consumed by the next
   // generateChallenge call, so the round uses that exact prompt).
   activePackId: null,
+  // Section picked before a pack took over the mode, restored when the
+  // pack is cleared so "No pack" never strands a hidden interview mode.
+  modeBeforePack: null,
   entryMode: "practice",
   // Storytelling picks (format + length) and the live story round
   // (words to weave in, twist card, what has fired). storyChallenge is
@@ -433,6 +441,10 @@ const el = {
   storyStartWithoutMic: document.querySelector("#storyStartWithoutMic"),
   storyBeats: document.querySelector("#storyBeats"),
   prepSkip: document.querySelector("#prepSkip"),
+  prepCancel: document.querySelector("#prepCancel"),
+  tumblerCancel: document.querySelector("#tumblerCancel"),
+  startHint: document.querySelector("#startHint"),
+  drillsMicFallbackText: document.querySelector("#drillsMicFallbackText"),
   storyPhase: document.querySelector("#storyPhase"),
   storyPhaseFill: document.querySelector("#storyPhaseFill"),
   storyWords: document.querySelector("#storyWords"),
@@ -526,6 +538,9 @@ const el = {
   atsPaywallNote: document.querySelector("#atsPaywallNote"),
   atsPrintSheet: document.querySelector("#atsPrintSheet"),
   interviewPosition: document.querySelector("#interviewPosition"),
+  interviewTargetCompany: document.querySelector("#interviewTargetCompany"),
+  removeResumeFile: document.querySelector("#removeResumeFile"),
+  resumeFileMeta: document.querySelector("#resumeFileMeta"),
   interviewType: document.querySelector("#interviewType"),
   interviewExperience: document.querySelector("#interviewExperience"),
   interviewDifficulty: document.querySelector("#interviewDifficulty"),
@@ -559,6 +574,9 @@ const el = {
   interviewTranscript: document.querySelector("#interviewTranscript"),
   transcriptState: document.querySelector("#transcriptState"),
   roomError: document.querySelector("#roomError"),
+  cancelInterviewAnalyzing: document.querySelector("#cancelInterviewAnalyzing"),
+  interviewAnalysisTitle: document.querySelector("#interviewAnalysisTitle"),
+  interviewAnalysisCopy: document.querySelector("#interviewAnalysisCopy"),
   roomTurnCount: document.querySelector("#roomTurnCount"),
   roomTurnHistory: document.querySelector("#roomTurnHistory"),
   roomToast: document.querySelector("#roomToast"),
@@ -1281,6 +1299,16 @@ function presSlideSegments(transcript) {
   });
 }
 
+function storyWordUsed(word, text) {
+  const escaped = String(word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\b${escaped}\\b`, "i").test(String(text || ""));
+}
+function paintStoryChip(chip, word, used) {
+  if (!chip) return;
+  chip.classList.toggle("is-used", used);
+  chip.setAttribute("aria-pressed", String(used));
+  chip.textContent = used ? `✓ ${word}` : word;
+}
 function showStoryLive() {
   const round = state.storyRound;
   if (!round || state.challenge?.mode !== "story") {
@@ -1294,15 +1322,14 @@ function showStoryLive() {
   if (el.storyWords) {
     el.storyWords.hidden = !round.words.length;
     el.storyWords.innerHTML = round.words
-      .map((word) => `<button type="button" class="story-word-chip${round.usedWords.has(word) ? " is-used" : ""}" data-story-word="${escapeHtml(word)}" aria-pressed="${round.usedWords.has(word)}">${escapeHtml(word)}</button>`)
+      .map((word) => `<button type="button" class="story-word-chip${round.usedWords.has(word) ? " is-used" : ""}" data-story-word="${escapeHtml(word)}" aria-pressed="${round.usedWords.has(word)}">${round.usedWords.has(word) ? "✓ " : ""}${escapeHtml(word)}</button>`)
       .join("");
     el.storyWords.querySelectorAll("[data-story-word]").forEach((chip) => {
       chip.addEventListener("click", () => {
         const word = chip.dataset.storyWord;
         if (round.usedWords.has(word)) round.usedWords.delete(word);
         else round.usedWords.add(word);
-        chip.classList.toggle("is-used", round.usedWords.has(word));
-        chip.setAttribute("aria-pressed", String(round.usedWords.has(word)));
+        paintStoryChip(chip, word, round.usedWords.has(word));
       });
     });
   }
@@ -1316,7 +1343,7 @@ function updateStoryLive() {
   if (!round || state.challenge?.mode !== "story") return;
   const duration = Math.max(state.challenge.duration || 1, 1);
   const elapsed = Math.max(0, Math.min(duration, duration - state.remaining));
-  const fraction = state.typedOnly ? 0 : elapsed / duration;
+  const fraction = elapsed / duration;
   if (el.storyPhaseFill) el.storyPhaseFill.style.width = `${Math.round(fraction * 100)}%`;
   const phase = fraction < 1 / 3 ? "beginning" : fraction < 2 / 3 ? "turn" : "ending";
   document.querySelectorAll("[data-story-phase]").forEach((label) => {
@@ -1326,14 +1353,14 @@ function updateStoryLive() {
   });
   // Auto-check 3-words as they appear in the live transcript.
   if (round.words.length) {
-    const heard = ` ${String(transcriptTarget().value || "").toLowerCase()} `;
+    const heard = String(transcriptTarget().value || "");
     round.words.forEach((word) => {
-      if (!round.usedWords.has(word) && heard.includes(word.toLowerCase())) {
-        round.usedWords.add(word);
-        const chip = el.storyWords?.querySelector(`[data-story-word="${word}"]`);
-        chip?.classList.add("is-used");
-        chip?.setAttribute("aria-pressed", "true");
-      }
+      const used = storyWordUsed(word, heard);
+      // Auto-check is two-way for typed edits: deleting the word
+      // un-checks the chip instead of leaving a stale tick.
+      if (used && !round.usedWords.has(word)) round.usedWords.add(word);
+      if (!used && state.typedOnly && round.usedWords.has(word)) round.usedWords.delete(word);
+      paintStoryChip(el.storyWords?.querySelector(`[data-story-word="${word}"]`), word, round.usedWords.has(word));
     });
   }
   if (round.twist && !round.twistShown && !state.typedOnly && fraction >= 0.5) {
@@ -1835,7 +1862,7 @@ function attachStoryFeedback(result, transcript) {
   result.story = {
     format: challenge.story?.format || "personal",
     words,
-    wordsUsed: words.filter((word) => lower.includes(word.toLowerCase())),
+    wordsUsed: words.filter((word) => storyWordUsed(word, transcript)),
     twist: challenge.story?.twist || null,
     twistShown: Boolean(state.storyRound?.twistShown),
     scores,
@@ -2211,7 +2238,18 @@ function setupReady() {
 }
 
 function syncStartButton() {
-  el.startSession.disabled = !setupReady();
+  const ready = setupReady();
+  el.startSession.disabled = !ready;
+  if (el.startHint) {
+    const missing = [];
+    if (!el.difficulty.value) missing.push("a difficulty");
+    if (!el.mode.value) missing.push("a section");
+    if (!el.duration.value) missing.push("a speaking time");
+    el.startHint.textContent = ready
+      ? "Ready — press Start when you are."
+      : `Pick ${missing.join(", ").replace(/, ([^,]*)$/, " and $1")} to enable Start.`;
+    el.startHint.hidden = ready;
+  }
 }
 
 function selectChoice(selector, attr, value) {
@@ -2242,6 +2280,7 @@ function setDifficulty(value) {
   selectChoice("[data-difficulty]", "data-difficulty", value);
   syncStartButton();
   saveSetupPicks();
+  updatePackHint();
   // The daily plan draws from the pool for the picked difficulty.
   renderDailyPlan();
 }
@@ -2267,38 +2306,64 @@ function getActivePack() {
   return state.activePackId ? window.SpeakUpPacks?.getPack(state.activePackId) || null : null;
 }
 
+const PACK_CURSORS_KEY = "speakup-pack-cursors-v1";
+function loadPackCursors() {
+  try { const v = JSON.parse(localStorage.getItem(PACK_CURSORS_KEY) || "{}"); return v && typeof v === "object" ? v : {}; }
+  catch { return {}; }
+}
+function packCursor(packId, difficulty) {
+  return Number(loadPackCursors()[`${packId}:${difficulty}`]) || 0;
+}
+function advancePackCursor(challenge) {
+  if (!challenge?.packId || !challenge.packText) return;
+  const pack = window.SpeakUpPacks?.getPack(challenge.packId);
+  if (!pack) return;
+  const key = `${challenge.packId}:${challenge.difficulty}`;
+  const cursors = loadPackCursors();
+  const current = window.SpeakUpPacks.packPromptAt(pack, challenge.difficulty, cursors[key]);
+  // Only advance past the prompt that was actually completed, so a
+  // mic-fail retry or typed fallback redraws the same prompt.
+  if (current?.text !== challenge.packText) return;
+  cursors[key] = (Number(cursors[key]) || 0) + 1;
+  try { localStorage.setItem(PACK_CURSORS_KEY, JSON.stringify(cursors)); } catch { /* session only */ }
+}
+function updatePackHint() {
+  if (!el.packHint) return;
+  const pack = getActivePack();
+  if (!pack) { el.packHint.textContent = "Choose fixed questions, or stay random."; return; }
+  const difficulty = el.difficulty.value || "Medium";
+  const draw = window.SpeakUpPacks.packPromptAt(pack, difficulty, packCursor(pack.id, difficulty));
+  el.packHint.textContent = `${pack.name}: ${pack.blurb} ${difficulty} draws ${draw ? draw.total : pack.prompts.length} questions in order — next is ${draw ? draw.index + 1 : 1} of ${draw ? draw.total : pack.prompts.length}.`;
+}
+
 function setPack(id) {
-  // If packs.js failed to load (e.g. the file was not deployed), say so
-  // instead of silently dropping the pick: with no pack module there is no
-  // pack to draw from, and the user should know why.
   if (id && !window.SpeakUpPacks) {
     state.activePackId = null;
     selectChoice("[data-pack]", "data-pack", "");
     if (el.packHint) el.packHint.textContent = "Question packs couldn't load — reload the page and try again.";
+    if (!SETUP_MODES.includes(el.mode.value)) setMode(state.modeBeforePack || "topic");
     return;
   }
   const pack = id ? window.SpeakUpPacks?.getPack(id) || null : null;
+  if (pack && SETUP_MODES.includes(el.mode.value)) state.modeBeforePack = el.mode.value;
   state.activePackId = pack ? pack.id : null;
   selectChoice("[data-pack]", "data-pack", state.activePackId || "");
-  if (el.packHint) {
-    el.packHint.textContent = pack
-      ? `${pack.name}: ${pack.blurb} ${pack.prompts.length} questions, in order of the draw.`
-      : "Choose fixed questions, or stay random.";
-  }
   if (pack) {
-    // The pack sets the round's mode. Interview is not one of the section
-    // chips, so set the hidden select directly in that case.
     if (SETUP_MODES.includes(pack.mode)) setMode(pack.mode);
     else {
       el.mode.value = pack.mode;
       selectChoice("[data-mode]", "data-mode", pack.mode);
       syncStartButton();
     }
+  } else if (!SETUP_MODES.includes(el.mode.value)) {
+    // Clearing a pack (e.g. Interview Ready) must restore a real,
+    // visible section — never leave the hidden interview mode selected.
+    setMode(state.modeBeforePack && SETUP_MODES.includes(state.modeBeforePack) ? state.modeBeforePack : "topic");
   }
+  updatePackHint();
   saveSetupPicks();
   updateRoundSetupCopy();
 }
-
 function updateRoundSetupCopy() {
   const title = document.querySelector("#roundSetupTitle");
   const lead = document.querySelector("#roundSetupLead");
@@ -2387,6 +2452,9 @@ function beginStorySession(fixed) {
   }
   const format = fixed?.format || state.storyFormat;
   const duration = fixed?.duration || state.storyDuration;
+  state.storyRound = null;
+  hideStoryLive();
+  if (el.storySetupStatus) el.storySetupStatus.textContent = "";
   state.storyChallenge = buildStoryChallenge(format, duration, fixed);
   beginSession();
 }
@@ -2634,7 +2702,10 @@ const SETUP_DIFFICULTIES = ["Easy", "Medium", "Hard", "Expert"];
 const SETUP_DURATIONS = ["30", "60", "120"];
 
 function saveSetupPicks() {
+  // Interview mode entered via the interview side is not a practice pick;
+  // don't let it overwrite the saved practice section/pack.
   if (!SETUP_MODES.includes(el.mode.value) && !state.activePackId) return;
+  if (document.documentElement.dataset.side === "interview" && !state.activePackId) return;
   try {
     localStorage.setItem(SETUP_PICKS_KEY, JSON.stringify({
       mode: el.mode.value,
@@ -2649,10 +2720,11 @@ function restoreSetupPicks() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(SETUP_PICKS_KEY) || "null"); } catch { saved = null; }
   if (!saved || typeof saved !== "object") return;
-  if (SETUP_MODES.includes(saved.mode)) setMode(saved.mode);
   if (SETUP_DIFFICULTIES.includes(saved.difficulty)) setDifficulty(saved.difficulty);
   if (SETUP_DURATIONS.includes(String(saved.duration))) setDuration(saved.duration);
+  if (SETUP_MODES.includes(saved.mode)) { state.modeBeforePack = saved.mode; setMode(saved.mode); }
   if (typeof saved.pack === "string" && saved.pack) setPack(saved.pack);
+  else if (saved.pack) setPack(null);
 }
 
 function generateChallenge(forceMode, forceDifficulty) {
@@ -2707,16 +2779,19 @@ function generateChallenge(forceMode, forceDifficulty) {
   }
   // A picked question pack draws from the pack's fixed list, not the pool.
   const pack = getActivePack();
-  if (pack) {
+  if (pack && !forceMode) {
     const duration = effectiveDuration();
-    const text = pick(pack.prompts);
+    const difficulty = forceDifficulty || el.difficulty.value;
+    const draw = window.SpeakUpPacks.packPromptAt(pack, difficulty, packCursor(pack.id, difficulty));
+    const text = draw?.text || pack.prompts[0];
     state.challenge = {
       mode: pack.mode,
-      difficulty: forceDifficulty || el.difficulty.value,
+      difficulty,
       duration,
       text,
       label: pack.label,
-      packId: pack.id
+      packId: pack.id,
+      packText: text
     };
     state.remaining = duration;
     el.timer.textContent = formatTime(duration);
@@ -2814,29 +2889,33 @@ function hasSeenOnboardingTour() {
 function markOnboardingTourSeen() {
   try { localStorage.setItem(TOUR_SEEN_KEY, "1"); } catch { /* Show again next visit. */ }
 }
+let tourReturnFocus = null;
+function tourFocusables() {
+  return [...(el.onboardingTour?.querySelectorAll("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])") || [])]
+    .filter((node) => !node.disabled && node.offsetParent !== null);
+}
 function showOnboardingTour() {
-  if (!el.onboardingTour) return;
+  if (!el.onboardingTour || !el.onboardingTour.hidden) return;
+  tourReturnFocus = document.activeElement;
   el.onboardingTour.hidden = false;
   el.tourDismiss?.focus();
 }
 function dismissOnboardingTour() {
-  if (!el.onboardingTour) return;
+  if (!el.onboardingTour || el.onboardingTour.hidden) return;
   el.onboardingTour.hidden = true;
   markOnboardingTourSeen();
+  if (tourReturnFocus?.focus) tourReturnFocus.focus();
+  tourReturnFocus = null;
 }
 function maybeShowOnboardingTour() {
   if (signedInToCloud || !guestAccessGranted || hasSeenOnboardingTour()) return;
-  // First-time guests still have the entry splash ahead of them (~2.8s);
-  // wait it out so the tour doesn't sit on top of the intro. The splash
-  // marks itself seen when it plays, so an unset key means it's still to come.
   let splashSeen = false;
   try { splashSeen = localStorage.getItem(SPLASH_SEEN_KEY) === "1"; } catch { splashSeen = true; }
   const delay = splashSeen ? 300 : 3400;
   window.setTimeout(() => {
-    if (!hasSeenOnboardingTour()) showOnboardingTour();
+    if (!hasSeenOnboardingTour() && guestAccessGranted && !document.body.classList.contains("auth-gate")) showOnboardingTour();
   }, delay);
 }
-
 // Version stamp: version.json is the single source of truth, updated per
 // release (or by the build step). Fills every [data-version-stamp] element;
 // if the fetch fails the static fallback text in the HTML stays.
@@ -2855,8 +2934,24 @@ restoreProbeSetting();
 loadVersionStamp();
 el.tourDismiss?.addEventListener("click", dismissOnboardingTour);
 el.showTourAgain?.addEventListener("click", showOnboardingTour);
-el.onboardingTour?.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") dismissOnboardingTour();
+el.onboardingTour?.addEventListener("click", (event) => {
+  if (event.target === el.onboardingTour) dismissOnboardingTour();
+});
+// Focus trap lives on document so Escape/Tab still work after focus
+// somehow leaves the card; focus is restored on dismiss.
+document.addEventListener("keydown", (event) => {
+  if (!el.onboardingTour || el.onboardingTour.hidden) return;
+  if (event.key === "Escape") { event.preventDefault(); dismissOnboardingTour(); return; }
+  if (event.key !== "Tab") return;
+  const focusables = tourFocusables();
+  if (!focusables.length) return;
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (event.shiftKey && (document.activeElement === first || !el.onboardingTour.contains(document.activeElement))) {
+    event.preventDefault(); last.focus();
+  } else if (!event.shiftKey && (document.activeElement === last || !el.onboardingTour.contains(document.activeElement))) {
+    event.preventDefault(); first.focus();
+  }
 });
 
 function setStartBusy(busy) {
@@ -2865,7 +2960,35 @@ function setStartBusy(busy) {
   el.startSession.textContent = busy ? "Starting…" : "Start";
 }
 
+function stopTypedTimer() {
+  if (state.typedTimerId) clearInterval(state.typedTimerId);
+  state.typedTimerId = null;
+}
+function startTypedTimer() {
+  stopTypedTimer();
+  state.typedTimerId = setInterval(() => {
+    if (!state.typedOnly) { stopTypedTimer(); return; }
+    state.remaining -= 1;
+    if (el.timer) el.timer.textContent = formatTime(Math.max(state.remaining, 0));
+    if (state.storyRound) updateStoryLive();
+    if (state.presRound) updatePresLive();
+    if (state.drill) updateDrillLive(el.typedTranscript?.value || "");
+    if (state.remaining <= 0) {
+      stopTypedTimer();
+      const typed = el.typedTranscript?.value.trim() || "";
+      if (typed) {
+        if (el.transcript) el.transcript.value = typed;
+        evaluateCurrentSpeech();
+      } else {
+        if (el.recordingState) el.recordingState.textContent = "Time up";
+        if (el.typedAnswerError) el.typedAnswerError.textContent = "Time is up — type your answer and press Evaluate, or go back to setup.";
+        el.typedTranscript?.focus();
+      }
+    }
+  }, 1000);
+}
 function clearTypedMode() {
+  stopTypedTimer();
   state.typedOnly = false;
   document.body.classList.remove("typed-mode");
   if (el.typedAnswer) el.typedAnswer.hidden = true;
@@ -2947,8 +3070,10 @@ async function beginSession() {
   }
 
   el.setup.classList.add("is-leaving");
+  const generation = state.flowGeneration;
   const finish = () => {
     el.setup.removeEventListener("animationend", finish);
+    if (generation !== state.flowGeneration) { el.setup.classList.remove("is-leaving"); return; }
     go();
   };
   el.setup.addEventListener("animationend", finish);
@@ -2998,18 +3123,25 @@ function beginTypedSession() {
   }
   if (el.typedAnswer) el.typedAnswer.hidden = false;
   showPage("speaking");
+  startTypedTimer();
   // A drill keeps its live panel while typing, too: the filler count and
   // structure steps are read from the typed text as it is written. The
   // pace meter is replaced by a typed note (see updateDrillLive).
   showStoryLive();
   showPresLive();
   showPresLive();
-  if (state.drill) {
-    showDrillLive();
-    if (el.typedTranscript) {
-      el.typedTranscript.oninput = () => updateDrillLive(el.typedTranscript.value);
-      updateDrillLive(el.typedTranscript.value);
-    }
+  if (state.drill) showDrillLive();
+  if (el.typedTranscript) {
+    el.typedTranscript.oninput = () => {
+      if (state.drill) updateDrillLive(el.typedTranscript.value);
+      if (state.storyRound) {
+        // Chips auto-check from typed text too (transcriptTarget is the
+        // hidden mic transcript, so mirror typed text into it first).
+        if (el.transcript) el.transcript.value = el.typedTranscript.value;
+        updateStoryLive();
+      }
+    };
+    if (state.drill) updateDrillLive(el.typedTranscript.value);
   }
   if (el.typedTranscript) el.typedTranscript.focus();
 }
@@ -3370,8 +3502,16 @@ function playButtonClickSound() {
 // ==========================================
 // Tumbler & Prep Flow
 // ==========================================
+function clearTumblerTimers() {
+  (state.tumblerTimers || []).forEach((id) => clearTimeout(id));
+  state.tumblerTimers = [];
+}
 function runTumbler() {
   backgroundMusic.pauseFor("tumbler");
+  clearTumblerTimers();
+  const generation = state.flowGeneration;
+  const stillCurrent = () => generation === state.flowGeneration
+    && document.querySelector("#tumbler.active");
   if (state.tumblerFrame) cancelAnimationFrame(state.tumblerFrame);
   const challenge = state.challenge;
   const pack = challenge.packId ? window.SpeakUpPacks?.getPack(challenge.packId) : null;
@@ -3413,7 +3553,7 @@ function runTumbler() {
     const winItem = document.getElementById(`reelItem${winIdx}`);
     if (winItem) winItem.classList.add("win");
     el.tumblerHint.textContent = "Your topic";
-    window.setTimeout(startPrepare, 600);
+    state.tumblerTimers.push(window.setTimeout(() => { if (stillCurrent()) startPrepare(); }, 600));
     return;
   }
 
@@ -3421,15 +3561,16 @@ function runTumbler() {
   el.tumblerTrack.style.transition = "transform 4s cubic-bezier(.12, .72, .14, 1)";
   el.tumblerTrack.style.transform = `translateY(${target}px)`;
 
-  window.setTimeout(() => {
+  state.tumblerTimers.push(window.setTimeout(() => {
+    if (!stillCurrent()) return;
     const winItem = document.getElementById(`reelItem${winIdx}`);
     if (winItem) winItem.classList.add("win");
     el.tumblerHint.textContent = "Your topic";
-  }, 3900);
+  }, 3900));
 
-  window.setTimeout(() => {
-    startPrepare();
-  }, 5000);
+  state.tumblerTimers.push(window.setTimeout(() => {
+    if (stillCurrent()) startPrepare();
+  }, 5000));
 }
 
 function startPrepare() {
@@ -3438,7 +3579,7 @@ function startPrepare() {
   setTopicDisplays(state.challenge.text);
   const isStory = state.challenge?.mode === "story";
   if (el.storyBeats) el.storyBeats.hidden = !isStory;
-  if (el.prepSkip) el.prepSkip.hidden = !isStory;
+  if (el.prepSkip) el.prepSkip.hidden = false;
   if (el.prepDrillGoal) {
     if (state.drill) {
       el.prepDrillGoal.textContent = `Drill goal: ${state.drill.goal}`;
@@ -3464,7 +3605,12 @@ function startPrepare() {
   playCountdownTick(false);
 
   clearInterval(state.prepId);
+  const generation = state.flowGeneration;
   state.prepId = setInterval(() => {
+    if (generation !== state.flowGeneration || !document.querySelector("#prepare.active")) {
+      clearInterval(state.prepId);
+      return;
+    }
     remaining -= 1;
     el.prepCount.textContent = String(Math.max(remaining, 0));
     if (remaining <= 3) {
@@ -3878,8 +4024,40 @@ function showProcessing(title, headline) {
   if (el.cancelProcessing) el.cancelProcessing.hidden = false;
 }
 
+// Visible recovery after transcription/processing failure, routed back
+// to the screen the round came from (story/drill/presentation/practice)
+// with its typed fallback shown — never a hidden-panel error or a dump
+// on Practice setup with the recovery below the fold.
+function showRoundRecovery(message) {
+  const mode = state.challenge?.mode;
+  if (mode === "story") {
+    state.storyChallenge = state.challenge;
+    showPage("storytelling");
+    if (el.storySetupStatus) el.storySetupStatus.textContent = `${message} Your recording could not be transcribed — type your story instead below, or press Start story to retry.`;
+    if (el.storyStartWithoutMic) { el.storyStartWithoutMic.hidden = false; el.storyStartWithoutMic.focus(); }
+    return;
+  }
+  if (mode === "presentation") {
+    state.presChallenge = state.challenge;
+    showPage("presentation");
+    if (el.presSetupStatus) el.presSetupStatus.textContent = `${message} Type instead below, or press Start presenting to retry.`;
+    if (el.presStartWithoutMic) { el.presStartWithoutMic.hidden = false; el.presStartWithoutMic.focus(); }
+    return;
+  }
+  if (state.drill) {
+    showPage("drills");
+    if (el.drillsMicFallbackText) el.drillsMicFallbackText.textContent = `${message} You can complete this drill by typing your answer instead.`;
+    if (el.drillsMicFallback) el.drillsMicFallback.hidden = false;
+    el.drillsTypeInstead?.focus();
+    return;
+  }
+  showPage("practice");
+  showMicFallback(`${message} You can type your answer instead below.`);
+  el.startWithoutMic?.focus();
+}
+
 // Cancel on the Processing screen: abort whatever is in flight and land
-// back on Setup with the typed-answer fallback offered, never stranded.
+// back where the round started with the typed fallback offered.
 function cancelProcessing() {
   state.processingCancelled = true;
   state.processingController?.abort();
@@ -3887,20 +4065,15 @@ function cancelProcessing() {
   stopTranscribeProgress(false);
   if (el.recordingState) el.recordingState.textContent = "Ready";
   if (el.evaluate) el.evaluate.disabled = false;
-  showPage("setup");
-  showMicFallback("Cancelled — nothing was scored. Start again when you're ready, or type your answer instead.");
+  showRoundRecovery("Cancelled — nothing was scored.");
 }
 
-// Transcription failed with no usable transcript: back to Setup with a
-// visible error and the typed fallback, instead of the Processing screen.
 function failTranscription(message) {
   stopTranscribeProgress(false);
   if (el.recordingState) el.recordingState.textContent = "Ready";
   if (el.scoreSummary) el.scoreSummary.textContent = message;
-  showPage("setup");
-  showMicFallback(`${message} You can type your answer instead below.`);
+  showRoundRecovery(message);
 }
-
 async function transcribeRecordedAudio(autoEvaluate) {
   if (!state.audioBlob || state.audioBlob.size === 0) {
     if (autoEvaluate && sanitizeTranscript(el.transcript.value)) {
@@ -4740,6 +4913,7 @@ function hasUsableResultSpeech(result) {
 }
 
 function saveAttempt(result) {
+  advancePackCursor(result?.challenge);
   state.history.unshift(result);
   state.history = state.history.slice(0, 25);
   recordPracticeSession(result);
@@ -6729,6 +6903,7 @@ function renderHistory() {
       </div>
       <strong class="history-score">${Number.isFinite(item.overall) && item.overall > 0 ? `${item.overall.toFixed(1)}/10` : "Not scored"}</strong>
       <button class="button ghost history-share" type="button" data-history-id="${escapeHtml(item.id)}">Share</button>
+      <button class="button ghost history-delete" type="button" data-history-id="${escapeHtml(item.id)}" aria-label="Delete this attempt">Delete</button>
     </article>
   `;
   }).join("");
@@ -6744,6 +6919,12 @@ function renderHistory() {
     });
   });
 
+  el.historyList.querySelectorAll(".history-delete").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      deleteHistoryItem(button.getAttribute("data-history-id"));
+    });
+  });
   el.historyList.querySelectorAll(".history-item").forEach((element) => {
     const historyId = element.getAttribute("data-history-id");
     const matched = state.history.find((item) => item.id === historyId);
@@ -6753,7 +6934,12 @@ function renderHistory() {
         showPage("results");
       }
     };
-    element.addEventListener("click", open);
+    element.addEventListener("click", (event) => {
+      // Compare checkbox/label and action buttons must not bubble into
+      // opening the result — that made Compare unreachable by mouse/touch.
+      if (event.target.closest("button, input, label, a")) return;
+      open();
+    });
     element.addEventListener("keydown", (event) => {
       if (event.target.closest("button, input, label")) return;
       if (event.key === "Enter" || event.key === " ") {
@@ -6890,8 +7076,39 @@ function exportHistoryAsJson() {
   setHistoryExportStatus(`Exported ${state.history.length} session${state.history.length === 1 ? "" : "s"} as JSON.`);
 }
 
+async function deleteRecordingsFor(item) {
+  const keys = audioKeysFor(item);
+  keys.forEach((key) => recordingIds.delete(key));
+  if (!keys.length) return;
+  try {
+    const db = await openRecordingsDb();
+    const tx = db.transaction(RECORDINGS_STORE, "readwrite");
+    keys.forEach((key) => tx.objectStore(RECORDINGS_STORE).delete(key));
+    await idbTransactionDone(tx);
+  } catch { /* best effort */ }
+}
+function deleteHistoryItem(id) {
+  const item = state.history.find((entry) => entry.id === id);
+  if (!item) return;
+  if (!window.confirm("Delete this attempt? Its transcript, score and local recording will be removed. This cannot be undone.")) return;
+  state.history = state.history.filter((entry) => entry.id !== id);
+  compareSelection.delete(id);
+  if (state.activeResult?.id === id) state.activeResult = null;
+  deleteRecordingsFor(item);
+  persistHistory();
+  window.SpeakUpFirebase?.syncHistory?.(state.history)?.catch?.(() => {});
+  renderProgress();
+  renderHistory();
+  setHistoryExportStatus("Attempt deleted.");
+}
 function clearHistory() {
+  if (!state.history.length && !loadBuiltResume()) {
+    setHistoryExportStatus("Nothing to delete yet.");
+    return;
+  }
+  if (!window.confirm("Delete all history? This also removes your built resume, saved interview draft, presentation deck and local recordings. This cannot be undone.")) return;
   state.history = [];
+  state.activeResult = null;
   compareSelection.clear();
   clearRecordings();
   state.streakAggregates = emptyStreakAggregates();
@@ -6900,11 +7117,24 @@ function clearHistory() {
     localStorage.removeItem(STORAGE_BACKUP_KEY);
     localStorage.removeItem(STREAK_AGGREGATES_KEY);
     localStorage.removeItem(STREAK_AGGREGATES_BACKUP_KEY);
+    localStorage.removeItem(INTERVIEW_DRAFT_KEY);
+    localStorage.removeItem(BUILT_RESUME_KEY);
+    localStorage.removeItem(PRES_DECK_KEY);
+    localStorage.removeItem(PACK_CURSORS_KEY);
   } catch { /* History is already cleared in memory. */ }
+  state.presDeck = null;
+  renderPresNotes();
+  renderBuiltResumeCard();
+  if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = true;
+  if (el.resumeFile) el.resumeFile.value = "";
+  if (el.resumeFileName) el.resumeFileName.textContent = "Click to upload or drag and drop";
+  if (typeof window.SpeakUpFirebase?.clearInterviewDraft === "function") {
+    window.SpeakUpFirebase.clearInterviewDraft()?.catch(() => {});
+  }
   window.SpeakUpFirebase?.clearHistory().catch((error) => {
     if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Cleared on this device. Cloud history clear failed: ${error.message}`;
   });
-  setHistoryExportStatus("");
+  setHistoryExportStatus("History deleted.");
   renderProgress();
   renderHistory();
 }
@@ -6912,6 +7142,7 @@ function clearHistory() {
 async function focusedPrompt(targetResult = state.history[0]) {
   const latest = targetResult;
   clearDrill();
+  if (state.activePackId) setPack(null);
   if (!latest || !Object.keys(latest.scores || {}).length) {
     setMode("topic");
     setDifficulty("Medium");
@@ -6987,7 +7218,9 @@ function toggleTheme() {
 }
 
 function abortFlow() {
+  state.flowGeneration += 1;
   clearInterval(state.prepId);
+  clearTumblerTimers();
   if (state.tumblerFrame) cancelAnimationFrame(state.tumblerFrame);
   clearDrill();
   if (state.isRecording) stopRecording(false);
@@ -7002,24 +7235,24 @@ function showPage(pageName) {
     document.documentElement.dataset.entryMode = pageName;
     if (pageName === "interview") {
       document.documentElement.dataset.side = "interview";
-      setPack(null);
       setMode("interview");
     } else {
       delete document.documentElement.dataset.side;
       if (pageName === "storytelling") {
-        setPack(null);
         setStoryFormat(state.storyFormat);
         setStoryDuration(state.storyDuration);
       } else if (pageName === "presentation") {
-        setPack(null);
         setPresPath(state.presPath);
         setPresFormat(state.presFormat);
         setPresTarget(state.presTarget);
         setPresBoss(state.presBossLevel);
         loadPresDeck();
-      } else {
-        setPack(null);
-        if (!SETUP_MODES.includes(el.mode.value)) setMode("topic");
+      } else if (state.activePackId) {
+        // Returning to Practice restores the pack's mode (persisted
+        // across navigation/reload instead of being wiped here).
+        setPack(state.activePackId);
+      } else if (!SETUP_MODES.includes(el.mode.value)) {
+        setMode(state.modeBeforePack || "topic");
       }
     }
     updateRoundSetupCopy();
@@ -7079,14 +7312,30 @@ function showPage(pageName) {
     history.replaceState(null, "", `#${hashPage}`);
   }
 
-  if (safePage === "home" || safePage === "setup" || safePage === "drills" || safePage === "plan" || safePage === "results" || safePage === "history" || safePage === "compare" || safePage === "progress" || safePage === "profile" || safePage === "doodles" || safePage === "auth") {
-    window.scrollTo(0, 0);
-  }
+  // Every navigation starts at the top — retained scroll left headings
+  // hidden under the sticky topbar on hash navigation. The rAF pass
+  // beats the browser's native anchor jump for #results/#profile etc.
+  window.scrollTo(0, 0);
+  requestAnimationFrame(() => window.scrollTo(0, 0));
 
   // A realtime update that arrived mid-session is applied once it is safe.
   if (!FLOW_PAGES.has(safePage)) applyPendingCloudUpdate();
 }
 
+const DEEP_LINK_PAGES = ["home", "practice", "interview", "storytelling", "presentation", "drills", "plan", "progress", "history", "profile", "results", "compare", "doodles"];
+function resolveDeepLink(name) {
+  if (!DEEP_LINK_PAGES.includes(name)) return null;
+  if (name === "compare" && compareSelection.size !== 2) return "history";
+  if (name === "results") {
+    if (!state.activeResult && !state.history[0]) return "home";
+    if (!state.activeResult && state.history[0]) renderResult(state.history[0]);
+  }
+  if (name === "compare") {
+    const selected = state.history.filter((item) => compareSelection.has(item.id));
+    if (selected.length === 2) renderCompare(selected[0], selected[1]);
+  }
+  return name;
+}
 function showPageFromHash() {
   const shared = parseShareHash(location.hash);
   if (shared) {
@@ -7096,18 +7345,7 @@ function showPageFromHash() {
   }
   if (shareViewOpen) exitShareView();
   const name = location.hash.replace("#", "") || "home";
-  if (name === "compare" && compareSelection.size !== 2) {
-    showPage("history");
-    return;
-  }
-  if (name === "results" && !state.activeResult && !state.history[0]) {
-    showPage("home");
-    return;
-  }
-  if (name === "results" && !state.activeResult && state.history[0]) {
-    renderResult(state.history[0]);
-  }
-  showPage(name);
+  showPage(resolveDeepLink(name) || "home");
 }
 
 function bindChoiceGroup(selector, onPick) {
@@ -7133,7 +7371,12 @@ bindChoiceGroup("[data-pack]", (button) => setPack(button.dataset.pack));
 bindChoiceGroup("[data-story-format]", (button) => setStoryFormat(button.dataset.storyFormat));
 bindChoiceGroup("[data-story-duration]", (button) => setStoryDuration(button.dataset.storyDuration));
 el.storyEdgyToggle?.addEventListener("click", () => setStoryEdgy(!state.storyEdgy));
-el.startStory?.addEventListener("click", () => beginStorySession());
+el.startStory?.addEventListener("click", () => {
+  // A pending story (retell after mic denial / transcribe failure) is
+  // resumed as-is — Start must not discard it for a fresh random prompt.
+  if (state.storyChallenge) { beginSession(); return; }
+  beginStorySession();
+});
 el.storyStartWithoutMic?.addEventListener("click", beginTypedSession);
 bindChoiceGroup("[data-pres-path]", (button) => setPresPath(button.dataset.presPath));
 bindChoiceGroup("[data-pres-format]", (button) => setPresFormat(button.dataset.presFormat));
@@ -7234,7 +7477,15 @@ el.storyRetell?.addEventListener("click", () => {
     edgy: challenge.story.edgy
   });
 });
-el.storyNew?.addEventListener("click", () => showPage("storytelling"));
+el.storyNew?.addEventListener("click", () => {
+  state.storyChallenge = null;
+  state.storyRound = null;
+  setStoryEdgy(false);
+  if (el.storySetupStatus) el.storySetupStatus.textContent = "";
+  if (el.storyStartWithoutMic) el.storyStartWithoutMic.hidden = true;
+  hideStoryLive();
+  showPage("storytelling");
+});
 el.storyTwistDismiss?.addEventListener("click", () => {
   stopStoryTwistPixel();
   if (el.storyTwistCard) el.storyTwistCard.hidden = true;
@@ -7244,12 +7495,31 @@ el.prepSkip?.addEventListener("click", () => {
   playStartChime();
   beginSpeaking();
 });
+function cancelRound() {
+  const mode = state.challenge?.mode;
+  const wasDrill = Boolean(state.drill);
+  abortFlow();
+  releaseMicrophone();
+  state.storyChallenge = null;
+  state.presChallenge = null;
+  state.storyRound = null;
+  state.presRound = null;
+  hideStoryLive();
+  hidePresLive();
+  backgroundMusic.resumeFrom("tumbler");
+  showPage(wasDrill ? "drills" : mode === "story" ? "storytelling" : mode === "presentation" ? "presentation" : "practice");
+}
+el.prepCancel?.addEventListener("click", cancelRound);
+el.tumblerCancel?.addEventListener("click", cancelRound);
 el.cancelProcessing?.addEventListener("click", cancelProcessing);
 el.typeAnswerInstead?.addEventListener("click", typeInterviewAnswerInstead);
 // Typing (or editing) an interview answer must surface Submit/Skip
 // immediately — including after a mic denial, without recording first.
 el.interviewTranscript?.addEventListener("input", () => {
-  if (state.interview && ["asking_question", "error"].includes(state.interview.status)) renderInterviewRoom();
+  if (state.interview && ["asking_question", "error"].includes(state.interview.status)) {
+    renderInterviewRoom();
+    persistInterviewDraft();
+  }
 });
 el.evaluate.addEventListener("click", evaluateCurrentSpeech);
 el.coachChallenge.addEventListener("click", focusedPrompt);
@@ -7322,13 +7592,14 @@ function playEntryIntro() {
 }
 function enterWebsite(page = "home") {
   const requested = location.hash.replace(/^#/, "");
-  const landingPage = page === "home" && ["practice", "interview", "storytelling", "presentation", "drills", "plan", "progress", "history"].includes(requested)
-    ? requested : page;
+  // Guest/sign-in entry must land on the deep-linked destination
+  // (#profile/#results/#compare included), not dump the user on Home.
+  const landingPage = page === "home" ? (resolveDeepLink(requested) || page) : page;
   initialEntryResolved = true;
   document.body.classList.remove("auth-check", "auth-gate", "splash-active");
   backgroundMusic.enter();
   showPage(landingPage);
-  // The Home screen now introduces the modes; the tour remains available from Profile.
+  maybeShowOnboardingTour();
 }
 function enterAuthGate() {
   initialEntryResolved = true;
@@ -7736,7 +8007,8 @@ renderDailyPlan();
 // local recording index has loaded and the play buttons can be shown.
 refreshRecordingIndex().then(() => renderHistory());
 try {
-  if (localStorage.getItem(INTERVIEW_DRAFT_KEY)) el.resumeInterviewDraft.hidden = false;
+  const savedDraft = JSON.parse(localStorage.getItem(INTERVIEW_DRAFT_KEY) || "null");
+  if (savedDraft) updateResumeDraftButton(savedDraft);
 } catch { /* ignore unavailable storage */ }
 
 function initSplashScreen() {
@@ -8005,30 +8277,62 @@ function initSplashScreen() {
 })();
 
 // Resume selection feedback for the interview setup screen.
+function resumeDropDefaultText() {
+  return window.matchMedia?.("(pointer: coarse)").matches
+    ? "Tap to upload your resume"
+    : "Click to upload or drag and drop";
+}
+function clearInterviewFormError() {
+  if (el.interviewFormError) { el.interviewFormError.hidden = true; el.interviewFormError.textContent = ""; }
+}
+function showInterviewFormError(message) {
+  if (!el.interviewFormError) return;
+  el.interviewFormError.textContent = message;
+  el.interviewFormError.hidden = false;
+  el.interviewFormError.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+function resetResumeUpload() {
+  if (el.resumeFile) el.resumeFile.value = "";
+  if (el.resumeFileName) el.resumeFileName.textContent = resumeDropDefaultText();
+  if (el.resumeFileMeta) el.resumeFileMeta.textContent = "PDF, DOCX (Max 3 MB)";
+  if (el.removeResumeFile) el.removeResumeFile.hidden = true;
+}
+async function resumeFileLooksValid(file) {
+  try {
+    const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    if (/\.pdf$/i.test(file.name)) return String.fromCharCode(...head) === "%PDF";
+    if (/\.docx$/i.test(file.name)) return head[0] === 0x50 && head[1] === 0x4b;
+  } catch { return false; }
+  return false;
+}
 (function initInterviewResumeUpload() {
   const input = document.getElementById("resumeFile");
   const name = document.getElementById("resumeFileName");
   const drop = document.querySelector(".resume-drop");
   if (!input || !name || !drop) return;
+  name.textContent = resumeDropDefaultText();
 
-  function showFile(file) {
+  async function showFile(file) {
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) {
-      window.alert("Please choose a resume no larger than 3 MB so it can be uploaded reliably.");
-      input.value = "";
+    const reject = (message) => { resetResumeUpload(); showInterviewFormError(message); };
+    if (file.size > 3 * 1024 * 1024) return reject("Please choose a resume no larger than 3 MB so it can be uploaded reliably.");
+    if (!/\.(pdf|docx)$/i.test(file.name)) return reject("Please choose a PDF or DOCX resume.");
+    if (!(await resumeFileLooksValid(file))) return reject(`"${file.name}" doesn't look like a real ${/\.pdf$/i.test(file.name) ? "PDF" : "DOCX"} file. Choose the original resume file and try again.`);
+    if (loadBuiltResume() && !window.confirm("Use this uploaded resume instead of your built resume? The built resume will be cleared.")) {
+      resetResumeUpload();
       return;
     }
-    if (!/\.(pdf|docx)$/i.test(file.name)) {
-      window.alert("Please choose a PDF or DOCX resume.");
-      input.value = "";
-      return;
-    }
-    // An uploaded resume replaces a built one as the active resume.
     clearBuiltResume();
+    clearInterviewFormError();
     name.textContent = file.name;
+    if (el.resumeFileMeta) el.resumeFileMeta.textContent = `${(file.size / 1024).toFixed(0)} KB · ready — tap the box to replace it`;
+    if (el.removeResumeFile) el.removeResumeFile.hidden = false;
   }
 
   input.addEventListener("change", () => showFile(input.files?.[0]));
+  el.removeResumeFile?.addEventListener("click", () => { resetResumeUpload(); clearInterviewFormError(); });
+  el.interviewPosition?.addEventListener("input", clearInterviewFormError);
+  el.interviewTargetCompany?.addEventListener("input", clearInterviewFormError);
   ["dragenter", "dragover"].forEach((type) => drop.addEventListener(type, (event) => {
     event.preventDefault();
     drop.classList.add("is-dragging");
@@ -8043,7 +8347,6 @@ function initSplashScreen() {
     try { input.files = event.dataTransfer.files; } catch (error) { /* name feedback still works */ }
     showFile(file);
   });
-
   el.startInterview?.addEventListener("click", startInterviewSession);
   document.getElementById("startAnswer")?.addEventListener("click", beginInterviewAnswer);
   el.probeChipDismiss?.addEventListener("click", () => { cancelProbeSpeech(); hideProbeChip(); });
@@ -8055,7 +8358,15 @@ function initSplashScreen() {
   document.getElementById("endInterview")?.addEventListener("click", endInterviewWithConfirm);
   document.getElementById("resumeInterviewDraft")?.addEventListener("click", resumeInterviewDraft);
   document.getElementById("roomThemeToggle")?.addEventListener("click", toggleTheme);
-  document.getElementById("returnToInterviewSetup")?.addEventListener("click", () => showPage("setup"));
+  document.getElementById("returnToInterviewSetup")?.addEventListener("click", () => showPage("interview"));
+  document.getElementById("cancelInterviewAnalyzing")?.addEventListener("click", () => {
+    const interview = state.interview;
+    interview?.requestController?.abort();
+    state.interview = null;
+    backgroundMusic.resumeFrom("interview");
+    showPage("interview");
+    showInterviewFormError("Interview setup cancelled. Your resume and picks are still here — start again when ready.");
+  });
   document.getElementById("roomBrand")?.addEventListener("click", (event) => {
     event.preventDefault();
     endInterviewWithConfirm();
@@ -8174,6 +8485,7 @@ function renderBuiltResumeCard() {
 }
 
 function openResumeBuilder() {
+  clearInterviewFormError();
   fillBuilderForm(loadBuiltResume());
   if (el.builderFormError) el.builderFormError.hidden = true;
   if (el.resumeBuilderPanel) el.resumeBuilderPanel.hidden = false;
@@ -8197,11 +8509,11 @@ function useBuiltResume() {
   if (!data.name) return fail("Enter your full name.");
   if (!data.targetRole) return fail("Enter the role you’re interviewing for.");
   if (!data.skills.length) return fail("Add at least one key skill, separated by commas.");
+  if (el.resumeFile?.files?.[0] && !window.confirm("Use this built resume instead of the uploaded file? The upload will be removed.")) return;
   data.summary = buildResumeSummary(data);
   saveBuiltResume(data);
-  // A built resume replaces an uploaded file as the active resume.
-  if (el.resumeFile) el.resumeFile.value = "";
-  if (el.resumeFileName) el.resumeFileName.textContent = "Click to upload or drag and drop";
+  resetResumeUpload();
+  clearInterviewFormError();
   // Carry the builder's role and level into the interview setup.
   if (el.interviewPosition && !el.interviewPosition.value.trim()) el.interviewPosition.value = data.targetRole;
   if (el.interviewExperience) el.interviewExperience.value = BUILDER_EXPERIENCE_TO_INTERVIEW[data.experience] || "mid";
@@ -8252,8 +8564,8 @@ function printAtsResume() {
   el.editBuiltResume?.addEventListener("click", openResumeBuilder);
   el.clearBuiltResume?.addEventListener("click", () => {
     clearBuiltResume();
-    if (el.resumeFile) el.resumeFile.value = "";
-    if (el.resumeFileName) el.resumeFileName.textContent = "Click to upload or drag and drop";
+    resetResumeUpload();
+    clearInterviewFormError();
   });
   el.downloadAtsPdf?.addEventListener("click", printAtsResume);
   renderBuiltResumeCard();
@@ -8583,11 +8895,8 @@ async function startInterviewSession() {
   const file = el.resumeFile?.files?.[0];
   const built = file ? null : loadBuiltResume();
   const position = el.interviewPosition?.value.trim();
-  const fail = (message) => {
-    el.interviewFormError.textContent = message;
-    el.interviewFormError.hidden = false;
-  };
-  el.interviewFormError.hidden = true;
+  const fail = (message) => showInterviewFormError(message);
+  clearInterviewFormError();
   if (!file && !built) return fail("Upload a PDF or DOCX resume, or build one, to personalize your interview.");
   if (file) {
     if (file.size > 3 * 1024 * 1024) return fail("Your resume must be 3 MB or smaller so it fits the interview upload limit.");
@@ -8598,6 +8907,10 @@ async function startInterviewSession() {
   el.startInterview.disabled = true;
   el.startInterview.setAttribute("aria-busy", "true");
   backgroundMusic.pauseFor("interview");
+  if (el.interviewAnalysisTitle) el.interviewAnalysisTitle.textContent = built ? "Preparing your interview" : "Analyzing your resume";
+  if (el.interviewAnalysisCopy) el.interviewAnalysisCopy.textContent = built
+    ? "Using your built resume to tailor your first interview question."
+    : "We’re reviewing your experience and tailoring your first interview question.";
   showPage("interviewAnalyzing");
   let interviewCreated = false;
   try {
@@ -8612,6 +8925,7 @@ async function startInterviewSession() {
       status: "ready",
       config: {
         position,
+        targetCompany: (el.interviewTargetCompany?.value || "").trim().slice(0, 120),
         type: el.interviewType.value,
         experience: el.interviewExperience.value,
         difficulty: el.interviewDifficulty.value,
@@ -8763,6 +9077,13 @@ function startInterviewElapsedTimer() {
   }, 1000);
 }
 
+function updateResumeDraftButton(draft) {
+  if (!el.resumeInterviewDraft) return;
+  if (!draft) { el.resumeInterviewDraft.hidden = true; return; }
+  const when = draft.savedAt ? new Date(draft.savedAt).toLocaleString() : "";
+  el.resumeInterviewDraft.textContent = `RESUME SAVED INTERVIEW — Q${draft.questionNumber || 1} · ${draft.config?.position || "Interview"}${when ? ` · saved ${when}` : ""}`;
+  el.resumeInterviewDraft.hidden = false;
+}
 function persistInterviewDraft() {
   const interview = state.interview;
   if (!interview || !interview.currentQuestion || interview.status === "interview_complete") return;
@@ -8777,11 +9098,13 @@ function persistInterviewDraft() {
     questionNumber: interview.questionNumber,
     topics: interview.topics,
     elapsedSeconds: Math.floor((Date.now() - interview.startedAt) / 1000),
-    provider: interview.provider
+    provider: interview.provider,
+    pendingTranscript: el.interviewTranscript?.value || "",
+    savedAt: new Date().toISOString()
   };
   try {
     localStorage.setItem(INTERVIEW_DRAFT_KEY, JSON.stringify(draft));
-    if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = false;
+    updateResumeDraftButton(draft);
   } catch { /* In-memory session remains available if storage is unavailable. */ }
   // Signed in: the same draft is saved to Firestore so the interview can
   // be resumed on another device. A failure is queued for retry there.
@@ -8828,11 +9151,18 @@ function resumeInterviewDraft() {
     saveBuiltResume(draft.builtResume);
     renderBuiltResumeCard();
   }
+  // Restore setup fields so position/experience never silently reset.
+  if (el.interviewPosition) el.interviewPosition.value = draft.config.position || "";
+  if (el.interviewTargetCompany) el.interviewTargetCompany.value = draft.config.targetCompany || "";
+  if (el.interviewType && draft.config.type) el.interviewType.value = draft.config.type;
+  if (el.interviewExperience && draft.config.experience) el.interviewExperience.value = draft.config.experience;
+  if (el.interviewDifficulty && draft.config.difficulty) el.interviewDifficulty.value = draft.config.difficulty;
+  if (el.interviewDuration && draft.config.durationMinutes) el.interviewDuration.value = String(draft.config.durationMinutes);
   transitionInterview("generating_question");
   startInterviewElapsedTimer();
   transitionInterview("asking_question");
-  el.interviewTranscript.value = "";
-  el.transcriptState.textContent = "Waiting for your answer";
+  el.interviewTranscript.value = draft.pendingTranscript || "";
+  el.transcriptState.textContent = draft.pendingTranscript ? "Draft answer restored — review and submit" : "Waiting for your answer";
   showPage("interviewRoom");
   renderInterviewRoom();
 }
@@ -9038,6 +9368,7 @@ function showRoomError(message) {
   if (!el.roomError) return;
   el.roomError.textContent = message;
   el.roomError.hidden = false;
+  el.roomError.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 // Mic denied (or no transcript): typing is a first-class way to answer.
@@ -9104,9 +9435,27 @@ function renderInterviewRoom() {
   if (el.typeAnswerInstead) el.typeAnswerInstead.hidden = !micError;
   el.retryInterviewRequest.hidden = status !== "error" || interview.retryAction === "record";
   el.retryInterviewRequest.textContent = interview.retryAction === "start" ? "Retry question" : "Retry evaluation";
-  el.roomRecordingLabel.textContent = recording ? "RECORDING" : reviewReady ? "ANSWER READY TO SUBMIT" : "YOUR TURN TO ANSWER";
-  if (status === "asking_question" && !reviewReady) el.roomRecordingHint.textContent = `Up to ${formatTime(interview.answerLimit)} for this answer. Your microphone starts only when you choose.`;
+  el.roomRecordingLabel.textContent = recording ? "RECORDING" : reviewReady ? "ANSWER READY TO SUBMIT" : status === "transcribing" ? "TRANSCRIBING" : status === "evaluating" || status === "preparing_follow_up" ? "EVALUATING" : "YOUR TURN TO ANSWER";
+  if (!recording && question && status !== "transcribing") {
+    interview.answerLimit = interviewAnswerLimit(question);
+    if (el.interviewAnswerTimer) el.interviewAnswerTimer.textContent = formatTime(interview.answerLimit);
+  }
+  if (recording) el.roomRecordingHint.textContent = "Recording — speak now. Press End answer when you finish.";
+  else if (status === "transcribing") el.roomRecordingHint.textContent = "Transcribing your answer…";
+  else if (status === "evaluating" || status === "preparing_follow_up") el.roomRecordingHint.textContent = "Evaluating your answer and preparing what comes next…";
+  else if (reviewReady) el.roomRecordingHint.textContent = "Review your transcript, edit if needed, then submit.";
+  else if (status === "asking_question") el.roomRecordingHint.textContent = `Up to ${formatTime(interview.answerLimit)} for this answer. Your microphone starts only when you choose.`;
   if (complete) el.roomRecordingHint.textContent = "Your interview summary is ready.";
+  // API-error trap: no real question yet — say so and offer setup return
+  // instead of a fake placeholder question with dead controls.
+  const noQuestion = !question && status === "error";
+  if (noQuestion) {
+    el.roomQuestion.textContent = "We couldn't prepare your first question.";
+    el.roomInstruction.textContent = "Retry, or return to setup to check your resume and picks.";
+    el.startAnswer.hidden = true;
+    el.skipQuestion.hidden = true;
+    el.returnToInterviewSetup.hidden = false;
+  }
   if (el.roomError.hidden) el.roomError.textContent = "";
 }
 
@@ -9248,6 +9597,7 @@ function averageScores(scores) {
 
 window.addEventListener("beforeunload", (event) => {
   if (state.interview && !["interview_complete", "ready"].includes(state.interview.status)) {
+    persistInterviewDraft();
     if (state.isRecording) stopRecording(false);
     releaseMicrophone();
     event.preventDefault();

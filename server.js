@@ -457,6 +457,7 @@ function validateInterviewConfig(config) {
   if (![10, 20, 30].includes(durationMinutes)) throw new Error("Choose an interview length of 10, 20, or 30 minutes.");
   return {
     position,
+    targetCompany: String(config.targetCompany || "").trim().slice(0, 120),
     type: ["mixed", "technical", "behavioral", "hr"].includes(config.type) ? config.type : "mixed",
     experience: ["entry", "mid", "senior"].includes(config.experience) ? config.experience : "mid",
     difficulty: ["Easy", "Medium", "Hard", "Expert"].includes(config.difficulty) ? config.difficulty : "Medium",
@@ -522,7 +523,7 @@ function localOpeningQuestion(config, resumeText) {
     ? `Your resume mentions ${skill}. Could you describe a project where you used it and the impact of your work?`
     : config.type === "technical"
       ? `What technical problem have you solved that best demonstrates your fit for the ${config.position} role?`
-      : `Could you introduce yourself and explain how your experience prepares you for the ${config.position} role?`;
+      : `Could you introduce yourself and explain how your experience prepares you for the ${config.position} role${config.targetCompany ? ` at ${config.targetCompany}` : ""}?`;
   return { question, category: skill ? "technical" : "introduction", topic: skill ? `resume_skill_${skill}` : "background", difficulty: config.difficulty, is_follow_up: false, follow_up_depth: 0, reason: "Open the interview with role and resume context.", evaluation_focus: ["relevance", "clarity"] };
 }
 
@@ -575,12 +576,17 @@ function localInterviewContinuation(config, turns, current, body, timeRemaining)
       nextQuestion = { question: `Could you add a specific example or explain the reasoning behind your answer about ${topicLabel}?`, category: current.category, topic: current.topic, difficulty: config.difficulty, is_follow_up: true, follow_up_depth: 1, reason: "Clarify a brief answer.", evaluation_focus: ["depth", "reasoning"] };
     } else {
       const sequence = config.type === "technical"
-        ? ["Walk me through a technical project and the trade-offs you made.", "How would you debug a production issue that you could not reproduce locally?", "Tell me about a time you improved a system or process."]
+        ? ["Walk me through a technical project and the trade-offs you made.", "How would you debug a production issue that you could not reproduce locally?", "Tell me about a time you improved a system or process.", "How do you decide when to refactor versus ship?", "Describe how you would design a feature that must scale to many more users.", "Tell me about a bug that taught you something important.", "How do you test your work before it reaches users?", "Describe a time you disagreed with a technical decision.", "What would you prioritize in your first 90 days in this role?", "How do you keep your technical skills current?"]
         : config.type === "hr"
-          ? ["What kind of team environment helps you do your best work?", "What are you looking for in your next role?", "Tell me about feedback that changed how you work."]
-          : ["Tell me about a challenging project and the part you personally owned.", "Describe a time you had to resolve a disagreement with a colleague.", "What would you prioritize in your first 90 days in this role?"];
-      const idx = Math.max(0, count - 1) % sequence.length;
-      nextQuestion = { question: sequence[idx], category: /technical|debug|system/i.test(sequence[idx]) ? "technical" : "behavioral", topic: `topic_${count + 1}`, difficulty: config.difficulty, is_follow_up: false, follow_up_depth: 0, reason: "Move to a new interview topic.", evaluation_focus: ["relevance", "reasoning"] };
+          ? ["What kind of team environment helps you do your best work?", "What are you looking for in your next role?", "Tell me about feedback that changed how you work.", "How do you handle a deadline you cannot meet?", "Describe a time you helped a teammate succeed.", "What motivates you when work gets repetitive?", "How do you prefer to receive feedback?", "Tell me about a time you adapted to a big change.", "What would you prioritize in your first 90 days in this role?", "Why does this role interest you now?"]
+          : ["Tell me about a challenging project and the part you personally owned.", "Describe a time you had to resolve a disagreement with a colleague.", "What would you prioritize in your first 90 days in this role?", "Tell me about a time you received difficult feedback.", "Describe a decision you made with incomplete information.", "How do you organize competing priorities?", "Tell me about a result you are proud of and how you measured it.", "Describe a time you had to learn something quickly.", "How would your teammates describe working with you?", "What is a weakness you are actively improving?"];
+      // Never repeat a question already asked (skip-all used to cycle
+      // a 3-question bank and repeat Q2 at Q5).
+      const asked = new Set(turns.map((turn) => String(turn.question || "").trim().toLowerCase()));
+      const fresh = sequence.filter((q) => !asked.has(q.toLowerCase()));
+      const pool = fresh.length ? fresh : sequence;
+      const idx = Math.max(0, count - 1) % pool.length;
+      nextQuestion = { question: pool[idx], category: /technical|debug|system/i.test(pool[idx]) ? "technical" : "behavioral", topic: `topic_${count + 1}`, difficulty: config.difficulty, is_follow_up: false, follow_up_depth: 0, reason: "Move to a new interview topic.", evaluation_focus: ["relevance", "reasoning"] };
     }
   }
   return { evaluation, next_question: nextQuestion, complete, time_remaining_seconds: timeRemaining };
@@ -1218,3 +1224,5 @@ module.exports = handleRequest;
 handleRequest.buildAnalyzeUserPrompt = buildAnalyzeUserPrompt;
 handleRequest.buildEvaluationSystemInstruction = buildEvaluationSystemInstruction;
 handleRequest.buildBossQuestionsPrompt = buildBossQuestionsPrompt;
+handleRequest.localInterviewContinuation = localInterviewContinuation;
+handleRequest.validateInterviewConfig = validateInterviewConfig;

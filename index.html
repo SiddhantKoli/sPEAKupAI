@@ -201,9 +201,10 @@
                 <label class="interview-label" for="resumeFile">YOUR RESUME</label>
                 <label class="resume-drop" for="resumeFile">
                   <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 22H6a5 5 0 0 1 0-10 8 8 0 0 1 15-2 6 6 0 0 1 2 12h-1M16 28V15m-5 5 5-5 5 5"/></svg>
-                  <span><span id="resumeFileName">Click to upload or drag and drop</span><small>PDF, DOCX (Max 3 MB)</small></span>
+                  <span><span id="resumeFileName">Click to upload or drag and drop</span><small id="resumeFileMeta">PDF, DOCX (Max 3 MB)</small></span>
                   <input id="resumeFile" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
                 </label>
+                <button class="button ghost resume-remove" id="removeResumeFile" type="button" hidden>Remove uploaded resume</button>
                 <div class="resume-builder-toggle">
                   <span aria-hidden="true">or</span>
                   <button class="button secondary" id="buildResumeBtn" type="button">BUILD MY RESUME — NO FILE NEEDED</button>
@@ -245,7 +246,9 @@
                   <p class="ats-paywall-note" id="atsPaywallNote" role="alert" hidden>ATS-friendly PDF downloads are a paid feature. Check back soon for pricing.</p>
                 </div>
                 <label class="interview-label position-label" for="interviewPosition">POSITION YOU’RE INTERVIEWING FOR</label>
-                <div class="position-input"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 12h18m-11 0v2h4v-2"/></svg><input id="interviewPosition" type="text" placeholder="e.g. Software Engineer, Data Analyst, Frontend Developer…"></div>
+                <div class="position-input"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 12h18m-11 0v2h4v-2"/></svg><input id="interviewPosition" type="text" placeholder="e.g. Software Engineer"></div>
+                <label class="interview-label company-label" for="interviewTargetCompany">TARGET COMPANY <span>(optional)</span></label>
+                <div class="position-input company-input"><input id="interviewTargetCompany" type="text" placeholder="e.g. Acme" maxlength="120"></div>
                 <div class="interview-preferences">
                   <label>INTERVIEW TYPE<select id="interviewType"><option value="mixed">Mixed</option><option value="technical">Technical</option><option value="behavioral">Behavioral</option><option value="hr">HR</option></select></label>
                   <label>EXPERIENCE LEVEL<select id="interviewExperience"><option value="entry">Entry level</option><option value="mid" selected>Mid level</option><option value="senior">Senior</option></select></label>
@@ -293,6 +296,8 @@
               <button type="button" class="choice-chip" role="radio" aria-checked="true" data-pack="">No pack — random</button>
               <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="interview-ready">Interview Ready</button>
               <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="debate-club">Debate Club</button>
+              <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="storytelling">Storytelling</button>
+              <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="presentation">Presentation</button>
             </div>
             <p class="pack-hint" id="packHint">Choose fixed questions, or stay random.</p>
           </fieldset>
@@ -321,7 +326,8 @@
           </fieldset>
 
           <div class="round-start">
-            <button class="button primary start-btn" id="startSession" type="button" disabled>Start</button>
+            <button class="button primary start-btn" id="startSession" type="button" disabled aria-describedby="startHint">Start</button>
+            <p class="start-hint" id="startHint" role="status">Pick a difficulty, a section, and a time to enable Start.</p>
             <p class="setup-status" id="setupStatus" role="status" aria-live="polite"></p>
             <p class="setup-key-note" id="transcriptionKeyNote" role="status" hidden>Cloud scoring needs a key — local transcript preview still works.</p>
             <button class="button secondary start-without-mic" id="startWithoutMic" type="button" hidden>Continue without a mic — type your answer instead</button>
@@ -525,7 +531,7 @@
         </div>
         <p class="drills-note">Each drill uses the same recording and feedback flow as Practice.</p>
         <div class="drills-mic-fallback" id="drillsMicFallback" role="status" hidden>
-          <p>Microphone unavailable. You can complete this drill by typing your answer.</p>
+          <p id="drillsMicFallbackText">Microphone unavailable. You can complete this drill by typing your answer.</p>
           <button class="button secondary" id="drillsTypeInstead" type="button">Continue without a mic</button>
         </div>
       </section>
@@ -540,6 +546,7 @@
             <div class="pick" aria-hidden="true"></div>
           </div>
           <p class="flow-hint" id="tumblerHint">Spinning a prompt…</p>
+          <button class="button ghost flow-cancel" id="tumblerCancel" type="button">Cancel</button>
         </div>
       </section>
 
@@ -558,7 +565,8 @@
           <div class="big count" id="prepCount">10</div>
           <div class="bar" aria-hidden="true"><i id="prepBar"></i></div>
           <p class="note">Mic starts automatically when this hits zero.</p>
-          <button class="button secondary prep-skip" id="prepSkip" type="button" hidden>I'm ready — start now</button>
+          <button class="button secondary prep-skip" id="prepSkip" type="button">I'm ready — start now</button>
+          <button class="button ghost flow-cancel" id="prepCancel" type="button">Cancel round</button>
         </div>
       </section>
 
@@ -743,9 +751,10 @@
           <span class="interview-analysis-mark" aria-hidden="true">✦</span>
           <p class="kicker">Interview setup</p>
           <h1 id="interviewAnalysisTitle">Analyzing your resume</h1>
-          <p class="interview-analysis-copy">We’re reviewing your experience and tailoring your first interview question.</p>
+          <p class="interview-analysis-copy" id="interviewAnalysisCopy">We’re reviewing your experience and tailoring your first interview question.</p>
           <div class="interview-analysis-track" role="progressbar" aria-label="Analyzing your resume and preparing your first interview question" aria-valuemin="0" aria-valuemax="100"><span></span></div>
           <span class="interview-analysis-hint">This can take a few moments</span>
+          <button class="button ghost" id="cancelInterviewAnalyzing" type="button">Cancel and return to setup</button>
         </div>
       </section>
 
@@ -764,6 +773,7 @@
             <div class="room-question-meta"><span class="sr-only" id="roomQuestionNumber">QUESTION 1</span><span id="roomQuestionCategory">Introduction</span><span id="roomQuestionDifficulty">Medium</span></div>
             <h1 class="room-question" id="roomQuestion">Your first question will appear here.</h1>
             <p class="room-instruction" id="roomInstruction">Take a moment to think. Start when you’re ready.</p>
+            <p class="room-error" id="roomError" role="alert" hidden></p>
             <div class="room-recorder" id="roomRecorder">
               <div class="room-recorder-top"><span class="room-recording-label" id="roomRecordingLabel">YOUR TURN TO ANSWER</span><strong id="interviewAnswerTimer">02:00</strong></div>
               <div class="room-waveform" id="roomWaveform" role="img" aria-label="Audio level"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
@@ -792,7 +802,6 @@
               <summary>Previous answers <span id="roomTurnCount">0 turns</span></summary>
               <div id="roomTurnHistory"><p class="room-empty">Your completed answers will appear here.</p></div>
             </details>
-            <p class="room-error" id="roomError" role="alert" hidden></p>
           </section>
         </div>
         <div class="room-toast" id="roomToast" role="status" aria-live="polite"></div>
