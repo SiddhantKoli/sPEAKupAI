@@ -679,11 +679,14 @@ html[data-side="interview"] .interview-fields > .position-label { grid-column: 2
 html[data-side="interview"] .interview-fields > .resume-drop { grid-column: 1; grid-row: 2; min-height: 58px; }
 html[data-side="interview"] .interview-fields > .position-input { grid-column: 2; grid-row: 2; min-height: 58px; }
 html[data-side="interview"] .interview-fields > .resume-builder-toggle { grid-column: 1; grid-row: 3; align-self: start; margin-top: 0; }
-html[data-side="interview"] .interview-fields > .interview-preferences { grid-column: 2; grid-row: 3; margin-top: 0; }
-html[data-side="interview"] .interview-fields > .interview-start { grid-column: 2; grid-row: 4; margin-top: 0; }
-html[data-side="interview"] .interview-fields > .interview-resume { grid-column: 1; grid-row: 4; align-self: start; }
-html[data-side="interview"] .interview-fields > :is(.resume-builder-panel, .built-resume-card) { grid-column: 1 / -1; grid-row: 5; }
-html[data-side="interview"] .interview-fields > .interview-form-error { grid-column: 1 / -1; grid-row: 6; }
+html[data-side="interview"] .interview-fields > .company-label { grid-column: 2; grid-row: 3; margin-top: 0; }
+html[data-side="interview"] .interview-fields > .company-input { grid-column: 2; grid-row: 4; min-height: 44px; }
+html[data-side="interview"] .interview-fields > .interview-preferences { grid-column: 2; grid-row: 5; }
+html[data-side="interview"] .interview-fields > .resume-remove { grid-column: 1; grid-row: 4; align-self: start; }
+html[data-side="interview"] .interview-fields > :is(.resume-builder-panel, .built-resume-card) { grid-column: 1 / -1; grid-row: 6; }
+html[data-side="interview"] .interview-fields > .interview-start { grid-column: 2; grid-row: 7; margin-top: 0; }
+html[data-side="interview"] .interview-fields > .interview-resume { grid-column: 1; grid-row: 7; align-self: start; }
+html[data-side="interview"] .interview-fields > .interview-form-error { grid-column: 1 / -1; grid-row: 8; }
 html[data-side="interview"] .interview-preferences select { min-height: 38px; }
 @media (max-width: 700px) {
   html[data-side="interview"] .interview-fields { display: block; padding: 16px; }
@@ -2126,3 +2129,5 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
 .start-hint { margin: 8px 0 0; font-weight: 700; }
 .start-hint[hidden] { display: none; }
 .flow-cancel { margin-top: 12px; }
+
+.resume-remove[hidden] { display: none; }

@@ -538,6 +538,9 @@ const el = {
   atsPaywallNote: document.querySelector("#atsPaywallNote"),
   atsPrintSheet: document.querySelector("#atsPrintSheet"),
   interviewPosition: document.querySelector("#interviewPosition"),
+  interviewTargetCompany: document.querySelector("#interviewTargetCompany"),
+  removeResumeFile: document.querySelector("#removeResumeFile"),
+  resumeFileMeta: document.querySelector("#resumeFileMeta"),
   interviewType: document.querySelector("#interviewType"),
   interviewExperience: document.querySelector("#interviewExperience"),
   interviewDifficulty: document.querySelector("#interviewDifficulty"),
@@ -8240,30 +8243,62 @@ function initSplashScreen() {
 })();
 
 // Resume selection feedback for the interview setup screen.
+function resumeDropDefaultText() {
+  return window.matchMedia?.("(pointer: coarse)").matches
+    ? "Tap to upload your resume"
+    : "Click to upload or drag and drop";
+}
+function clearInterviewFormError() {
+  if (el.interviewFormError) { el.interviewFormError.hidden = true; el.interviewFormError.textContent = ""; }
+}
+function showInterviewFormError(message) {
+  if (!el.interviewFormError) return;
+  el.interviewFormError.textContent = message;
+  el.interviewFormError.hidden = false;
+  el.interviewFormError.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+function resetResumeUpload() {
+  if (el.resumeFile) el.resumeFile.value = "";
+  if (el.resumeFileName) el.resumeFileName.textContent = resumeDropDefaultText();
+  if (el.resumeFileMeta) el.resumeFileMeta.textContent = "PDF, DOCX (Max 3 MB)";
+  if (el.removeResumeFile) el.removeResumeFile.hidden = true;
+}
+async function resumeFileLooksValid(file) {
+  try {
+    const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    if (/\.pdf$/i.test(file.name)) return String.fromCharCode(...head) === "%PDF";
+    if (/\.docx$/i.test(file.name)) return head[0] === 0x50 && head[1] === 0x4b;
+  } catch { return false; }
+  return false;
+}
 (function initInterviewResumeUpload() {
   const input = document.getElementById("resumeFile");
   const name = document.getElementById("resumeFileName");
   const drop = document.querySelector(".resume-drop");
   if (!input || !name || !drop) return;
+  name.textContent = resumeDropDefaultText();
 
-  function showFile(file) {
+  async function showFile(file) {
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) {
-      window.alert("Please choose a resume no larger than 3 MB so it can be uploaded reliably.");
-      input.value = "";
+    const reject = (message) => { resetResumeUpload(); showInterviewFormError(message); };
+    if (file.size > 3 * 1024 * 1024) return reject("Please choose a resume no larger than 3 MB so it can be uploaded reliably.");
+    if (!/\.(pdf|docx)$/i.test(file.name)) return reject("Please choose a PDF or DOCX resume.");
+    if (!(await resumeFileLooksValid(file))) return reject(`"${file.name}" doesn't look like a real ${/\.pdf$/i.test(file.name) ? "PDF" : "DOCX"} file. Choose the original resume file and try again.`);
+    if (loadBuiltResume() && !window.confirm("Use this uploaded resume instead of your built resume? The built resume will be cleared.")) {
+      resetResumeUpload();
       return;
     }
-    if (!/\.(pdf|docx)$/i.test(file.name)) {
-      window.alert("Please choose a PDF or DOCX resume.");
-      input.value = "";
-      return;
-    }
-    // An uploaded resume replaces a built one as the active resume.
     clearBuiltResume();
+    clearInterviewFormError();
     name.textContent = file.name;
+    if (el.resumeFileMeta) el.resumeFileMeta.textContent = `${(file.size / 1024).toFixed(0)} KB · ready — tap the box to replace it`;
+    if (el.removeResumeFile) el.removeResumeFile.hidden = false;
   }
 
   input.addEventListener("change", () => showFile(input.files?.[0]));
+  el.removeResumeFile?.addEventListener("click", () => { resetResumeUpload(); clearInterviewFormError(); });
+  el.interviewPosition?.addEventListener("input", clearInterviewFormError);
+  el.interviewTargetCompany?.addEventListener("input", clearInterviewFormError);
   ["dragenter", "dragover"].forEach((type) => drop.addEventListener(type, (event) => {
     event.preventDefault();
     drop.classList.add("is-dragging");
@@ -8278,7 +8313,6 @@ function initSplashScreen() {
     try { input.files = event.dataTransfer.files; } catch (error) { /* name feedback still works */ }
     showFile(file);
   });
-
   el.startInterview?.addEventListener("click", startInterviewSession);
   document.getElementById("startAnswer")?.addEventListener("click", beginInterviewAnswer);
   el.probeChipDismiss?.addEventListener("click", () => { cancelProbeSpeech(); hideProbeChip(); });
@@ -8409,6 +8443,7 @@ function renderBuiltResumeCard() {
 }
 
 function openResumeBuilder() {
+  clearInterviewFormError();
   fillBuilderForm(loadBuiltResume());
   if (el.builderFormError) el.builderFormError.hidden = true;
   if (el.resumeBuilderPanel) el.resumeBuilderPanel.hidden = false;
@@ -8432,11 +8467,11 @@ function useBuiltResume() {
   if (!data.name) return fail("Enter your full name.");
   if (!data.targetRole) return fail("Enter the role you’re interviewing for.");
   if (!data.skills.length) return fail("Add at least one key skill, separated by commas.");
+  if (el.resumeFile?.files?.[0] && !window.confirm("Use this built resume instead of the uploaded file? The upload will be removed.")) return;
   data.summary = buildResumeSummary(data);
   saveBuiltResume(data);
-  // A built resume replaces an uploaded file as the active resume.
-  if (el.resumeFile) el.resumeFile.value = "";
-  if (el.resumeFileName) el.resumeFileName.textContent = "Click to upload or drag and drop";
+  resetResumeUpload();
+  clearInterviewFormError();
   // Carry the builder's role and level into the interview setup.
   if (el.interviewPosition && !el.interviewPosition.value.trim()) el.interviewPosition.value = data.targetRole;
   if (el.interviewExperience) el.interviewExperience.value = BUILDER_EXPERIENCE_TO_INTERVIEW[data.experience] || "mid";
@@ -8487,8 +8522,8 @@ function printAtsResume() {
   el.editBuiltResume?.addEventListener("click", openResumeBuilder);
   el.clearBuiltResume?.addEventListener("click", () => {
     clearBuiltResume();
-    if (el.resumeFile) el.resumeFile.value = "";
-    if (el.resumeFileName) el.resumeFileName.textContent = "Click to upload or drag and drop";
+    resetResumeUpload();
+    clearInterviewFormError();
   });
   el.downloadAtsPdf?.addEventListener("click", printAtsResume);
   renderBuiltResumeCard();
@@ -8818,11 +8853,8 @@ async function startInterviewSession() {
   const file = el.resumeFile?.files?.[0];
   const built = file ? null : loadBuiltResume();
   const position = el.interviewPosition?.value.trim();
-  const fail = (message) => {
-    el.interviewFormError.textContent = message;
-    el.interviewFormError.hidden = false;
-  };
-  el.interviewFormError.hidden = true;
+  const fail = (message) => showInterviewFormError(message);
+  clearInterviewFormError();
   if (!file && !built) return fail("Upload a PDF or DOCX resume, or build one, to personalize your interview.");
   if (file) {
     if (file.size > 3 * 1024 * 1024) return fail("Your resume must be 3 MB or smaller so it fits the interview upload limit.");
@@ -8847,6 +8879,7 @@ async function startInterviewSession() {
       status: "ready",
       config: {
         position,
+        targetCompany: (el.interviewTargetCompany?.value || "").trim().slice(0, 120),
         type: el.interviewType.value,
         experience: el.interviewExperience.value,
         difficulty: el.interviewDifficulty.value,

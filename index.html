@@ -201,9 +201,10 @@
                 <label class="interview-label" for="resumeFile">YOUR RESUME</label>
                 <label class="resume-drop" for="resumeFile">
                   <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 22H6a5 5 0 0 1 0-10 8 8 0 0 1 15-2 6 6 0 0 1 2 12h-1M16 28V15m-5 5 5-5 5 5"/></svg>
-                  <span><span id="resumeFileName">Click to upload or drag and drop</span><small>PDF, DOCX (Max 3 MB)</small></span>
+                  <span><span id="resumeFileName">Click to upload or drag and drop</span><small id="resumeFileMeta">PDF, DOCX (Max 3 MB)</small></span>
                   <input id="resumeFile" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
                 </label>
+                <button class="button ghost resume-remove" id="removeResumeFile" type="button" hidden>Remove uploaded resume</button>
                 <div class="resume-builder-toggle">
                   <span aria-hidden="true">or</span>
                   <button class="button secondary" id="buildResumeBtn" type="button">BUILD MY RESUME — NO FILE NEEDED</button>
@@ -245,7 +246,9 @@
                   <p class="ats-paywall-note" id="atsPaywallNote" role="alert" hidden>ATS-friendly PDF downloads are a paid feature. Check back soon for pricing.</p>
                 </div>
                 <label class="interview-label position-label" for="interviewPosition">POSITION YOU’RE INTERVIEWING FOR</label>
-                <div class="position-input"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 12h18m-11 0v2h4v-2"/></svg><input id="interviewPosition" type="text" placeholder="e.g. Software Engineer, Data Analyst, Frontend Developer…"></div>
+                <div class="position-input"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 12h18m-11 0v2h4v-2"/></svg><input id="interviewPosition" type="text" placeholder="e.g. Software Engineer"></div>
+                <label class="interview-label company-label" for="interviewTargetCompany">TARGET COMPANY <span>(optional)</span></label>
+                <div class="position-input company-input"><input id="interviewTargetCompany" type="text" placeholder="e.g. Acme" maxlength="120"></div>
                 <div class="interview-preferences">
                   <label>INTERVIEW TYPE<select id="interviewType"><option value="mixed">Mixed</option><option value="technical">Technical</option><option value="behavioral">Behavioral</option><option value="hr">HR</option></select></label>
                   <label>EXPERIENCE LEVEL<select id="interviewExperience"><option value="entry">Entry level</option><option value="mid" selected>Mid level</option><option value="senior">Senior</option></select></label>

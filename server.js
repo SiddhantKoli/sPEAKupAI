@@ -457,6 +457,7 @@ function validateInterviewConfig(config) {
   if (![10, 20, 30].includes(durationMinutes)) throw new Error("Choose an interview length of 10, 20, or 30 minutes.");
   return {
     position,
+    targetCompany: String(config.targetCompany || "").trim().slice(0, 120),
     type: ["mixed", "technical", "behavioral", "hr"].includes(config.type) ? config.type : "mixed",
     experience: ["entry", "mid", "senior"].includes(config.experience) ? config.experience : "mid",
     difficulty: ["Easy", "Medium", "Hard", "Expert"].includes(config.difficulty) ? config.difficulty : "Medium",
@@ -522,7 +523,7 @@ function localOpeningQuestion(config, resumeText) {
     ? `Your resume mentions ${skill}. Could you describe a project where you used it and the impact of your work?`
     : config.type === "technical"
       ? `What technical problem have you solved that best demonstrates your fit for the ${config.position} role?`
-      : `Could you introduce yourself and explain how your experience prepares you for the ${config.position} role?`;
+      : `Could you introduce yourself and explain how your experience prepares you for the ${config.position} role${config.targetCompany ? ` at ${config.targetCompany}` : ""}?`;
   return { question, category: skill ? "technical" : "introduction", topic: skill ? `resume_skill_${skill}` : "background", difficulty: config.difficulty, is_follow_up: false, follow_up_depth: 0, reason: "Open the interview with role and resume context.", evaluation_focus: ["relevance", "clarity"] };
 }
 

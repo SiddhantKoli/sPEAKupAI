@@ -72,3 +72,12 @@ test("typed timer counts down and expires", () => {
   assert.match(app, /Time is up/);
   assert.doesNotMatch(app, /fraction = state\.typedOnly \? 0/);
 });
+
+test("interview setup: stale error cleared, upload removable/validated, target company", () => {
+  assert.match(app, /clearInterviewFormError\(\);\s*\n\}/);
+  assert.match(html, /id="removeResumeFile"/);
+  assert.match(html, /id="interviewTargetCompany"/);
+  assert.match(app, /resumeFileLooksValid/);
+  assert.match(app, /instead of your built resume/);
+  assert.doesNotMatch(app, /window\.alert\(/);
+});
