@@ -741,17 +741,22 @@ function createBackgroundMusicController() {
     const savedTrackId = localStorage.getItem(MUSIC_TRACK_KEY);
     if (BACKGROUND_MUSIC_TRACKS.some((track) => track.id === savedTrackId)) selectedTrackId = savedTrackId;
   } catch { /* Use the default soundtrack if storage is unavailable. */ }
-  const audio = new Audio(BACKGROUND_MUSIC_TRACKS.find((track) => track.id === selectedTrackId).src);
+  // No src and no preload until the user explicitly turns music on: a
+  // preloaded looping media element is what made phones treat SpeakUp as
+  // a music app with lock-screen playback.
+  const audio = new Audio();
   audio.loop = true;
-  audio.preload = "auto";
+  audio.preload = "none";
   audio.volume = 0;
+  let loadedTrackId = null;
+  audio.addEventListener("pause", clearMediaSession);
   let audioContext = null;
   let gainNode = null;
   let currentVolume = 0;
   const buttons = [...document.querySelectorAll("#backgroundMusicToggle")];
   const targetVolume = 0.28;
   const fadeDuration = 650;
-  let enabled = true;
+  let enabled = false;
   let websiteActive = false;
   let activePage = "auth";
   let primerActive = false;
@@ -759,7 +764,7 @@ function createBackgroundMusicController() {
   let playPromise = null;
   let pendingTrackSwitch = false;
   const blockers = new Set();
-  try { enabled = localStorage.getItem(MUSIC_ENABLED_KEY) !== "false"; } catch { /* Use the default-on preference if storage is unavailable. */ }
+  try { enabled = localStorage.getItem(MUSIC_ENABLED_KEY) === "true"; } catch { /* Music stays off unless explicitly enabled. */ }
 
   function prepareAudioOutput() {
     if (gainNode) return;
@@ -786,9 +791,30 @@ function createBackgroundMusicController() {
   }
 
   function startPlayback() {
+    setAudioSessionType("ambient");
+    clearMediaSession();
+    if (loadedTrackId !== selectedTrackId) {
+      const track = BACKGROUND_MUSIC_TRACKS.find((item) => item.id === selectedTrackId) || BACKGROUND_MUSIC_TRACKS[0];
+      audio.src = track.src;
+      loadedTrackId = selectedTrackId;
+    }
     prepareAudioOutput();
     if (audioContext?.state === "suspended") audioContext.resume().catch(() => {});
     return audio.play();
+  }
+
+  function pauseAudioElement() {
+    audio.pause();
+    clearMediaSession();
+    if (audioContext?.state === "running") audioContext.suspend().catch(() => {});
+  }
+
+  function hardPauseForBackground() {
+    if (fadeFrame) cancelAnimationFrame(fadeFrame);
+    fadeFrame = 0;
+    setVolume(0);
+    pauseAudioElement();
+    closeTrackMenu();
   }
 
   function syncButton() {
@@ -809,13 +835,16 @@ function createBackgroundMusicController() {
   }
 
   function shouldPlay() {
-    return websiteActive && activePage === "setup" && enabled && blockers.size === 0;
+    return websiteActive && activePage === "setup" && enabled && blockers.size === 0
+      && document.visibilityState !== "hidden";
   }
 
   function loadSelectedTrack() {
-    const track = BACKGROUND_MUSIC_TRACKS.find((item) => item.id === selectedTrackId) || BACKGROUND_MUSIC_TRACKS[0];
-    audio.pause();
-    audio.src = track.src;
+    // Unload instead of loading the next track; startPlayback() sets the
+    // src only when music is actually allowed to play.
+    pauseAudioElement();
+    loadedTrackId = null;
+    audio.removeAttribute("src");
     audio.load();
     pendingTrackSwitch = false;
     reconcile();
@@ -836,7 +865,7 @@ function createBackgroundMusicController() {
       }
       fadeFrame = 0;
       setVolume(target);
-      if (pauseAtZero && target === 0 && !shouldPlay()) audio.pause();
+      if (pauseAtZero && target === 0 && !shouldPlay()) pauseAudioElement();
       if (target === 0 && currentVolume === 0 && onSilent) onSilent();
     };
     fadeFrame = requestAnimationFrame(step);
@@ -850,6 +879,7 @@ function createBackgroundMusicController() {
     }
     if (!shouldPlay()) {
       if (!audio.paused) fadeTo(0, true);
+      else clearMediaSession();
       return;
     }
     if (!audio.paused) {
@@ -953,6 +983,14 @@ function createBackgroundMusicController() {
   }));
   syncButton();
 
+  // Music must never keep playing in the background or on the lock screen.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") hardPauseForBackground();
+    else reconcile();
+  });
+  window.addEventListener("pagehide", hardPauseForBackground);
+  window.addEventListener("pageshow", () => { if (document.visibilityState !== "hidden") reconcile(); });
+
   return {
     enter() {
       websiteActive = true;
@@ -972,18 +1010,16 @@ function createBackgroundMusicController() {
       reconcile();
     },
     primeFromGesture() {
+      // Never run the track silently to bank autoplay permission: a running
+      // media element claims audio focus and shows lock-screen controls.
+      // If autoplay is blocked after login, the music toggle retries it.
       if (!enabled || websiteActive || primerActive) return;
       primerActive = true;
-      setVolume(0);
-      playPromise = startPlayback();
-      // Keep the track running silently while authentication resolves. Pausing here
-      // discards the click's autoplay permission before the user enters the site.
-      playPromise?.catch(() => {}).finally(() => { playPromise = null; });
+      setAudioSessionType("ambient");
+      clearMediaSession();
     },
     cancelPrimer() {
-      if (!primerActive || websiteActive) return;
       primerActive = false;
-      fadeTo(0, true);
     },
     pauseFor(reason) {
       blockers.add(reason);
