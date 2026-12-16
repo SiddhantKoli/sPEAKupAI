@@ -47,9 +47,11 @@ test("payload: firebase/coach lazy, scripts deferred, one logo, music preload no
   assert.doesNotMatch(html, /rel="icon"[^>]*speakup-logo/);
   assert.match(app, /function ensureFirebase\(\)/);
   assert.match(app, /function ensureCoach\(\)/);
-  // audio-focus fix verified: no src/preload until enabled on setup page
+  // audio-focus fix verified: no src/preload until enabled on an allowed
+  // browsing page (growth stream widened music beyond setup; flow/auth silent)
   assert.match(app, /audio\.preload = "none"/);
-  assert.match(app, /activePage === "setup" && enabled/);
+  assert.match(app, /MUSIC_PAGES\.has\(activePage\)/);
+  assert.match(app, /musicAllowedHere\(\) && enabled/);
   assert.doesNotMatch(read("vercel.json"), /"logo\.png"/);
 });
 
