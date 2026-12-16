@@ -150,13 +150,23 @@
     return { overlap, reading: overlap >= 0.72 };
   }
 
+  // Pace vs the slide budget. "Ahead" only once you have actually
+  // reached a later slide early — comparing elapsed time to the END
+  // of the current slide labelled everyone "Ahead" seconds in.
+  // "Behind" once you overrun the current slide's budget + tolerance.
   function paceState(elapsedSec, targetSec, slideIndex, slideCount) {
-    if (!targetSec || !slideCount) return { state: "on", label: "On pace" };
-    const expected = (targetSec / slideCount) * (slideIndex + 1);
-    const drift = elapsedSec - expected;
-    if (drift > targetSec * 0.12) return { state: "behind", label: "Behind pace", drift: Math.round(drift) };
-    if (drift < -targetSec * 0.12) return { state: "ahead", label: "Ahead of pace", drift: Math.round(drift) };
-    return { state: "on", label: "On pace", drift: Math.round(drift) };
+    if (!targetSec || !slideCount) return { state: "on", label: "On pace", drift: 0 };
+    const perSlide = targetSec / slideCount;
+    const tolerance = Math.max(10, targetSec * 0.12);
+    const slideStart = perSlide * slideIndex;
+    const slideEnd = perSlide * (slideIndex + 1);
+    if (elapsedSec > slideEnd + tolerance) {
+      return { state: "behind", label: "Behind pace", drift: Math.round(elapsedSec - slideEnd) };
+    }
+    if (slideIndex > 0 && elapsedSec < slideStart - tolerance) {
+      return { state: "ahead", label: "Ahead of pace", drift: Math.round(elapsedSec - slideStart) };
+    }
+    return { state: "on", label: "On pace", drift: Math.round(elapsedSec - slideStart) };
   }
 
   const clamp10 = (n) => Math.max(1, Math.min(10, Math.round(n * 10) / 10));

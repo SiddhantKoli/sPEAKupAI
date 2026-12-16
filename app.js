@@ -1221,6 +1221,7 @@ function renderPresSlide() {
     el.presLiveNotes.hidden = !round.notesVisible || !notes;
     el.presLiveNotes.textContent = notes ? `Notes: ${notes}` : "";
   }
+  if (el.presPace) el.presPace.hidden = state.typedOnly || round.path !== "slides" || slides.length <= 1;
   if (el.presPrev) el.presPrev.disabled = round.slideIndex <= 0;
   if (el.presNext) el.presNext.disabled = !isSlides || round.slideIndex >= slides.length - 1;
 }
@@ -1246,9 +1247,16 @@ function updatePresLive() {
   if (el.presSlideTime) el.presSlideTime.textContent = `Slide ${formatTime(slideElapsed)}`;
   const slides = presSlides();
   if (el.presPace && pres) {
-    const pace = pres.paceState(elapsed, state.challenge.duration, round.slideIndex, Math.max(slides.length, 4));
-    el.presPace.textContent = pace.label;
-    el.presPace.className = `pres-pace ${pace.state === "on" ? "" : pace.state}`;
+    // Pace is a speaking signal: typed rounds have no speaking pace
+    // and practice topics have no slides to budget against (the phase
+    // bar shows progress there), so the chip would be fake in both.
+    const showPace = !state.typedOnly && round.path === "slides" && slides.length > 1;
+    el.presPace.hidden = !showPace;
+    if (showPace) {
+      const pace = pres.paceState(elapsed, state.challenge.duration, round.slideIndex, slides.length);
+      el.presPace.textContent = pace.label;
+      el.presPace.className = `pres-pace ${pace.state === "on" ? "" : pace.state}`;
+    }
   }
   if (round.path === "topics") {
     const fraction = Math.min(1, elapsed / Math.max(state.challenge.duration, 1));

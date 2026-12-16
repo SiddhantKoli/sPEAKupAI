@@ -62,6 +62,11 @@ test("pace state ahead behind on", () => {
   assert.equal(P.paceState(200, 300, 0, 5).state, "behind");
   assert.equal(P.paceState(10, 300, 3, 5).state, "ahead");
   assert.equal(P.paceState(120, 300, 1, 5).state, "on");
+  // Regression: never "Ahead" seconds into the first slide.
+  assert.equal(P.paceState(2, 300, 0, 5).state, "on");
+  assert.equal(P.paceState(50, 300, 0, 5).state, "on");
+  assert.equal(P.paceState(70, 300, 2, 5).state, "ahead");
+  assert.equal(P.paceState(100, 300, 2, 5).state, "on");
 });
 
 test("pptx xml text extraction", () => {
