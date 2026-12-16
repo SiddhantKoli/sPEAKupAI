@@ -106,3 +106,9 @@ test("manifest, favicon, robots, cache headers", () => {
   assert.match(vercel, /stale-while-revalidate/);
   assert.match(read("server.js"), /stale-while-revalidate/);
 });
+
+test("SW first install does not reload; returning guest enters immediately", () => {
+  const app = read("app.js");
+  assert.match(app, /hadController/);
+  assert.match(app, /else setTimeout\(\(\) => \{ if \(!initialEntryResolved\) enterWebsite\("home"\); \}, 0\)/);
+});

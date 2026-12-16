@@ -7422,6 +7422,7 @@ function ensureCoach() {
   let cloudMarker = false;
   try { cloudMarker = Boolean(localStorage.getItem("speakup-cloud-user-v1")); } catch { cloudMarker = false; }
   if (!guestAccessGranted || cloudMarker) ensureFirebase().catch(() => { /* gate/guest handled by load-error listener */ });
+  else setTimeout(() => { if (!initialEntryResolved) enterWebsite("home"); }, 0);
 })();
 let entryIntroStarted = false;
 function markLoginAttempt() { explicitLoginPending = true; backgroundMusic.primeFromGesture(); }
@@ -9610,8 +9611,9 @@ window.addEventListener("beforeunload", (event) => {
           });
         });
         var reloading = false;
+        var hadController = Boolean(navigator.serviceWorker.controller);
         navigator.serviceWorker.addEventListener("controllerchange", function () {
-          if (reloading) return;
+          if (reloading || !hadController) return; // first install claim: no reload
           reloading = true;
           window.location.reload();
         });
