@@ -707,6 +707,7 @@ const el = {
   streakNudgeDismiss: document.querySelector("#streakNudgeDismiss"),
   themeToggle: document.querySelector("#themeToggle"),
   exportPdf: document.querySelector("#exportPdf"),
+  exportPng: document.querySelector("#exportPng"),
   printSheet: document.querySelector("#printSheet"),
   practiceAgain: document.querySelector("#practiceAgain"),
   viewHistory: document.querySelector("#viewHistory"),
@@ -2609,17 +2610,15 @@ function renderPresNotes() {
 }
 
 async function parsePresPdf(file) {
-  // pdf.js loads on demand from CDN only when a PDF is uploaded;
-  // the rest of the app stays offline-capable.
+  // pdf.js is self-hosted (vendor/, v4.2.67) and loads on demand only
+  // when a PDF is uploaded; no CDN, works offline after first use.
   if (!window.pdfjsLib) {
-    await new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
-      script.onload = resolve; script.onerror = () => reject(new Error("PDF engine couldn't load — check connection, or export slides as images."));
-      document.head.appendChild(script);
-    });
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    try {
+      window.pdfjsLib = await import("./vendor/pdf.min.mjs");
+    } catch {
+      throw new Error("PDF engine couldn't load — export slides as images instead.");
+    }
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.min.mjs";
   }
   const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
   const slides = [];
@@ -6144,6 +6143,74 @@ async function printReport(result) {
   catch (error) { cleanup(); throw error; }
 }
 
+// Real PNG export: a canvas-drawn report card (no extra dependency).
+// The old "Download report" button only opened the print dialog.
+function downloadReportPng(result) {
+  const W = 1200, H = 800;
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  const ink = "#141b2b", paper = "#fff8e6", yellow = "#ffe600", red = "#e62e50";
+  ctx.fillStyle = paper; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = yellow; ctx.fillRect(0, 0, W, 150);
+  ctx.strokeStyle = ink; ctx.lineWidth = 8; ctx.strokeRect(4, 4, W - 8, H - 8);
+  ctx.beginPath(); ctx.moveTo(0, 150); ctx.lineTo(W, 150); ctx.stroke();
+  ctx.fillStyle = ink;
+  ctx.font = "900 44px system-ui, sans-serif";
+  ctx.fillText("SpeakUp AI — Speech Report", 48, 72);
+  ctx.font = "700 26px system-ui, sans-serif";
+  const title = String(result.interview?.config?.position || result.challenge?.text || "Speech report");
+  const wrap = (text, x, y, maxWidth, lineHeight, maxLines) => {
+    const words = String(text).split(/\s+/); let line = "", lines = 0;
+    for (const word of words) {
+      const test = line ? `${line} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        ctx.fillText(line, x, y); y += lineHeight; lines += 1; line = word;
+        if (lines >= maxLines) return y;
+      } else line = test;
+    }
+    if (line) { ctx.fillText(line, x, y); y += lineHeight; }
+    return y;
+  };
+  wrap(title, 48, 118, W - 96, 32, 1);
+  const hasScore = Number.isFinite(result.overall) && result.overall > 0;
+  ctx.fillStyle = red; ctx.font = "900 150px system-ui, sans-serif";
+  ctx.fillText(hasScore ? result.overall.toFixed(1) : "—", 48, 360);
+  ctx.fillStyle = ink; ctx.font = "800 34px system-ui, sans-serif";
+  ctx.fillText("/ 10 overall", 48, 410);
+  const m = result.metrics || {};
+  ctx.font = "700 28px system-ui, sans-serif";
+  const metricBits = [
+    Number.isFinite(m.words) ? `${m.words} words` : null,
+    Number.isFinite(m.wpm) && m.wpm != null ? `${m.wpm} WPM` : null,
+    Number.isFinite(m.fillerCount) && m.fillerCount != null ? `${m.fillerCount} fillers` : null
+  ].filter(Boolean).join("  ·  ");
+  if (metricBits) ctx.fillText(metricBits, 48, 470);
+  let y = 210;
+  ctx.font = "800 28px system-ui, sans-serif";
+  Object.entries(result.scores || {})
+    .filter(([key, value]) => SCORE_LABELS[key] && Number.isFinite(Number(value)))
+    .slice(0, 6)
+    .forEach(([key, value]) => {
+      ctx.fillStyle = ink;
+      ctx.fillText(labelFor(key), 560, y);
+      ctx.strokeRect(560, y + 12, 420, 22);
+      ctx.fillStyle = yellow;
+      ctx.fillRect(564, y + 16, Math.max(0, Math.min(10, Number(value))) / 10 * 412, 14);
+      ctx.fillStyle = ink;
+      ctx.fillText(Number(value).toFixed(1), 1000, y + 30);
+      y += 64;
+    });
+  ctx.font = "700 26px system-ui, sans-serif";
+  const strength = (result.strengths || [])[0];
+  if (strength) { ctx.fillText("Strength:", 48, 560); wrap(strength, 48, 600, W - 96, 34, 2); }
+  ctx.font = "600 22px system-ui, sans-serif";
+  ctx.fillText(new Date(result.date || Date.now()).toLocaleDateString(), 48, H - 40);
+  canvas.toBlob((blob) => {
+    if (blob) downloadBlob(blob, `speakup-report-${localDayKey(new Date())}.png`);
+  }, "image/png");
+}
+
 function buildPrintMarkup(result) {
   const hasSpeech = hasUsableResultSpeech(result);
   const strengths = hasSpeech && Array.isArray(result.strengths) ? result.strengths.slice(0, 4) : [];
@@ -7086,7 +7153,9 @@ function updateCoach(result) {
 
 // History export (CSV / JSON). Reuses state.history as-is — the same merged
 // 25-session set the app keeps — and the existing downloadBlob helper.
-const HISTORY_EXPORT_SCORE_KEYS = ["content", "relevance", "coherence", "vocabulary", "fluency", "structure", "argument", "accuracy", "depth", "reasoning", "clarity"];
+// All rubric keys, incl. story (hook/arc/detail/payoff) and presentation
+// (slideFlow/timing/takeaway) — those scores used to vanish from exports.
+const HISTORY_EXPORT_SCORE_KEYS = [...KNOWN_SCORE_KEYS];
 
 const HISTORY_CSV_COLUMNS = [
   "date", "mode", "type", "prompt", "difficulty", "duration_seconds",
@@ -7120,7 +7189,11 @@ function historyExportSession(session) {
 
 function csvCell(value) {
   if (value == null) return "";
-  const text = String(value);
+  let text = String(value);
+  // Formula injection: a prompt/transcript starting with = + - @ (or tab/CR)
+  // would execute as a spreadsheet formula. Neutralize text cells only;
+  // real numbers (scores) stay numeric.
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -7290,8 +7363,12 @@ function getPreferredTheme() {
 function applyTheme(theme) {
   const next = theme === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", next);
-  const siteIcon = document.querySelector("#siteIcon");
-  if (siteIcon) siteIcon.href = next === "dark" ? "./speakup-logo.svg" : "./speakup-logo-on-light.svg";
+  const logoSrc = next === "dark" ? "./speakup-logo.svg" : "./speakup-logo-on-light.svg";
+  document.querySelectorAll("[data-theme-logo]").forEach((img) => {
+    if (img.getAttribute("src") !== logoSrc && img.getAttribute("href") !== logoSrc) {
+      img.setAttribute(img.tagName.toLowerCase() === "image" ? "href" : "src", logoSrc);
+    }
+  });
   try {
     localStorage.setItem(THEME_KEY, next);
   } catch {
@@ -7390,6 +7467,8 @@ function showPage(pageName) {
   // Growth charts are drawn at their card's measured size, so redraw once
   // the page is actually on screen (the boot render happens while hidden).
   if (safePage === "progress") requestAnimationFrame(renderTrends);
+  if (safePage === "profile" || safePage === "doodles") ensureCoach();
+  if (safePage === "profile") ensureFirebase().catch(() => {});
 
   // A busy START label ("Starting…") never survives a return to Setup.
   if (safePage === "setup" && el.startSession) el.startSession.textContent = "Start";
@@ -7651,7 +7730,7 @@ el.googleSignIn?.addEventListener("click", async () => {
   el.googleSignIn.disabled = true;
   markLoginAttempt();
   try {
-    if (!window.SpeakUpFirebase) throw new Error("Firebase did not load. Check your connection and local Firebase config.");
+    await ensureFirebase();
     await window.SpeakUpFirebase.signIn();
     completeExplicitLogin();
   }
@@ -7679,6 +7758,57 @@ function setGuestAccess(value) {
   } catch { /* Keep guest access for this session only. */ }
 }
 let guestAccessGranted = readGuestAccess();
+// --- Lazy heavy bundles ---------------------------------------------------
+// firebase-auth.bundle.js (1.3MB) and coach.bundle.js (388KB) used to load
+// on every visit. Firebase now loads immediately only when it can change
+// the entry decision (new visitor or a possibly signed-in user); returning
+// guests and share-link viewers skip it until they actually ask to sign in.
+// The coach/doodle bundle loads on first Profile/Doodles visit.
+let firebaseLoadPromise = null;
+function ensureFirebase() {
+  if (window.SpeakUpFirebase) return Promise.resolve(window.SpeakUpFirebase);
+  if (!firebaseLoadPromise) {
+    firebaseLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "./firebase-auth.bundle.js?v=firebase-standalone-20261020";
+      script.onload = () => window.SpeakUpFirebase
+        ? resolve(window.SpeakUpFirebase)
+        : reject(new Error("Sign-in couldn’t load. Check your connection and try again."));
+      script.onerror = () => {
+        firebaseLoadPromise = null;
+        const error = new Error("Sign-in couldn’t load. Check your connection and try again.");
+        window.dispatchEvent(new CustomEvent("speakup:firebase-load-error", { detail: { error } }));
+        reject(error);
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return firebaseLoadPromise;
+}
+let coachLoadPromise = null;
+function ensureCoach() {
+  if (window.SpeakUpCoach) return Promise.resolve(window.SpeakUpCoach);
+  if (!coachLoadPromise) {
+    coachLoadPromise = new Promise((resolve) => {
+      const script = document.createElement("script");
+      script.src = "./coach/coach.bundle.js?v=curated-doodles-20261028";
+      script.onload = () => {
+        try { window.SpeakUpCoach?.setConfig(state.profile.mascot); } catch { /* preview only */ }
+        resolve(window.SpeakUpCoach || null);
+      };
+      script.onerror = () => { coachLoadPromise = null; resolve(null); };
+      document.head.appendChild(script);
+    });
+  }
+  return coachLoadPromise;
+}
+(function maybeLoadFirebaseAtBoot() {
+  if (location.hash.startsWith("#share=")) return;
+  let cloudMarker = false;
+  try { cloudMarker = Boolean(localStorage.getItem("speakup-cloud-user-v1")); } catch { cloudMarker = false; }
+  if (!guestAccessGranted || cloudMarker) ensureFirebase().catch(() => { /* gate/guest handled by load-error listener */ });
+  else setTimeout(() => { if (!initialEntryResolved) enterWebsite("home"); }, 0);
+})();
 let entryIntroStarted = false;
 function markLoginAttempt() { explicitLoginPending = true; backgroundMusic.primeFromGesture(); }
 function cancelLoginAttempt() { explicitLoginPending = false; backgroundMusic.cancelPrimer(); }
@@ -7760,17 +7890,17 @@ function authErrorMessage(error) {
   const messages = {
     "auth/email-already-in-use": "An account already uses this email. Try logging in instead.",
     "auth/invalid-credential": "That email or password didn’t match. Check them and try again.",
-    "auth/user-not-found": "No account was found with that email. Sign up to get started.",
+    "auth/user-not-found": "That email or password didn’t match. Check them and try again, or sign up.",
     "auth/invalid-email": "That email address doesn’t look valid. Check it and try again.",
     "auth/weak-password": "Choose a stronger password with at least 8 characters.",
-    "auth/operation-not-allowed": "This sign-in method isn’t enabled in Firebase yet."
+    "auth/operation-not-allowed": "This sign-in method isn’t available right now. Continue as a guest or try Google."
   };
   return messages[error.code] || error.message || "We couldn’t complete that request. Try again.";
 }
 el.authForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!el.authFeedback || !el.authEmail || !el.authPassword) return;
-  if (!window.SpeakUpFirebase) { el.authFeedback.textContent = "Firebase didn’t load. Check your connection and local Firebase config."; return; }
+  try { await ensureFirebase(); } catch { el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
   const email = el.authEmail.value.trim();
   const password = el.authPassword.value;
   if (!el.authEmail.checkValidity() || !password || (authMode === "signup" && (!el.authName.value.trim() || password.length < 8))) {
@@ -7797,7 +7927,7 @@ el.authForm?.addEventListener("submit", async (event) => {
   }
 });
 el.authGoogleSignIn?.addEventListener("click", async () => {
-  if (!window.SpeakUpFirebase) { if (el.authFeedback) el.authFeedback.textContent = "Firebase didn’t load. Check your connection and local Firebase config."; return; }
+  try { await ensureFirebase(); } catch { if (el.authFeedback) el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
   el.authGoogleSignIn.disabled = true;
   if (el.authFeedback) el.authFeedback.textContent = "Opening Google sign-in…";
   markLoginAttempt();
@@ -7809,7 +7939,7 @@ el.authGoogleSignIn?.addEventListener("click", async () => {
   finally { el.authGoogleSignIn.disabled = false; }
 });
 el.authForgotPassword?.addEventListener("click", async () => {
-  if (!window.SpeakUpFirebase) { if (el.authFeedback) el.authFeedback.textContent = "Firebase didn’t load. Check your connection and local Firebase config."; return; }
+  try { await ensureFirebase(); } catch { if (el.authFeedback) el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
   const email = el.authEmail?.value.trim();
   if (!email || !el.authEmail.checkValidity()) { if (el.authFeedback) el.authFeedback.textContent = "Enter your email above and we’ll send a reset link."; el.authEmail?.focus(); return; }
   try { await window.SpeakUpFirebase.resetPassword(email); if (el.authFeedback) el.authFeedback.textContent = "Password reset email sent. Check your inbox."; }
@@ -7957,7 +8087,8 @@ window.addEventListener("speakup:auth-state", (event) => {
     setGuestAccess(false);
   }
   if (!initialEntryResolved || document.body.classList.contains("auth-check")) {
-    if (explicitLogin) {
+    if (user) {
+      // Explicit login AND a restored signed-in session both enter.
       const requested = location.hash.replace(/^#/, "");
       const initialPage = ["auth", "login", "signup"].includes(requested) ? "home" : undefined;
       enterWebsite(initialPage || undefined);
@@ -7968,7 +8099,7 @@ window.addEventListener("speakup:auth-state", (event) => {
     }
   } else if (!user && !guestAccessGranted) {
     enterAuthGate();
-  } else if (explicitLogin && document.body.classList.contains("auth-gate")) {
+  } else if (user && document.body.classList.contains("auth-gate")) {
     enterWebsite("home");
   }
   if (explicitLogin) playEntryIntro();
@@ -8039,13 +8170,18 @@ window.addEventListener("speakup:cloud-sync-status", (event) => {
   else if (status === "failed") el.profileSaveStatus.textContent = `Cloud sync failed — will retry automatically. (${pendingCount} change${pendingCount === 1 ? "" : "s"} pending)`;
   else if (status === "synced") el.profileSaveStatus.textContent = "Cloud sync is up to date.";
 });
-window.addEventListener("speakup:firebase-load-error", (event) => {
+window.addEventListener("speakup:firebase-load-error", () => {
   if (shareViewOpen) return;
-  const error = event.detail?.error;
+  // Guests and anyone already inside stay inside: cloud sync is optional,
+  // local practice/history must keep working when Firebase fails to load.
+  if (guestAccessGranted) {
+    if (!initialEntryResolved) enterWebsite("home");
+    return;
+  }
+  if (initialEntryResolved && !document.body.classList.contains("auth-gate")) return;
   enterAuthGate();
   if (el.authFeedback) {
-    const reason = error?.code || error?.message || "Unknown module-loading error";
-    el.authFeedback.textContent = `Firebase initialization failed: ${reason}`;
+    el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest — your practice still saves on this device.";
   }
 });
 window.addEventListener("speakup:coach-change", (event) => {
@@ -8069,6 +8205,9 @@ el.themeToggle.addEventListener("click", toggleTheme);
 el.exportPdf.addEventListener("click", () => {
   if (state.activeResult) printReport(state.activeResult);
 });
+el.exportPng?.addEventListener("click", () => {
+  if (state.activeResult) downloadReportPng(state.activeResult);
+});
 el.copyShareLink?.addEventListener("click", () => copyShareLinkFor(state.activeResult, el.shareStatus));
 el.copySummary?.addEventListener("click", async () => {
   if (!state.activeResult) return;
@@ -8080,6 +8219,10 @@ el.copySummary?.addEventListener("click", async () => {
 el.copyReplyText?.addEventListener("click", () => copyPeerReply(false));
 el.copyReplyLink?.addEventListener("click", () => copyPeerReply(true));
 el.openSpeakUp?.addEventListener("click", () => {
+  // Decision: a share link alone grants nothing. Clicking "Practice
+  // yourself" is the recipient explicitly choosing guest access.
+  guestAccessGranted = true;
+  setGuestAccess(true);
   exitShareView();
   history.replaceState(null, "", "#setup");
   showPage("setup");
@@ -8106,7 +8249,7 @@ setTimeout(() => {
     } else {
       enterAuthGate();
       if (!window.SpeakUpFirebase && el.authFeedback) {
-        el.authFeedback.textContent = "Firebase didn’t load. You can continue as a guest or check your connection and local Firebase config.";
+        el.authFeedback.textContent = "Sign-in is taking a while. You can continue as a guest — your practice saves on this device.";
       }
     }
   }
@@ -9914,6 +10057,32 @@ window.addEventListener("beforeunload", (event) => {
   window.addEventListener("load", function () {
     navigator.serviceWorker
       .register("./sw.js", { scope: "./" })
+      .then(function (registration) {
+        var banner = document.getElementById("swUpdate");
+        var reloadButton = document.getElementById("swUpdateReload");
+        function offerUpdate(worker) {
+          if (!banner || !worker) return;
+          banner.hidden = false;
+          if (reloadButton) reloadButton.onclick = function () {
+            worker.postMessage({ type: "SKIP_WAITING" });
+          };
+        }
+        if (registration.waiting && navigator.serviceWorker.controller) offerUpdate(registration.waiting);
+        registration.addEventListener("updatefound", function () {
+          var worker = registration.installing;
+          if (!worker) return;
+          worker.addEventListener("statechange", function () {
+            if (worker.state === "installed" && navigator.serviceWorker.controller) offerUpdate(worker);
+          });
+        });
+        var reloading = false;
+        var hadController = Boolean(navigator.serviceWorker.controller);
+        navigator.serviceWorker.addEventListener("controllerchange", function () {
+          if (reloading || !hadController) return; // first install claim: no reload
+          reloading = true;
+          window.location.reload();
+        });
+      })
       .catch(function () {
         /* Offline support is best-effort; a failed registration must never
            break the app, so the error is swallowed silently. */

@@ -1,1 +1,50 @@
-{"background_color":"#f7f8ff","description":"SpeakUp AI — an impromptu speaking coach. Practice random prompts, get AI feedback, and run mock interviews.","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"/icons/icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"/icons/icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"192x192","src":"/icons/icon-192.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"/icons/icon-512.png","type":"image/png"}],"name":"SpeakUp AI","orientation":"portrait-primary","scope":"/","short_name":"SpeakUp","start_url":"/","theme_color":"#ffe600"}
+{
+  "name": "SpeakUp AI",
+  "short_name": "SpeakUp",
+  "id": "/",
+  "lang": "en",
+  "description": "SpeakUp AI \u2014 an impromptu speaking coach. Practice random prompts, get AI feedback, and run mock interviews.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fff8e6",
+  "theme_color": "#ffe600",
+  "categories": [
+    "education",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "/icons/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "/icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "/icons/icon-maskable-512.png",
+      "type": "image/png"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Practice",
+      "url": "/#practice"
+    },
+    {
+      "name": "Mock interview",
+      "url": "/#interview"
+    },
+    {
+      "name": "History",
+      "url": "/#history"
+    }
+  ]
+}

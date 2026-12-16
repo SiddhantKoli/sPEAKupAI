@@ -11,13 +11,16 @@ const types = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".mp3": "audio/mpeg",
   ".webp": "image/webp",
   ".txt": "text/plain; charset=utf-8",
-  ".woff2": "font/woff2"
+  ".woff2": "font/woff2",
+  ".ico": "image/x-icon",
+  ".xml": "application/xml; charset=utf-8"
 };
 
 // Explicit static-file allowlist, mirroring the @vercel/static builds in
@@ -34,14 +37,22 @@ const servableFiles = new Set([
   "firebase-auth.bundle.js",
   "styles.css",
   "comic-theme.css",
+  "auth-pwa.css",
+  "theme-init.js",
+  "vendor/pdf.min.mjs",
+  "vendor/pdf.worker.min.mjs",
+  "vendor/pdf.js-LICENSE.txt",
   "manifest.json",
   "version.json",
   "sw.js",
-  "logo.png",
   "speakup-logo.svg",
   "speakup-logo-on-light.svg",
   "icons/icon-192.png",
   "icons/icon-512.png",
+  "icons/icon-maskable-512.png",
+  "robots.txt",
+  "sitemap.xml",
+  "favicon.ico",
   "ksjsbwuil-digital-click-3-513897.mp3",
   "assets/audio/mahoujin-guru-guru-2.mp3",
   "assets/audio/soul-edge-yellow-sands.mp3",
@@ -113,12 +124,60 @@ function isCrossOriginRequest(request) {
   return false;
 }
 
+// Basic per-IP rate limit for the unauthenticated AI endpoints. In-memory
+// sliding window: on Vercel this is per serverless instance, so it blunts
+// abuse rather than enforcing a hard global quota (a shared store such as
+// Upstash/KV would be the next step if abuse actually shows up).
+// Generous by design: a real interview can make dozens of continue/probe
+// calls. Tune with RATE_LIMIT_MAX / RATE_LIMIT_WINDOW_MS if needed.
+const RATE_LIMIT_MAX = Math.max(1, Number(process.env.RATE_LIMIT_MAX) || 60);
+const RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.RATE_LIMIT_WINDOW_MS) || 10 * 60 * 1000);
+const rateLimitBuckets = new Map();
+function clientIp(request) {
+  const forwarded = String(request.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return forwarded || request.socket?.remoteAddress || "unknown";
+}
+function rateLimitExceeded(request, pathname) {
+  const now = Date.now();
+  const key = `${clientIp(request)}:${pathname}`;
+  const hits = (rateLimitBuckets.get(key) || []).filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  if (hits.length >= RATE_LIMIT_MAX) {
+    rateLimitBuckets.set(key, hits);
+    return Math.max(1, Math.ceil((hits[0] + RATE_LIMIT_WINDOW_MS - now) / 1000));
+  }
+  hits.push(now);
+  rateLimitBuckets.set(key, hits);
+  if (rateLimitBuckets.size > 5000) { // bound memory under IP churn
+    for (const [k, v] of rateLimitBuckets) if (!v.length || now - v[v.length - 1] >= RATE_LIMIT_WINDOW_MS) rateLimitBuckets.delete(k);
+  }
+  return 0;
+}
+const API_METHODS = {
+  "/api/transcribe": "POST", "/api/analyze": "POST", "/api/boss-questions": "POST",
+  "/api/status": "GET", "/api/interview/start": "POST",
+  "/api/interview/probe": "POST", "/api/interview/continue": "POST"
+};
+
 function handleRequest(request, response) {
   const pathname = new URL(request.url, `http://localhost:${port}`).pathname.replace(/\/+$/, "") || "/";
 
   if (pathname.startsWith("/api/") && isCrossOriginRequest(request)) {
     sendJson(response, 403, { error: "Cross-origin API requests are not allowed." });
     return;
+  }
+
+  if (API_METHODS[pathname] && request.method !== API_METHODS[pathname]) {
+    response.writeHead(405, { "content-type": "application/json; charset=utf-8", allow: API_METHODS[pathname] });
+    response.end(JSON.stringify({ error: "Method not allowed." }));
+    return;
+  }
+  if (API_METHODS[pathname] && pathname !== "/api/status") {
+    const retryAfter = rateLimitExceeded(request, pathname);
+    if (retryAfter) {
+      response.writeHead(429, { "content-type": "application/json; charset=utf-8", "retry-after": String(retryAfter) });
+      response.end(JSON.stringify({ error: "Too many requests. Give it a minute and try again." }));
+      return;
+    }
   }
 
   if (request.method === "POST" && pathname === "/api/transcribe") {
@@ -208,7 +267,16 @@ function handleRequest(request, response) {
     }
     response.writeHead(200, {
       "content-type": types[extension],
-      "cache-control": "no-store"
+      "cache-control": ["index.html", "sw.js", "manifest.json", "version.json"].includes(requestPath)
+        ? "no-cache"
+        : /\.(js|mjs|css)$/.test(requestPath)
+          ? "public, max-age=3600, stale-while-revalidate=86400"
+          : "public, max-age=604800, stale-while-revalidate=86400",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "strict-origin-when-cross-origin",
+      "x-frame-options": "DENY",
+      "permissions-policy": "microphone=(self), camera=(), geolocation=()",
+      "content-security-policy": "default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'"
     });
     response.end(request.method === "HEAD" ? undefined : data);
   });
@@ -711,8 +779,13 @@ function decodePdfLiteral(value) {
 
 async function readJsonRequest(request, limit) {
   const buffer = await readRequestBody(request, limit);
-  try { return JSON.parse(buffer.toString("utf8")); }
-  catch { throw new Error("Request data is invalid."); }
+  let parsed;
+  try { parsed = JSON.parse(buffer.toString("utf8")); }
+  catch { throw httpError(400, "Request data is invalid."); }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw httpError(400, "Request data is invalid.");
+  }
+  return parsed;
 }
 
 async function transcribeAudio(request, response) {
@@ -730,7 +803,7 @@ async function transcribeAudio(request, response) {
     if (!apiKey) {
       sendJson(response, 503, {
         code: "no_api_key",
-        error: "No transcription key is configured. Add GEMINI_API_KEY or OPENAI_API_KEY under the deployment's environment variables, then redeploy."
+        error: "Transcription isn’t available right now. You can type your answer instead."
       });
       return;
     }
@@ -820,8 +893,7 @@ function extensionForContentType(contentType) {
 
 async function analyzeSpeech(request, response) {
   try {
-    const bodyBuffer = await readRequestBody(request, 512 * 1024);
-    const { transcript, challenge, duration, typed } = JSON.parse(bodyBuffer.toString());
+    const { transcript, challenge, duration, typed } = await readJsonRequest(request, 512 * 1024);
 
     if (!transcript || typeof transcript !== "string") {
       sendJson(response, 400, { error: "Transcript is required for evaluation." });
@@ -846,8 +918,8 @@ async function analyzeSpeech(request, response) {
       return;
     }
 
-    sendJson(response, 400, {
-      error: "No evaluation API key is configured. Add GEMINI_API_KEY or OPENAI_API_KEY to .env, then restart the server."
+    sendJson(response, 503, {
+      error: "AI feedback isn’t available right now. Your local score still works."
     });
   } catch (error) {
     sendJson(response, error.statusCode || 500, { error: error.message || "Failed to analyze speech." });
@@ -1048,13 +1120,12 @@ function buildBossQuestionsPrompt(body) {
 
 async function bossQuestions(request, response) {
   try {
-    const bodyBuffer = await readRequestBody(request, 256 * 1024);
-    const body = JSON.parse(bodyBuffer.toString());
+    const body = await readJsonRequest(request, 256 * 1024);
     const { system, user } = buildBossQuestionsPrompt(body);
     let analysis = null; let provider = null;
     if (process.env.GEMINI_API_KEY) { analysis = await analyzeWithGemini(system, user); provider = "gemini"; }
     else if (process.env.OPENAI_API_KEY) { analysis = await analyzeWithOpenAI(system, user); provider = "openai"; }
-    else { sendJson(response, 400, { error: "No evaluation API key configured." }); return; }
+    else { sendJson(response, 503, { error: "Boss questions aren’t available right now." }); return; }
     const questions = (Array.isArray(analysis?.questions) ? analysis.questions : [])
       .filter((q) => q && typeof q.question === "string").slice(0, 5)
       .map((q) => ({ question: q.question.slice(0, 500), slide: Number(q.slide) || 1, source: provider }));

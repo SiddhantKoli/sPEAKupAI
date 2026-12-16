@@ -54,10 +54,6 @@
       "use": "@vercel/static"
     },
     {
-      "src": "logo.png",
-      "use": "@vercel/static"
-    },
-    {
       "src": "speakup-logo.svg",
       "use": "@vercel/static"
     },
@@ -172,6 +168,42 @@
     {
       "src": "assets/boss/CREDITS.txt",
       "use": "@vercel/static"
+    },
+    {
+      "src": "auth-pwa.css",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "theme-init.js",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "vendor/pdf.min.mjs",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "vendor/pdf.worker.min.mjs",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "vendor/pdf.js-LICENSE.txt",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "robots.txt",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "sitemap.xml",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "favicon.ico",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "use": "@vercel/static"
     }
   ],
   "routes": [
@@ -181,7 +213,29 @@
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "strict-origin-when-cross-origin",
         "X-Frame-Options": "DENY",
-        "Permissions-Policy": "microphone=(self), camera=(), geolocation=()"
+        "Permissions-Policy": "microphone=(self), camera=(), geolocation=()",
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com; frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/(sw\\.js|index\\.html|manifest\\.json|version\\.json)$",
+      "headers": {
+        "Cache-Control": "no-cache"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/(assets|icons|vendor)/(.*)$",
+      "headers": {
+        "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/(.*\\.(?:js|mjs|css))$",
+      "headers": {
+        "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400"
       },
       "continue": true
     },
@@ -191,6 +245,14 @@
     },
     {
       "src": "^/api/analyze$",
+      "dest": "server.js"
+    },
+    {
+      "src": "^/api/boss-questions$",
+      "dest": "server.js"
+    },
+    {
+      "src": "^/api/status$",
       "dest": "server.js"
     },
     {
