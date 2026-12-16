@@ -9259,7 +9259,7 @@ window.addEventListener("beforeunload", (event) => {
 // The original button sample plays in both themes on every screen.
 // ==========================================
 (function initHomeScreenButtonClickSound() {
-  prepareButtonClickPlayers();
+  // No preloading on page load; the sample decodes on the first click.
   document.addEventListener(
     "click",
     (event) => {
