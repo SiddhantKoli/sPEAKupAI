@@ -2258,7 +2258,7 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   .pres-home:has(.pres-notes:not([hidden])) .pres-drop span { display: none; }
 }
 @media (max-width: 700px) {
-  .boss-vs { top: 7.5%; font-size: 1.8rem; }
+  .boss-vs { top: 3%; font-size: 1.8rem; }
   .boss-transcript { width: 54%; font-size: .85rem; }
   .char-head h2 { line-height: 1; }
   .char-head { margin-bottom: 2px; }
