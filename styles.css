@@ -243,16 +243,21 @@ html[data-theme="dark"] .logo-on-dark {
   right: clamp(14px, 2vw, 24px);
   bottom: clamp(14px, 2vw, 24px);
   z-index: 55;
-  display: grid;
-  width: 50px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 50px;
   height: 50px;
-  padding: 0;
+  padding: 0 14px;
   place-items: center;
   color: var(--ink);
   background: var(--paper);
   border: 2px solid var(--ink);
-  border-radius: 50%;
+  border-radius: 999px;
   box-shadow: 3px 3px 0 var(--ink);
+  font: 900 .78rem Inter, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .06em;
   transition: transform .16s ease, box-shadow .16s ease, background-color .16s ease;
 }
 
@@ -266,7 +271,7 @@ body.auth-gate .music-toggle { display: none !important; }
 .music-icon-off { display: none; }
 .music-toggle[aria-pressed="false"] .music-icon-on { display: none; }
 .music-toggle[aria-pressed="false"] .music-icon-off { display: block; }
-@media (max-width: 520px) { .music-toggle { width: 46px; height: 46px; } }
+@media (max-width: 520px) { .music-toggle { height: 46px; padding: 0 11px; } .music-toggle-label { font-size: .7rem; } }
 
 .music-track-menu {
   position: fixed;
@@ -4772,3 +4777,11 @@ body.share-view main .screen {
     padding: 8px 10px;
   }
 }
+
+.music-tracks-button { position: fixed; right: clamp(14px, 2vw, 24px); bottom: calc(clamp(14px, 2vw, 24px) + 58px); z-index: 55; min-height: 38px; padding: 0 13px; color: var(--ink); background: var(--paper); border: 2px solid var(--ink); border-radius: 999px; box-shadow: 3px 3px 0 var(--ink); font: 900 .72rem Inter, sans-serif; text-transform: uppercase; letter-spacing: .06em; cursor: pointer; }
+.music-tracks-button[hidden], body.auth-check .music-tracks-button, body.auth-gate .music-tracks-button { display: none !important; }
+.music-track-menu { bottom: calc(clamp(14px, 2vw, 24px) + 104px); }
+.settings-card h2 { margin: 0 0 8px; }
+.settings-copy { margin: 0 0 14px; line-height: 1.55; }
+.settings-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+@media print { .music-tracks-button { display: none !important; } }

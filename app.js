@@ -818,6 +818,11 @@ function createBackgroundMusicController() {
   }
 
   function syncButton() {
+    const settingsMusic = document.querySelector("#settingsMusicToggle");
+    if (settingsMusic) {
+      settingsMusic.textContent = enabled ? "Music: on — tap to mute" : "Music: off — tap to turn on";
+      settingsMusic.setAttribute("aria-pressed", String(enabled));
+    }
     buttons.forEach((button) => {
       const label = enabled ? "Mute background music" : "Turn on background music";
       button.setAttribute("aria-pressed", String(enabled));
@@ -834,8 +839,13 @@ function createBackgroundMusicController() {
     });
   }
 
+  // Music control (and playback, when the user turned it on) is available
+  // on every browsing page — home, growth, profile, history included —
+  // not just practice setup. Flow/speaking/auth pages stay silent.
+  const MUSIC_PAGES = new Set(["home", "setup", "drills", "plan", "results", "progress", "history", "compare", "profile", "doodles"]);
+  function musicAllowedHere() { return websiteActive && MUSIC_PAGES.has(activePage); }
   function shouldPlay() {
-    return websiteActive && activePage === "setup" && enabled && blockers.size === 0
+    return musicAllowedHere() && enabled && blockers.size === 0
       && document.visibilityState !== "hidden";
   }
 
@@ -918,7 +928,7 @@ function createBackgroundMusicController() {
   }
 
   function openTrackMenu() {
-    if (!trackMenu || !websiteActive || activePage !== "setup") return;
+    if (!trackMenu || !musicAllowedHere()) return;
     trackMenu.hidden = false;
     toggleButton?.setAttribute("aria-expanded", "true");
     syncTrackOptions();
@@ -942,6 +952,10 @@ function createBackgroundMusicController() {
       : event.key === "End" ? trackOptions.length - 1
         : (currentIndex + (event.key === "ArrowDown" ? 1 : -1) + trackOptions.length) % trackOptions.length;
     trackOptions[nextIndex]?.focus();
+  });
+  document.querySelector("#musicTracksButton")?.addEventListener("click", () => {
+    if (trackMenu && !trackMenu.hidden) closeTrackMenu(true);
+    else openTrackMenu();
   });
   toggleButton?.addEventListener("contextmenu", (event) => {
     event.preventDefault();
@@ -976,7 +990,7 @@ function createBackgroundMusicController() {
 
   buttons.forEach((button) => button.addEventListener("click", () => {
     // If autoplay was denied during login, use this explicit gesture to retry it.
-    const retryBlockedPlayback = enabled && websiteActive && activePage === "setup" && blockers.size === 0 && audio.paused;
+    const retryBlockedPlayback = enabled && musicAllowedHere() && blockers.size === 0 && audio.paused;
     if (!retryBlockedPlayback) enabled = !enabled;
     try { localStorage.setItem(MUSIC_ENABLED_KEY, String(enabled)); } catch { /* Keep the preference for this page session. */ }
     reconcile();
@@ -1000,15 +1014,23 @@ function createBackgroundMusicController() {
       websiteActive = false;
       primerActive = false;
       buttons.forEach((button) => { button.hidden = true; });
+      const tracksButton = document.querySelector("#musicTracksButton");
+      if (tracksButton) tracksButton.hidden = true;
       closeTrackMenu();
       reconcile();
     },
     setPage(page) {
       activePage = page;
-      buttons.forEach((button) => { button.hidden = !websiteActive || page !== "setup"; });
-      if (page !== "setup") closeTrackMenu();
+      const show = musicAllowedHere();
+      buttons.forEach((button) => { button.hidden = !show; });
+      const tracksButton = document.querySelector("#musicTracksButton");
+      if (tracksButton) tracksButton.hidden = !show;
+      if (!show) closeTrackMenu();
       reconcile();
     },
+    toggle() { toggleButton?.click(); },
+    openMenu() { openTrackMenu(); },
+    isEnabled() { return enabled; },
     primeFromGesture() {
       // Never run the track silently to bank autoplay permission: a running
       // media element claims audio focus and shows lock-screen controls.
@@ -7003,6 +7025,11 @@ function applyTheme(theme) {
     if (text) text.textContent = label;
     el.themeToggle.setAttribute("aria-label", aria);
   }
+  const settingsTheme = document.getElementById("settingsThemeToggle");
+  if (settingsTheme) {
+    settingsTheme.textContent = `Theme: ${next} — tap for ${switchTo}`;
+    settingsTheme.setAttribute("aria-label", aria);
+  }
   const roomThemeToggle = document.getElementById("roomThemeToggle");
   if (roomThemeToggle) {
     const text = roomThemeToggle.querySelector(".room-theme-label");
@@ -7707,6 +7734,16 @@ el.profileForm?.addEventListener("submit", (event) => {
   if (saved && el.profileSaveStatus) el.profileSaveStatus.textContent = "Saved on this device. Your next session counts toward your goal.";
   renderProfile();
 });
+document.querySelector("#settingsThemeToggle")?.addEventListener("click", toggleTheme);
+document.querySelector("#settingsMusicToggle")?.addEventListener("click", () => backgroundMusic.toggle());
+document.querySelector("#settingsTrackButton")?.addEventListener("click", () => backgroundMusic.openMenu());
+document.querySelectorAll("[data-settings-link]").forEach((link) => link.addEventListener("click", () => {
+  window.setTimeout(() => {
+    const settings = document.querySelector("#settings");
+    settings?.scrollIntoView({ block: "start" });
+    settings?.querySelector("h2")?.focus({ preventScroll: true });
+  }, 60);
+}));
 el.streakNudgePractice?.addEventListener("click", () => showPage("setup"));
 el.streakNudgeDismiss?.addEventListener("click", dismissStreakNudge);
 el.themeToggle.addEventListener("click", toggleTheme);

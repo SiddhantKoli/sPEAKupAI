@@ -21,3 +21,20 @@ test("growth chart points scrub with arrow keys (roving tabindex)", () => {
   assert.match(app, /other\.tabIndex = other === hit \? 0 : -1/);
   assert.match(app, /tabindex="\$\{i === latestIndex \? "0" : "-1"\}"/);
 });
+
+test("music control is available on browsing pages, with explicit Tracks button", () => {
+  assert.match(app, /MUSIC_PAGES = new Set\(\["home", "setup", "drills", "plan", "results", "progress", "history", "compare", "profile", "doodles"\]\)/);
+  assert.doesNotMatch(app, /activePage !== "setup"\) return/);
+  assert.match(html, /id="musicTracksButton"/);
+  assert.match(html, /music-toggle-label">Music</);
+  assert.doesNotMatch(html, /RIGHT-CLICK OR PRESS AND HOLD/);
+});
+
+test("settings are discoverable from menu and profile", () => {
+  assert.match(html, /data-settings-link>Settings</);
+  assert.match(html, /id="settings"[^>]*aria-labelledby="settingsTitle"/);
+  assert.match(html, /id="settingsThemeToggle"/);
+  assert.match(html, /id="settingsMusicToggle"/);
+  assert.match(html, /id="settingsTrackButton"/);
+  assert.doesNotMatch(html, />My corner</);
+});
