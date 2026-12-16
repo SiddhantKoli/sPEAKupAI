@@ -47,3 +47,16 @@ test("start disabled explains missing picks", () => {
   assert.match(html, /id="startHint"/);
   assert.match(app, /to enable Start/);
 });
+
+test("deep links resolve profile/results/compare and guest entry keeps them", () => {
+  assert.match(app, /DEEP_LINK_PAGES = \[[^\]]*"profile"[^\]]*"results"[^\]]*"compare"/);
+  assert.match(app, /resolveDeepLink\(requested\)/);
+  assert.match(app, /Every navigation starts at the top/);
+});
+test("compare checkbox click does not open result; delete confirms and clears leftovers", () => {
+  assert.match(app, /closest\("button, input, label, a"\)\) return;/);
+  assert.match(app, /Delete all history\?/);
+  assert.match(app, /removeItem\(INTERVIEW_DRAFT_KEY\)/);
+  assert.match(app, /removeItem\(PRES_DECK_KEY\)/);
+  assert.match(app, /function deleteHistoryItem/);
+});

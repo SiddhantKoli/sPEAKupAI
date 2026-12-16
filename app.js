@@ -6829,6 +6829,7 @@ function renderHistory() {
       </div>
       <strong class="history-score">${Number.isFinite(item.overall) && item.overall > 0 ? `${item.overall.toFixed(1)}/10` : "Not scored"}</strong>
       <button class="button ghost history-share" type="button" data-history-id="${escapeHtml(item.id)}">Share</button>
+      <button class="button ghost history-delete" type="button" data-history-id="${escapeHtml(item.id)}" aria-label="Delete this attempt">Delete</button>
     </article>
   `;
   }).join("");
@@ -6844,6 +6845,12 @@ function renderHistory() {
     });
   });
 
+  el.historyList.querySelectorAll(".history-delete").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      deleteHistoryItem(button.getAttribute("data-history-id"));
+    });
+  });
   el.historyList.querySelectorAll(".history-item").forEach((element) => {
     const historyId = element.getAttribute("data-history-id");
     const matched = state.history.find((item) => item.id === historyId);
@@ -6853,7 +6860,12 @@ function renderHistory() {
         showPage("results");
       }
     };
-    element.addEventListener("click", open);
+    element.addEventListener("click", (event) => {
+      // Compare checkbox/label and action buttons must not bubble into
+      // opening the result — that made Compare unreachable by mouse/touch.
+      if (event.target.closest("button, input, label, a")) return;
+      open();
+    });
     element.addEventListener("keydown", (event) => {
       if (event.target.closest("button, input, label")) return;
       if (event.key === "Enter" || event.key === " ") {
@@ -6990,8 +7002,39 @@ function exportHistoryAsJson() {
   setHistoryExportStatus(`Exported ${state.history.length} session${state.history.length === 1 ? "" : "s"} as JSON.`);
 }
 
+async function deleteRecordingsFor(item) {
+  const keys = audioKeysFor(item);
+  keys.forEach((key) => recordingIds.delete(key));
+  if (!keys.length) return;
+  try {
+    const db = await openRecordingsDb();
+    const tx = db.transaction(RECORDINGS_STORE, "readwrite");
+    keys.forEach((key) => tx.objectStore(RECORDINGS_STORE).delete(key));
+    await idbTransactionDone(tx);
+  } catch { /* best effort */ }
+}
+function deleteHistoryItem(id) {
+  const item = state.history.find((entry) => entry.id === id);
+  if (!item) return;
+  if (!window.confirm("Delete this attempt? Its transcript, score and local recording will be removed. This cannot be undone.")) return;
+  state.history = state.history.filter((entry) => entry.id !== id);
+  compareSelection.delete(id);
+  if (state.activeResult?.id === id) state.activeResult = null;
+  deleteRecordingsFor(item);
+  persistHistory();
+  window.SpeakUpFirebase?.syncHistory?.(state.history)?.catch?.(() => {});
+  renderProgress();
+  renderHistory();
+  setHistoryExportStatus("Attempt deleted.");
+}
 function clearHistory() {
+  if (!state.history.length && !loadBuiltResume()) {
+    setHistoryExportStatus("Nothing to delete yet.");
+    return;
+  }
+  if (!window.confirm("Delete all history? This also removes your built resume, saved interview draft, presentation deck and local recordings. This cannot be undone.")) return;
   state.history = [];
+  state.activeResult = null;
   compareSelection.clear();
   clearRecordings();
   state.streakAggregates = emptyStreakAggregates();
@@ -7000,11 +7043,24 @@ function clearHistory() {
     localStorage.removeItem(STORAGE_BACKUP_KEY);
     localStorage.removeItem(STREAK_AGGREGATES_KEY);
     localStorage.removeItem(STREAK_AGGREGATES_BACKUP_KEY);
+    localStorage.removeItem(INTERVIEW_DRAFT_KEY);
+    localStorage.removeItem(BUILT_RESUME_KEY);
+    localStorage.removeItem(PRES_DECK_KEY);
+    localStorage.removeItem(PACK_CURSORS_KEY);
   } catch { /* History is already cleared in memory. */ }
+  state.presDeck = null;
+  renderPresNotes();
+  renderBuiltResumeCard();
+  if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = true;
+  if (el.resumeFile) el.resumeFile.value = "";
+  if (el.resumeFileName) el.resumeFileName.textContent = "Click to upload or drag and drop";
+  if (typeof window.SpeakUpFirebase?.clearInterviewDraft === "function") {
+    window.SpeakUpFirebase.clearInterviewDraft()?.catch(() => {});
+  }
   window.SpeakUpFirebase?.clearHistory().catch((error) => {
     if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Cleared on this device. Cloud history clear failed: ${error.message}`;
   });
-  setHistoryExportStatus("");
+  setHistoryExportStatus("History deleted.");
   renderProgress();
   renderHistory();
 }
@@ -7182,14 +7238,28 @@ function showPage(pageName) {
     history.replaceState(null, "", `#${hashPage}`);
   }
 
-  if (safePage === "home" || safePage === "setup" || safePage === "drills" || safePage === "plan" || safePage === "results" || safePage === "history" || safePage === "compare" || safePage === "progress" || safePage === "profile" || safePage === "doodles" || safePage === "auth") {
-    window.scrollTo(0, 0);
-  }
+  // Every navigation starts at the top — retained scroll left headings
+  // hidden under the sticky topbar on hash navigation.
+  window.scrollTo(0, 0);
 
   // A realtime update that arrived mid-session is applied once it is safe.
   if (!FLOW_PAGES.has(safePage)) applyPendingCloudUpdate();
 }
 
+const DEEP_LINK_PAGES = ["home", "practice", "interview", "storytelling", "presentation", "drills", "plan", "progress", "history", "profile", "results", "compare", "doodles"];
+function resolveDeepLink(name) {
+  if (!DEEP_LINK_PAGES.includes(name)) return null;
+  if (name === "compare" && compareSelection.size !== 2) return "history";
+  if (name === "results") {
+    if (!state.activeResult && !state.history[0]) return "home";
+    if (!state.activeResult && state.history[0]) renderResult(state.history[0]);
+  }
+  if (name === "compare") {
+    const selected = state.history.filter((item) => compareSelection.has(item.id));
+    if (selected.length === 2) renderCompare(selected[0], selected[1]);
+  }
+  return name;
+}
 function showPageFromHash() {
   const shared = parseShareHash(location.hash);
   if (shared) {
@@ -7199,18 +7269,7 @@ function showPageFromHash() {
   }
   if (shareViewOpen) exitShareView();
   const name = location.hash.replace("#", "") || "home";
-  if (name === "compare" && compareSelection.size !== 2) {
-    showPage("history");
-    return;
-  }
-  if (name === "results" && !state.activeResult && !state.history[0]) {
-    showPage("home");
-    return;
-  }
-  if (name === "results" && !state.activeResult && state.history[0]) {
-    renderResult(state.history[0]);
-  }
-  showPage(name);
+  showPage(resolveDeepLink(name) || "home");
 }
 
 function bindChoiceGroup(selector, onPick) {
@@ -7441,8 +7500,9 @@ function playEntryIntro() {
 }
 function enterWebsite(page = "home") {
   const requested = location.hash.replace(/^#/, "");
-  const landingPage = page === "home" && ["practice", "interview", "storytelling", "presentation", "drills", "plan", "progress", "history"].includes(requested)
-    ? requested : page;
+  // Guest/sign-in entry must land on the deep-linked destination
+  // (#profile/#results/#compare included), not dump the user on Home.
+  const landingPage = page === "home" ? (resolveDeepLink(requested) || page) : page;
   initialEntryResolved = true;
   document.body.classList.remove("auth-check", "auth-gate", "splash-active");
   backgroundMusic.enter();
