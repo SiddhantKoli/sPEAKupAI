@@ -365,6 +365,7 @@ const state = {
   // attachLiveCoachFeedback when the round is evaluated.
   liveCoach: null,
   timerId: null,
+  typedTimerId: null,
   prepId: null,
   tumblerFrame: null,
   tumblerTimers: [],
@@ -1327,7 +1328,7 @@ function updateStoryLive() {
   if (!round || state.challenge?.mode !== "story") return;
   const duration = Math.max(state.challenge.duration || 1, 1);
   const elapsed = Math.max(0, Math.min(duration, duration - state.remaining));
-  const fraction = state.typedOnly ? 0 : elapsed / duration;
+  const fraction = elapsed / duration;
   if (el.storyPhaseFill) el.storyPhaseFill.style.width = `${Math.round(fraction * 100)}%`;
   const phase = fraction < 1 / 3 ? "beginning" : fraction < 2 / 3 ? "turn" : "ending";
   document.querySelectorAll("[data-story-phase]").forEach((label) => {
@@ -2870,29 +2871,33 @@ function hasSeenOnboardingTour() {
 function markOnboardingTourSeen() {
   try { localStorage.setItem(TOUR_SEEN_KEY, "1"); } catch { /* Show again next visit. */ }
 }
+let tourReturnFocus = null;
+function tourFocusables() {
+  return [...(el.onboardingTour?.querySelectorAll("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])") || [])]
+    .filter((node) => !node.disabled && node.offsetParent !== null);
+}
 function showOnboardingTour() {
-  if (!el.onboardingTour) return;
+  if (!el.onboardingTour || !el.onboardingTour.hidden) return;
+  tourReturnFocus = document.activeElement;
   el.onboardingTour.hidden = false;
   el.tourDismiss?.focus();
 }
 function dismissOnboardingTour() {
-  if (!el.onboardingTour) return;
+  if (!el.onboardingTour || el.onboardingTour.hidden) return;
   el.onboardingTour.hidden = true;
   markOnboardingTourSeen();
+  if (tourReturnFocus?.focus) tourReturnFocus.focus();
+  tourReturnFocus = null;
 }
 function maybeShowOnboardingTour() {
   if (signedInToCloud || !guestAccessGranted || hasSeenOnboardingTour()) return;
-  // First-time guests still have the entry splash ahead of them (~2.8s);
-  // wait it out so the tour doesn't sit on top of the intro. The splash
-  // marks itself seen when it plays, so an unset key means it's still to come.
   let splashSeen = false;
   try { splashSeen = localStorage.getItem(SPLASH_SEEN_KEY) === "1"; } catch { splashSeen = true; }
   const delay = splashSeen ? 300 : 3400;
   window.setTimeout(() => {
-    if (!hasSeenOnboardingTour()) showOnboardingTour();
+    if (!hasSeenOnboardingTour() && guestAccessGranted && !document.body.classList.contains("auth-gate")) showOnboardingTour();
   }, delay);
 }
-
 // Version stamp: version.json is the single source of truth, updated per
 // release (or by the build step). Fills every [data-version-stamp] element;
 // if the fetch fails the static fallback text in the HTML stays.
@@ -2911,8 +2916,24 @@ restoreProbeSetting();
 loadVersionStamp();
 el.tourDismiss?.addEventListener("click", dismissOnboardingTour);
 el.showTourAgain?.addEventListener("click", showOnboardingTour);
-el.onboardingTour?.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") dismissOnboardingTour();
+el.onboardingTour?.addEventListener("click", (event) => {
+  if (event.target === el.onboardingTour) dismissOnboardingTour();
+});
+// Focus trap lives on document so Escape/Tab still work after focus
+// somehow leaves the card; focus is restored on dismiss.
+document.addEventListener("keydown", (event) => {
+  if (!el.onboardingTour || el.onboardingTour.hidden) return;
+  if (event.key === "Escape") { event.preventDefault(); dismissOnboardingTour(); return; }
+  if (event.key !== "Tab") return;
+  const focusables = tourFocusables();
+  if (!focusables.length) return;
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (event.shiftKey && (document.activeElement === first || !el.onboardingTour.contains(document.activeElement))) {
+    event.preventDefault(); last.focus();
+  } else if (!event.shiftKey && (document.activeElement === last || !el.onboardingTour.contains(document.activeElement))) {
+    event.preventDefault(); first.focus();
+  }
 });
 
 function setStartBusy(busy) {
@@ -2921,7 +2942,35 @@ function setStartBusy(busy) {
   el.startSession.textContent = busy ? "Starting…" : "Start";
 }
 
+function stopTypedTimer() {
+  if (state.typedTimerId) clearInterval(state.typedTimerId);
+  state.typedTimerId = null;
+}
+function startTypedTimer() {
+  stopTypedTimer();
+  state.typedTimerId = setInterval(() => {
+    if (!state.typedOnly) { stopTypedTimer(); return; }
+    state.remaining -= 1;
+    if (el.timer) el.timer.textContent = formatTime(Math.max(state.remaining, 0));
+    if (state.storyRound) updateStoryLive();
+    if (state.presRound) updatePresLive();
+    if (state.drill) updateDrillLive(el.typedTranscript?.value || "");
+    if (state.remaining <= 0) {
+      stopTypedTimer();
+      const typed = el.typedTranscript?.value.trim() || "";
+      if (typed) {
+        if (el.transcript) el.transcript.value = typed;
+        evaluateCurrentSpeech();
+      } else {
+        if (el.recordingState) el.recordingState.textContent = "Time up";
+        if (el.typedAnswerError) el.typedAnswerError.textContent = "Time is up — type your answer and press Evaluate, or go back to setup.";
+        el.typedTranscript?.focus();
+      }
+    }
+  }, 1000);
+}
 function clearTypedMode() {
+  stopTypedTimer();
   state.typedOnly = false;
   document.body.classList.remove("typed-mode");
   if (el.typedAnswer) el.typedAnswer.hidden = true;
@@ -3056,18 +3105,25 @@ function beginTypedSession() {
   }
   if (el.typedAnswer) el.typedAnswer.hidden = false;
   showPage("speaking");
+  startTypedTimer();
   // A drill keeps its live panel while typing, too: the filler count and
   // structure steps are read from the typed text as it is written. The
   // pace meter is replaced by a typed note (see updateDrillLive).
   showStoryLive();
   showPresLive();
   showPresLive();
-  if (state.drill) {
-    showDrillLive();
-    if (el.typedTranscript) {
-      el.typedTranscript.oninput = () => updateDrillLive(el.typedTranscript.value);
-      updateDrillLive(el.typedTranscript.value);
-    }
+  if (state.drill) showDrillLive();
+  if (el.typedTranscript) {
+    el.typedTranscript.oninput = () => {
+      if (state.drill) updateDrillLive(el.typedTranscript.value);
+      if (state.storyRound) {
+        // Chips auto-check from typed text too (transcriptTarget is the
+        // hidden mic transcript, so mirror typed text into it first).
+        if (el.transcript) el.transcript.value = el.typedTranscript.value;
+        updateStoryLive();
+      }
+    };
+    if (state.drill) updateDrillLive(el.typedTranscript.value);
   }
   if (el.typedTranscript) el.typedTranscript.focus();
 }
@@ -7507,7 +7563,7 @@ function enterWebsite(page = "home") {
   document.body.classList.remove("auth-check", "auth-gate", "splash-active");
   backgroundMusic.enter();
   showPage(landingPage);
-  // The Home screen now introduces the modes; the tour remains available from Profile.
+  maybeShowOnboardingTour();
 }
 function enterAuthGate() {
   initialEntryResolved = true;

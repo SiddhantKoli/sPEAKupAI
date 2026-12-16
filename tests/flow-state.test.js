@@ -60,3 +60,15 @@ test("compare checkbox click does not open result; delete confirms and clears le
   assert.match(app, /removeItem\(PRES_DECK_KEY\)/);
   assert.match(app, /function deleteHistoryItem/);
 });
+
+test("tour shows first run, traps focus, backdrop/Escape dismiss, restores focus", () => {
+  assert.match(app, /showPage\(landingPage\);\s+maybeShowOnboardingTour\(\)/);
+  assert.match(app, /tourReturnFocus/);
+  assert.match(app, /event\.target === el\.onboardingTour/);
+  assert.match(app, /event\.key !== "Tab"/);
+});
+test("typed timer counts down and expires", () => {
+  assert.match(app, /function startTypedTimer/);
+  assert.match(app, /Time is up/);
+  assert.doesNotMatch(app, /fraction = state\.typedOnly \? 0/);
+});
