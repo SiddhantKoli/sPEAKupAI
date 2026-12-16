@@ -4836,3 +4836,22 @@ body.share-view main .screen {
   .char-actions { padding-right: 60px; }
   .boss-actions { padding-right: 56px; }
 }
+
+/* Anchor/hash navigation lands below the sticky topbar + ticker instead
+   of under it, and the main chrome tap targets reach 44px (audit P1
+   headings-under-topbar, mobile tap targets). */
+html { scroll-padding-top: 132px; }
+.screen[id], section[id], h1[id], h2[id] { scroll-margin-top: 132px; }
+.top-nav a, .menu-panel a { display: inline-flex; align-items: center; min-height: 44px; }
+.auth-text-button { min-height: 44px; padding: 10px 4px; }
+.home-afterword a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 2px; }
+@media (max-width: 700px) {
+  html { scroll-padding-top: 120px; }
+  .screen[id], section[id], h1[id], h2[id] { scroll-margin-top: 120px; }
+}
+@media (max-width: 620px) {
+  .mode-switch { min-height: 44px; }
+  .theme-toggle { width: 44px; min-width: 44px; min-height: 44px; }
+  .menu-more summary.icon-button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+  .account-entry-link { min-height: 44px; }
+}
