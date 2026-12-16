@@ -1741,6 +1741,7 @@ html[data-entry-mode="presentation"] .pres-home {
 /* Presenting stage */
 .speaking-screen:has(.pres-stage:not([hidden])) { overflow:hidden; height:calc(100dvh - 70px); }
 .pres-stage { width:min(1080px,100%); margin:0 auto; display:grid; gap:8px; min-height:0; }
+.pres-stage[hidden] { display:none !important; }
 .pres-slide { position:relative; border:4px solid #111; background:#fffdf7; box-shadow:10px 10px 0 #111;
   height:min(46dvh,520px); display:grid; place-items:center; overflow:hidden; }
 .pres-slide img { width:100%; height:100%; object-fit:contain; background:#111; }
