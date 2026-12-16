@@ -1790,7 +1790,7 @@ html[data-entry-mode="presentation"] .pres-home {
 .boss-transcript { margin:0; font-weight:600; text-align:center; max-height:56px; overflow:hidden; }
 #bossTyped { width:min(640px,100%); font:inherit; border:3px solid #ffd23f; padding:10px; }
 .boss-actions { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
-.boss-end { position:absolute; inset:0; display:grid; place-content:center; gap:12px; text-align:center; background:rgba(23,19,14,.94); padding:20px; }
+.boss-end { position:absolute; inset:0; z-index:20; display:grid; place-content:center; gap:12px; text-align:center; background:rgba(23,19,14,.94); padding:20px; }
 .boss-end strong { font-family:"Bebas Neue",Impact,sans-serif; font-size:clamp(3rem,10vh,6rem); color:#ffd23f; text-shadow:5px 5px 0 #ff3b57; }
 .pres-slide-report { display:grid; gap:6px; }
 .pres-slide-report article { border:3px solid #111; padding:8px 12px; background:#fffdf7; font-weight:600; }
