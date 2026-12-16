@@ -2387,3 +2387,18 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 .storage-notice[hidden] { display: none; }
 .storage-notice-dismiss { flex: none; min-width: 36px; min-height: 36px; background: #fff; color: #7b1a29; border: 2px solid var(--ink); font-weight: 900; cursor: pointer; }
 @media print { .storage-notice { display: none !important; } }
+
+/* Integration: growth stream's TRACKS pill stacks above the music FAB;
+   on the no-scroll presentation setup it would sit on the boss chips,
+   and the wider music pill overlaps Start. Hide TRACKS there and give
+   Start clearance for the pill. Mobile note rows cap at one editable
+   row inside the notes box instead of clipping under the controls. */
+@media (max-width: 1100px) {
+  html[data-entry-mode="presentation"] .music-tracks-button { display: none !important; }
+  html[data-entry-mode="presentation"] .pres-start { padding-right: 122px; }
+}
+@media (max-width: 700px) {
+  .pres-notes-list { padding: 6px; }
+  .pres-note-row textarea { height: 54px; min-height: 54px; }
+  .pres-note-slide { max-height: 54px; overflow: hidden; }
+}
