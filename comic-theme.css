@@ -2170,3 +2170,9 @@ body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .typed-answer te
   .boss-wave.is-live span { animation: none; transform: scaleY(.8); }
   .waveform span { transition: none; }
 }
+
+/* Rubric meters colour by VALUE, not by position: a low score is red
+   wherever it sits, a high score green. */
+.rubric-item.score-low .meter div, .report .rubric-item.score-low .meter div { background: #ff3b57; }
+.rubric-item.score-mid .meter div, .report .rubric-item.score-mid .meter div { background: #ffb020; }
+.rubric-item.score-high .meter div, .report .rubric-item.score-high .meter div { background: #2fbf71; }

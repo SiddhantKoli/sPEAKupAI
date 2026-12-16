@@ -1897,7 +1897,8 @@ function renderPresResult(result) {
     ? "Local scoring — presentation heuristics, no AI ran"
     : `Scored by ${labelForProvider(pres.source)} — presentation rubric`;
   const extras = [];
-  if (pres.coverage?.total) extras.push(`Notes covered ${pres.coverage.covered}/${pres.coverage.total}`);
+  if (pres.coverage?.total) extras.push(`Notes covered ${pres.coverage.covered}/${pres.coverage.total} presented slides`);
+  if (pres.coverage?.notPresented) extras.push(`${pres.coverage.notPresented} slide${pres.coverage.notPresented === 1 ? "" : "s"} never presented — not counted`);
   if (pres.reading?.length) extras.push(`Reading slides aloud: ${pres.reading.map((r) => r.slide).join(", ")}`);
   if (el.presResultSource) el.presResultSource.textContent = [sourceLabel, ...extras].join(" · ");
   if (el.presRubricGrid) el.presRubricGrid.innerHTML = rubricItemsHtml(pres.scores);
@@ -1908,7 +1909,7 @@ function renderPresResult(result) {
       return `<article class="${warn ? "warn" : ""}">Slide ${i + 1} · ${slide.seconds || 0}s`
         + `${pres.rambling?.includes(i + 1) ? " · rambling here" : ""}`
         + `${pres.reading?.some((r) => r.slide === i + 1) ? " · mostly reading the slide" : ""}`
-        + `${note ? ` · notes ${note.covered ? "covered ✓" : "missed ✗"}` : ""}</article>`;
+        + `${note ? (note.presented === false ? " · never presented" : ` · notes ${note.covered ? "covered ✓" : "missed ✗"}`) : ""}</article>`;
     }).join("");
   }
   if (el.presResultFix) el.presResultFix.textContent = pres.fix ? `One fix: ${pres.fix}` : "";
@@ -4603,8 +4604,9 @@ function rubricItemsHtml(scores, itemClass = "rubric-item", meterClass = "meter"
     .filter(([key, value]) => SCORE_LABELS[key] && Number.isFinite(Number(value)))
     .map(([key, value]) => {
       const score = Math.max(0, Math.min(10, Number(value)));
+      const band = score >= 7.5 ? "score-high" : score >= 5 ? "score-mid" : "score-low";
       return `
-    <div class="${itemClass}">
+    <div class="${itemClass} ${band}">
       <span>${escapeHtml(labelFor(key))}</span>
       <strong>${score.toFixed(1)}</strong>
       <div class="${meterClass}" aria-hidden="true"><div style="width: ${score * 10}%"></div></div>

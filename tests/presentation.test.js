@@ -132,3 +132,22 @@ test("boss typed fallback: manual button, no-speech timeout, error/end reveal", 
   assert.match(app, /rec\.onend = \(\) => \{[^}]*revealBossTyped/s);
   assert.match(app, /#bossTypeBtn"\)\?\.addEventListener\("click"/);
 });
+
+test("coverage is per-slide and excludes never-presented slides", () => {
+  const r = P.scorePresentationLocally({
+    transcript: "cost savings for hostel students are huge. imagine the problem first. in short try it today and start now please.",
+    slides: [
+      { text: "Costs", notes: "mention cost savings for hostel students", seconds: 40, spoken: "cost savings for hostel students are huge" },
+      { text: "Story", notes: "tell the train story", seconds: 30, spoken: "cost savings for hostel students again" },
+      { text: "Close", notes: "ask them to join today", seconds: 0, spoken: "" }
+    ],
+    targetSeconds: 180, durationSeconds: 90
+  });
+  assert.equal(r.coverage.items[0].covered, true);
+  // Words spoken on another slide do not cover this slide's note.
+  assert.equal(r.coverage.items[1].covered, false);
+  assert.equal(r.coverage.items[2].presented, false);
+  assert.equal(r.coverage.total, 2);
+  assert.equal(r.coverage.notPresented, 1);
+  assert.equal(r.coverage.percent, 50);
+});

@@ -203,7 +203,25 @@
     const last = sentences[sentences.length - 1] || "";
     let takeaway = 4 + (/(try|start|remember|so|in short|takeaway|ask|join|build)/i.test(last) ? 2.5 : 0)
       + (last.split(/\s+/).length >= 5 ? 1 : 0);
-    const coverage = notesCoverage(slides.map((s) => s.notes || ""), transcript);
+    // Coverage is per slide: a note only counts when its points were
+    // spoken ON that slide, and slides never presented are excluded
+    // from the total instead of silently counting as missed.
+    const coverageItems = slides.map((slide, i) => {
+      const text = slide.notes || "";
+      if (!text.trim()) return null;
+      const hasSegment = slide.spoken !== undefined || slide.seconds !== undefined;
+      const presented = !hasSegment || (slide.seconds || 0) > 0 || (slide.spoken || "").trim().length > 0;
+      const item = notesCoverage([text], hasSegment ? (slide.spoken || "") : transcript).items[0];
+      return { slide: i + 1, text, covered: Boolean(presented && item?.covered),
+        ratio: item?.ratio || 0, presented };
+    }).filter(Boolean);
+    const presentedItems = coverageItems.filter((n) => n.presented);
+    const coveredCount = presentedItems.filter((n) => n.covered).length;
+    const coverage = {
+      items: coverageItems, covered: coveredCount, total: presentedItems.length,
+      percent: presentedItems.length ? Math.round((coveredCount / presentedItems.length) * 100) : null,
+      notPresented: coverageItems.length - presentedItems.length
+    };
     if (coverage.percent !== null) flow += (coverage.percent / 100) * 1 - 0.3;
     const reading = slides.map((s, i) => ({ slide: i + 1, ...readingScore(s.text, s.spoken || transcript) }))
       .filter((r) => r.reading);
