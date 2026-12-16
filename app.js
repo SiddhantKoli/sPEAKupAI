@@ -2588,7 +2588,7 @@ function buildPresChallenge() {
   const pres = window.SpeakUpPresentation;
   if (state.presPath === "slides") {
     const deck = state.presDeck;
-    const title = (deck.slides[0]?.text || deck.name || "My presentation").split(/\n|\./)[0].slice(0, 90);
+    const title = window.SpeakUpPresentation.deckTitle(deck.slides, deck.name);
     return {
       mode: "presentation", difficulty: "Presentation", duration: state.presTarget,
       text: `Present: ${title}`, label: "Presentation · Your slides",

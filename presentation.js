@@ -270,11 +270,32 @@
     return bossDamage(answer, levelId, characterId, rng);
   }
 
+  // Short human title for a slide. PDF text arrives as one long
+  // space-joined string, so splitting on newline/period alone made
+  // the "title" the whole first slide.
+  function slideTitle(text, fallback) {
+    const clean = String(text || "").replace(/\s+/g, " ").trim()
+      .replace(/^slide\s+\d+\s*[:.\-]\s*/i, "");
+    if (!clean) return fallback || "";
+    const firstLine = String(text || "").split(/\n/).map((l) => l.trim()).find(Boolean) || "";
+    const line = firstLine.replace(/^slide\s+\d+\s*[:.\-]\s*/i, "");
+    if (line && line.length <= 70) return line;
+    const sentence = clean.split(/(?<=[.!?])\s+/)[0] || clean;
+    if (sentence.length <= 70) return sentence.replace(/[.!?]+$/, "");
+    const words = clean.split(" ").slice(0, 8).join(" ");
+    return `${words}…`;
+  }
+  function deckTitle(slides, deckName) {
+    const fromSlide = slideTitle(slides?.[0]?.text, "");
+    if (fromSlide) return fromSlide;
+    return String(deckName || "My presentation").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() || "My presentation";
+  }
+
   // Deterministic fallback boss questions from slide/content text.
   // Labelled in UI when AI questions are unavailable.
   function fallbackBossQuestions(slides, topic, levelId) {
     const level = getBossLevel(levelId);
-    const titles = (slides || []).map((s) => (s.text || "").split(/\n|\./)[0].trim()).filter((t) => t.length > 4);
+    const titles = (slides || []).map((s) => slideTitle(s.text, "")).filter((t) => t.length > 4);
     const base = titles.length ? titles : [topic || "your presentation"];
     const templates = level.id === "external"
       ? [
@@ -291,7 +312,7 @@
           (t) => `How would you defend "${t}" to a skeptic?`,
           (t) => `What happens next after "${t}"?`
         ];
-    return templates.map((fn, i) => ({ question: fn(base[i % base.length].slice(0, 90)), slide: (i % base.length) + 1, source: "local" }));
+    return templates.map((fn, i) => ({ question: fn(base[i % base.length]), slide: (i % base.length) + 1, source: "local" }));
   }
 
   // --- PPTX: minimal zip reader (stored + deflate via DecompressionStream)
@@ -394,7 +415,7 @@
   const api = { BOSS_SPRITE, BOSS_PALETTE,
     FORMATS, PROMPTS, PHASES, TARGETS, BOSS_LEVELS,
     getFormat, getBossLevel, CHARACTERS, getCharacter, characterSprite, notesCoverage, readingScore, paceState,
-    scorePresentationLocally, bossDamage, bossStrikeOutcome, fallbackBossQuestions,
+    scorePresentationLocally, bossDamage, bossStrikeOutcome, slideTitle, deckTitle, fallbackBossQuestions,
     parseZipEntries, xmlText, parsePptx
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

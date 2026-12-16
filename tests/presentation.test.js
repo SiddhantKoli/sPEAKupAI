@@ -162,3 +162,14 @@ test("assistant boss has a distinct sprite asset, credits copy is honest", () =>
   assert.doesNotMatch(html, /original pixel-art splashes/);
   assert.match(html, /Liberated Pixel Cup \(LPC\)/);
 });
+
+test("deck title is a title, not the whole first PDF slide", () => {
+  const pdfText = "Hostel Mess Feedback System Students freeze when asked to defend their project viva questions and the second bullet point explains layout checking and wrapping behaviour in great detail for everyone";
+  const title = P.deckTitle([{ text: pdfText }], "mess-feedback.pdf");
+  assert.ok(title.length <= 75, title);
+  assert.ok(!title.includes("wrapping behaviour"), title);
+  assert.equal(P.deckTitle([{ text: "Slide 1: The Problem\nStudents freeze." }], "x.pdf"), "The Problem");
+  assert.equal(P.deckTitle([{ text: "" }], "my-deck_final.pptx"), "my deck final");
+  const qs = P.fallbackBossQuestions([{ text: pdfText }], "mess", "professor");
+  assert.ok(qs[0].question.length < 140, qs[0].question);
+});
