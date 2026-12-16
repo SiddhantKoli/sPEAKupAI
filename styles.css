@@ -4785,3 +4785,15 @@ body.share-view main .screen {
 .settings-copy { margin: 0 0 14px; line-height: 1.55; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 @media print { .music-tracks-button { display: none !important; } }
+
+/* Disabled must look disabled even for .secondary (export buttons):
+   .secondary is declared after .button:disabled and used to win. */
+.button.secondary:disabled, .button.primary:disabled, .button.ghost:disabled {
+  cursor: not-allowed; opacity: .55; filter: grayscale(.7);
+  color: var(--disabled-ink); background: var(--disabled-bg);
+  border-style: dashed; box-shadow: none; transform: none;
+}
+.profile-field-hint { margin: -4px 0 0; font-size: .75rem; font-weight: 650; opacity: .85; }
+.profile-form-error { margin: 0; padding: 10px 12px; border: 2px solid var(--ink); background: #fff0f2; color: #7b1a29; font-size: .85rem; font-weight: 750; }
+.profile-form-error[hidden] { display: none; }
+.profile-form input[aria-invalid="true"] { outline: 3px solid #c52b40; outline-offset: 1px; }

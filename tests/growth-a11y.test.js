@@ -38,3 +38,21 @@ test("settings are discoverable from menu and profile", () => {
   assert.match(html, /id="settingsTrackButton"/);
   assert.doesNotMatch(html, />My corner</);
 });
+
+test("interview serif chrome does not leak to growth/profile/history", () => {
+  assert.match(app, /Interview serif\/navy chrome belongs to interview setup/);
+  assert.match(app, /!FLOW_PAGES\.has\(pageName\) && pageName !== "setup"/);
+});
+
+test("profile validation rejects whitespace names and bad handles", () => {
+  assert.match(app, /spaces alone do not count/);
+  assert.match(app, /\^\[a-z0-9_\]\{3,20\}\$/);
+  assert.match(html, /id="profileFormError" role="alert"/);
+  assert.match(html, /applies when you save/);
+  assert.match(app, /press Save my profile to apply it/);
+});
+
+test("disabled secondary/export buttons look disabled", () => {
+  assert.match(styles, /\.button\.secondary:disabled[^}]*opacity: \.55/);
+  assert.match(styles, /\.button\.secondary:disabled[^}]*border-style: dashed/);
+});

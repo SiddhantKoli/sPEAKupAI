@@ -7083,6 +7083,10 @@ function showPage(pageName) {
   } else if (pageName === "home") {
     delete document.documentElement.dataset.side;
     delete document.documentElement.dataset.entryMode;
+  } else if (!FLOW_PAGES.has(pageName) && pageName !== "setup") {
+    // Interview serif/navy chrome belongs to interview setup + room only;
+    // it must not leak onto growth/profile/history/results (dark or light).
+    delete document.documentElement.dataset.side;
   }
   const aliases = { practice: "setup", interview: "setup", storytelling: "setup", presentation: "setup", login: "auth", signup: "auth" };
   const requested = aliases[pageName] || pageName;
@@ -7727,12 +7731,29 @@ window.addEventListener("speakup:coach-change", (event) => {
 });
 el.profileForm?.addEventListener("submit", (event) => {
   event.preventDefault();
-  state.profile.name = el.profileName.value.trim().slice(0, 32);
-  state.profile.handle = el.profileHandleInput.value.trim().replace(/^@/, "").replace(/[^a-z0-9_]/gi, "").slice(0, 20).toLowerCase();
+  const name = el.profileName.value.trim().replace(/\s+/g, " ").slice(0, 32);
+  const handle = el.profileHandleInput.value.trim().replace(/^@/, "").toLowerCase();
+  const error = document.querySelector("#profileFormError");
+  const fail = (message, field) => {
+    if (error) { error.textContent = message; error.hidden = false; }
+    field?.setAttribute("aria-invalid", "true");
+    field?.focus();
+  };
+  [el.profileName, el.profileHandleInput].forEach((field) => field?.removeAttribute("aria-invalid"));
+  if (error) error.hidden = true;
+  if (!name) return fail("Enter a display name — spaces alone do not count.", el.profileName);
+  if (handle && !/^[a-z0-9_]{3,20}$/.test(handle)) {
+    return fail("Username must be 3–20 letters, numbers or underscores (no spaces or symbols).", el.profileHandleInput);
+  }
+  state.profile.name = name;
+  state.profile.handle = handle;
   state.profile.weeklyGoal = Math.min(7, Math.max(1, Number(el.weeklyGoal.value) || 3));
   const saved = saveProfile();
-  if (saved && el.profileSaveStatus) el.profileSaveStatus.textContent = "Saved on this device. Your next session counts toward your goal.";
+  if (saved && el.profileSaveStatus) el.profileSaveStatus.textContent = "Saved on this device. Your weekly goal is now updated.";
   renderProfile();
+});
+el.weeklyGoal?.addEventListener("change", () => {
+  if (el.profileSaveStatus) el.profileSaveStatus.textContent = "Weekly goal changed — press Save my profile to apply it.";
 });
 document.querySelector("#settingsThemeToggle")?.addEventListener("click", toggleTheme);
 document.querySelector("#settingsMusicToggle")?.addEventListener("click", () => backgroundMusic.toggle());
