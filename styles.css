@@ -4855,3 +4855,14 @@ html { scroll-padding-top: 132px; }
   .menu-more summary.icon-button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
   .account-entry-link { min-height: 44px; }
 }
+@media (max-width: 700px) and (max-height: 780px) {
+  .auth-comic-panel { padding: 12px 20px; }
+  .auth-comic-copy { margin-top: 10px; }
+  .auth-comic-copy h1 { font-size: 2rem; }
+  .auth-comic-copy p { display: none; }
+  .auth-form-panel { padding: 14px 20px 16px; }
+  .auth-form-heading > p:last-child { display: none; }
+  .auth-google-button, .auth-submit { min-height: 46px; }
+  .auth-form input { min-height: 44px; }
+  .auth-guest-link { min-height: 46px; }
+}
