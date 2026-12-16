@@ -4026,6 +4026,7 @@ function startTranscribeProgress() {
   el.transcribeProgressLabel.textContent = labels[0];
   el.transcribeMeterFill.style.width = `${progress}%`;
   el.transcribeMeter.setAttribute("aria-valuenow", String(progress));
+  el.transcribeMeter.setAttribute("aria-valuetext", `${Math.round(progress)} percent`);
   if (el.evaluate) el.evaluate.disabled = true;
 
   state.transcribeProgressId = setInterval(() => {
@@ -4034,6 +4035,7 @@ function startTranscribeProgress() {
     if (progress > 92) progress = 92;
     el.transcribeMeterFill.style.width = `${progress}%`;
     el.transcribeMeter.setAttribute("aria-valuenow", String(Math.round(progress)));
+    el.transcribeMeter.setAttribute("aria-valuetext", `${Math.round(progress)} percent`);
 
     if (progress < 30) el.transcribeProgressLabel.textContent = labels[0];
     else if (progress < 55) el.transcribeProgressLabel.textContent = labels[1];
@@ -4052,17 +4054,20 @@ function stopTranscribeProgress(complete) {
   if (complete) {
     el.transcribeMeterFill.style.width = "100%";
     el.transcribeMeter.setAttribute("aria-valuenow", "100");
+    el.transcribeMeter.setAttribute("aria-valuetext", "100 percent");
     el.transcribeProgressLabel.textContent = "Done";
     window.setTimeout(() => {
       el.transcribeProgress.setAttribute("aria-busy", "false");
       el.transcribeMeterFill.style.width = "0%";
       el.transcribeMeter.setAttribute("aria-valuenow", "0");
+    el.transcribeMeter.setAttribute("aria-valuetext", "0 percent");
       if (el.evaluate) el.evaluate.disabled = false;
     }, 320);
   } else {
     el.transcribeProgress.setAttribute("aria-busy", "false");
     el.transcribeMeterFill.style.width = "0%";
     el.transcribeMeter.setAttribute("aria-valuenow", "0");
+    el.transcribeMeter.setAttribute("aria-valuetext", "0 percent");
     if (el.evaluate) el.evaluate.disabled = false;
   }
 }
@@ -5394,6 +5399,7 @@ function renderProfile() {
   if (el.weeklyGoalProgress) {
     el.weeklyGoalProgress.setAttribute("aria-valuemax", String(goal));
     el.weeklyGoalProgress.setAttribute("aria-valuenow", String(Math.min(goal, weekCount)));
+    el.weeklyGoalProgress.setAttribute("aria-valuetext", `${weekCount} of ${goal} sessions this week`);
   }
   if (el.weeklyGoalFill) el.weeklyGoalFill.style.width = `${progress}%`;
   if (el.weeklyGoalMessage) {
@@ -5407,7 +5413,8 @@ function renderProfile() {
       const count = dayKeys.filter((key) => key === day).length;
       const date = new Date(`${day}T12:00:00`);
       const label = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
-      return `<span class="goal-day${count ? " is-active" : ""}${day === today ? " is-today" : ""}" title="${label}: ${count} session${count === 1 ? "" : "s"}"><small>${["M", "T", "W", "T", "F", "S", "S"][index]}</small><i>${count ? "✓" : ""}</i></span>`;
+      const dayName = new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(date);
+      return `<span class="goal-day${count ? " is-active" : ""}${day === today ? " is-today" : ""}" role="img" aria-label="${dayName}${day === today ? " (today)" : ""}: ${count} session${count === 1 ? "" : "s"}" title="${label}: ${count} session${count === 1 ? "" : "s"}"><small aria-hidden="true">${["M", "T", "W", "T", "F", "S", "S"][index]}</small><i aria-hidden="true">${count ? "✓" : ""}</i></span>`;
     }).join("");
   }
   if (el.currentStreak) el.currentStreak.textContent = String(streak.current);
@@ -5457,7 +5464,10 @@ function renderStreakNudge(streak, dayKeys) {
       ? "One session today keeps your streak alive — miss today and it resets to zero."
       : `One session today keeps your ${streak.current}-day streak alive — miss today and it resets to zero.`;
   }
-  if (el.streakNudgeProgress) el.streakNudgeProgress.setAttribute("aria-valuenow", String(Math.min(1, todayCount)));
+  if (el.streakNudgeProgress) {
+    el.streakNudgeProgress.setAttribute("aria-valuenow", String(Math.min(1, todayCount)));
+    el.streakNudgeProgress.setAttribute("aria-valuetext", `${todayCount} of 1 session today`);
+  }
   if (el.streakNudgeFill) el.streakNudgeFill.style.width = `${Math.min(100, todayCount * 100)}%`;
   if (el.streakNudgeToday) el.streakNudgeToday.textContent = `${todayCount} of 1 session today`;
   nudge.hidden = false;
@@ -7180,6 +7190,25 @@ function showPage(pageName) {
 
   // A realtime update that arrived mid-session is applied once it is safe.
   if (!FLOW_PAGES.has(safePage)) applyPendingCloudUpdate();
+
+  // Screen-reader page change: announce the new page and, when navigation
+  // came from a link/menu (or nothing is focused), move focus to its
+  // heading instead of leaving it on a now-hidden control.
+  const announcer = document.querySelector("#pageAnnouncer");
+  const activeSection = document.querySelector(`[data-page="${safePage}"]`);
+  const heading = activeSection?.querySelector("h1, h2");
+  const pageLabel = heading?.textContent?.trim().replace(/\s+/g, " ") || safePage;
+  if (announcer && showPage.lastAnnounced !== safePage) {
+    announcer.textContent = `${pageLabel} page`;
+  }
+  const cameFromNav = !document.activeElement || document.activeElement === document.body
+    || document.activeElement.closest?.("[data-page-link], .menu-panel, .top-nav");
+  if (heading && cameFromNav && !FLOW_PAGES.has(safePage) && safePage !== "auth"
+      && showPage.lastAnnounced !== safePage) {
+    heading.setAttribute("tabindex", "-1");
+    heading.focus({ preventScroll: true });
+  }
+  showPage.lastAnnounced = safePage;
 }
 
 function showPageFromHash() {

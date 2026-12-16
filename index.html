@@ -34,6 +34,8 @@
     </noscript>
   </head>
   <body class="auth-check">
+    <a class="skip-link" href="#mainContent">Skip to main content</a>
+    <p class="sr-only" id="pageAnnouncer" role="status" aria-live="polite"></p>
     <div id="chargeVeil" class="charge-veil" aria-hidden="true"></div>
     <div id="modeShift" class="mode-shift" aria-hidden="true">
       <div class="ms-bg">
@@ -153,7 +155,7 @@
       </div>
     </div>
 
-    <main>
+    <main id="mainContent" tabindex="-1">
       <section class="screen home-screen active" id="home" data-page="home" aria-labelledby="homeTitle">
         <div class="home-heading">
           <div><p class="home-kicker">THE SPEAKUP STUDIO <span aria-hidden="true">✦</span> FOUR WAYS IN</p><h1 id="homeTitle">Find your voice.<br><em>Pick your scene.</em></h1></div>
@@ -250,7 +252,7 @@
                   <p class="ats-paywall-note" id="atsPaywallNote" role="alert" hidden>ATS-friendly PDF downloads are a paid feature. Check back soon for pricing.</p>
                 </div>
                 <label class="interview-label position-label" for="interviewPosition">POSITION YOU’RE INTERVIEWING FOR</label>
-                <div class="position-input"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 12h18m-11 0v2h4v-2"/></svg><input id="interviewPosition" type="text" placeholder="e.g. Software Engineer, Data Analyst, Frontend Developer…"></div>
+                <div class="position-input"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 12h18m-11 0v2h4v-2"/></svg><input id="interviewPosition" type="text" aria-label="Position you are interviewing for" placeholder="e.g. Software Engineer, Data Analyst, Frontend Developer…"></div>
                 <div class="interview-preferences">
                   <label>INTERVIEW TYPE<select id="interviewType"><option value="mixed">Mixed</option><option value="technical">Technical</option><option value="behavioral">Behavioral</option><option value="hr">HR</option></select></label>
                   <label>EXPERIENCE LEVEL<select id="interviewExperience"><option value="entry">Entry level</option><option value="mid" selected>Mid level</option><option value="senior">Senior</option></select></label>
@@ -714,7 +716,7 @@
             <div class="waveform boss-wave" id="bossWave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
             <strong class="boss-timer" id="bossTimer">0:45</strong>
             <p class="boss-transcript" id="bossTranscript">Tap answer and speak. The boss is listening.</p>
-            <textarea id="bossTyped" rows="2" placeholder="Mic unavailable? Type your defence…" hidden></textarea>
+            <label class="sr-only" for="bossTyped">Type your defence</label><textarea id="bossTyped" rows="2" placeholder="Mic unavailable? Type your defence…" aria-label="Type your defence" hidden></textarea>
             <div class="boss-actions">
               <button class="button primary" id="bossAnswerBtn" type="button">🎙 Answer</button>
               <button class="button secondary" id="bossSubmitBtn" type="button" hidden>Strike ⚔</button>
@@ -736,7 +738,7 @@
             <strong id="processingHeadline">Inking transcript…</strong>
             <span id="transcribeProgressLabel">Beaming audio to cloud transcription…</span>
           </div>
-          <div class="transcribe-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="transcribeMeter">
+          <div class="transcribe-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="transcribeMeter" aria-label="Transcription progress" aria-valuetext="0 percent">
             <div class="transcribe-meter-fill" id="transcribeMeterFill"></div>
           </div>
         </div>
@@ -749,7 +751,7 @@
           <p class="kicker">Interview setup</p>
           <h1 id="interviewAnalysisTitle">Analyzing your resume</h1>
           <p class="interview-analysis-copy">We’re reviewing your experience and tailoring your first interview question.</p>
-          <div class="interview-analysis-track" role="progressbar" aria-label="Analyzing your resume and preparing your first interview question" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+          <div class="interview-analysis-track" role="progressbar" aria-label="Analyzing your resume and preparing your first interview question" aria-valuemin="0" aria-valuemax="100" aria-valuetext="Working"><span></span></div>
           <span class="interview-analysis-hint">This can take a few moments</span>
         </div>
       </section>
@@ -791,7 +793,7 @@
             </div>
             <section class="room-transcript" aria-labelledby="roomTranscriptTitle">
               <div class="room-transcript-heading"><h2 id="roomTranscriptTitle">Live transcript</h2><span id="transcriptState">Waiting for your answer</span></div>
-              <textarea id="interviewTranscript" rows="5" placeholder="Your live transcript will appear here while you speak. You can edit it before submitting."></textarea>
+              <textarea id="interviewTranscript" rows="5" aria-label="Your answer transcript — edit before submitting" placeholder="Your live transcript will appear here while you speak. You can edit it before submitting."></textarea>
             </section>
             <details class="room-history">
               <summary>Previous answers <span id="roomTurnCount">0 turns</span></summary>
@@ -1102,12 +1104,12 @@
           </section>
 
           <div class="profile-main-column">
-            <section class="profile-card streak-nudge" id="streakNudge" aria-labelledby="streakNudgeTitle" hidden>
+            <section class="profile-card streak-nudge" id="streakNudge" aria-labelledby="streakNudgeTitle" aria-live="polite" hidden>
               <div class="streak-nudge-copy">
                 <p class="kicker">Don't break the chain</p>
                 <h2 id="streakNudgeTitle">Practise once today to keep your <span id="streakNudgeCount">0</span>-day streak</h2>
                 <p class="streak-nudge-message" id="streakNudgeMessage">Miss today and the streak resets. One short session is all it takes.</p>
-                <div class="streak-nudge-track" role="progressbar" id="streakNudgeProgress" aria-label="Today's practice" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><span id="streakNudgeFill"></span></div>
+                <div class="streak-nudge-track" role="progressbar" id="streakNudgeProgress" aria-label="Today's practice" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0" aria-valuetext="0 of 1 session today"><span id="streakNudgeFill"></span></div>
                 <p class="streak-nudge-today" id="streakNudgeToday">0 of 1 session today</p>
               </div>
               <div class="streak-nudge-actions">
@@ -1118,8 +1120,8 @@
 
             <section class="profile-card goal-card" aria-labelledby="goalTitle">
               <div class="goal-card-top"><div><p class="kicker">Your weekly target</p><h2 id="goalTitle">Small reps. Big voice.</h2></div><div class="goal-score"><strong id="weeklyGoalCount">0</strong><span id="weeklyGoalTarget">of 3 sessions</span></div></div>
-              <div class="goal-track" role="progressbar" id="weeklyGoalProgress" aria-label="Weekly practice goal" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0"><span id="weeklyGoalFill"></span></div>
-              <div class="goal-week" id="goalWeek" aria-label="Practice sessions this week"></div>
+              <div class="goal-track" role="progressbar" id="weeklyGoalProgress" aria-label="Weekly practice goal" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0" aria-valuetext="0 of 3 sessions this week"><span id="weeklyGoalFill"></span></div>
+              <div class="goal-week" id="goalWeek" role="group" aria-label="Practice sessions this week, Monday to Sunday"></div>
               <p id="weeklyGoalMessage" class="goal-message">Your next session starts the streak.</p>
             </section>
 
@@ -1156,7 +1158,7 @@
 
     <label class="sr-only" for="transcript">Transcript</label>
     <textarea id="transcript" class="sr-only" rows="4" tabindex="-1"></textarea>
-    <button class="sr-only" id="evaluate" type="button">Evaluate Speech</button>
+    <button class="sr-only" id="evaluate" type="button" tabindex="-1" aria-hidden="true">Evaluate Speech</button>
 
     <button class="music-toggle" id="backgroundMusicToggle" type="button" aria-label="Turn on background music" aria-pressed="false" aria-haspopup="menu" aria-expanded="false" title="Turn background music on or off" hidden>
       <span class="music-toggle-label">Music</span>

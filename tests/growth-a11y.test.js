@@ -76,3 +76,20 @@ test("only scored, non-future sessions count toward streak/goal/totals", () => {
   assert.match(app, /Number\(parsed\.v\) < 2/);
   assert.match(app, /state\.history\.filter\(countsTowardProgress\)/);
 });
+
+test("a11y: skip link, no invisible tab stop, placeholder fields labelled", () => {
+  assert.match(html, /class="skip-link" href="#mainContent"/);
+  assert.match(html, /id="evaluate"[^>]*tabindex="-1" aria-hidden="true"/);
+  assert.match(html, /id="bossTyped"[^>]*aria-label="Type your defence"/);
+  assert.match(html, /id="interviewTranscript"[^>]*aria-label=/);
+  assert.match(html, /id="interviewPosition"[^>]*aria-label=/);
+});
+
+test("a11y: page announce/focus, week dots, progressbar valuetext", () => {
+  assert.match(html, /id="pageAnnouncer" role="status" aria-live="polite"/);
+  assert.match(app, /heading\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(app, /role="img" aria-label="\$\{dayName\}/);
+  assert.match(app, /aria-valuetext", `\$\{weekCount\} of \$\{goal\} sessions this week`/);
+  assert.match(app, /aria-valuetext", `\$\{todayCount\} of 1 session today`/);
+  assert.match(html, /id="streakNudge"[^>]*aria-live="polite"/);
+});
