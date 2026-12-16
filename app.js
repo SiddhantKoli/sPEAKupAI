@@ -707,6 +707,23 @@ const el = {
   openSpeakUp: document.querySelector("#openSpeakUp")
 };
 
+// Audio-focus helpers. UI sounds are ambient: they mix with other apps
+// (e.g. Spotify) instead of ducking/interrupting them, where the browser
+// supports navigator.audioSession (Safari 17+; ignored elsewhere).
+function setAudioSessionType(type) {
+  try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* Unsupported browser. */ }
+}
+function clearMediaSession() {
+  try {
+    const session = navigator.mediaSession;
+    if (!session) return;
+    session.metadata = null;
+    session.playbackState = "none";
+    ["play", "pause", "stop", "previoustrack", "nexttrack", "seekbackward", "seekforward", "seekto"]
+      .forEach((action) => { try { session.setActionHandler(action, null); } catch { /* Unsupported action. */ } });
+  } catch { /* No Media Session support. */ }
+}
+
 const MUSIC_ENABLED_KEY = "speakup-background-music-enabled-v1";
 const MUSIC_TRACK_KEY = "speakup-background-music-track-v1";
 const BACKGROUND_MUSIC_TRACKS = [
@@ -2970,9 +2987,21 @@ function exitTypedMode() {
 // Web Audio API Sound Effects
 // ==========================================
 let sfxAudioCtx = null;
+let sfxIdleTimer = 0;
 
-function getSfxContext() {
+function scheduleSfxIdleSuspend(holdMs) {
+  window.clearTimeout(sfxIdleTimer);
+  sfxIdleTimer = window.setTimeout(() => {
+    // Release the audio session when UI sounds are done so the phone does
+    // not keep treating SpeakUp as the active media app.
+    if (sfxAudioCtx?.state === "running") sfxAudioCtx.suspend().catch(() => {});
+    clearMediaSession();
+  }, holdMs);
+}
+
+function getSfxContext(holdMs = 1800) {
   try {
+    setAudioSessionType("ambient");
     if (!sfxAudioCtx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
@@ -2982,6 +3011,7 @@ function getSfxContext() {
     if (sfxAudioCtx && sfxAudioCtx.state === "suspended") {
       sfxAudioCtx.resume().catch(() => {});
     }
+    if (sfxAudioCtx) scheduleSfxIdleSuspend(holdMs);
     return sfxAudioCtx;
   } catch {
     return null;
@@ -3008,7 +3038,7 @@ function getTumblerSoftClipCurve() {
 }
 
 function playTumblerRollSound(durationMs = 4000) {
-  const ctx = getSfxContext();
+  const ctx = getSfxContext(durationMs + 600);
   if (!ctx) return;
 
   try {
@@ -3252,37 +3282,52 @@ function playModeShiftPop(landing = false) {
   } catch {}
 }
 
-// 4. Keep the original digital button sample, played from the click gesture.
+// 4. Button click: original digital sample decoded into a Web Audio buffer.
+// Never an <audio> element — media elements claim audio focus and duck other
+// apps (Spotify); an ambient Web Audio buffer mixes instead.
 let lastClickSoundTime = 0;
-const buttonClickPlayers = [];
-let nextButtonClickPlayer = 0;
 const BUTTON_CLICK_SRC = "./ksjsbwuil-digital-click-3-513897.mp3";
+let buttonClickBuffer = null;
+let buttonClickBufferLoading = null;
 
-function prepareButtonClickPlayers() {
-  if (buttonClickPlayers.length) return;
-  try {
-    for (let index = 0; index < 4; index += 1) {
-      const player = new Audio(BUTTON_CLICK_SRC);
-      player.preload = "auto";
-      player.volume = 0.75;
-      buttonClickPlayers.push(player);
-    }
-    buttonClickPlayers[0].load();
-  } catch {}
+function loadButtonClickBuffer(ctx) {
+  if (buttonClickBuffer || buttonClickBufferLoading) return;
+  buttonClickBufferLoading = fetch(BUTTON_CLICK_SRC)
+    .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error("click sample"))))
+    .then((bytes) => ctx.decodeAudioData(bytes))
+    .then((buffer) => { buttonClickBuffer = buffer; })
+    .catch(() => { /* Synthetic fallback below still plays. */ })
+    .finally(() => { buttonClickBufferLoading = null; });
 }
 
 function playButtonClickSound() {
   const now = performance.now();
   if (now - lastClickSoundTime < 30) return;
   lastClickSoundTime = now;
-  prepareButtonClickPlayers();
-  const player = buttonClickPlayers[nextButtonClickPlayer % buttonClickPlayers.length];
-  nextButtonClickPlayer += 1;
-  if (!player) return;
+  const ctx = getSfxContext(900);
+  if (!ctx) return;
+  loadButtonClickBuffer(ctx);
   try {
-    if (!player.paused) player.pause();
-    try { player.currentTime = 0; } catch {}
-    player.play()?.catch(() => {});
+    const gain = ctx.createGain();
+    gain.connect(ctx.destination);
+    if (buttonClickBuffer) {
+      const source = ctx.createBufferSource();
+      source.buffer = buttonClickBuffer;
+      gain.gain.setValueAtTime(0.32, ctx.currentTime);
+      source.connect(gain);
+      source.start();
+      return;
+    }
+    // First click before the sample decodes: short quiet synthetic tick.
+    const osc = ctx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(1560, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(820, ctx.currentTime + 0.04);
+    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.045);
+    osc.connect(gain);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.05);
   } catch {}
 }
 
