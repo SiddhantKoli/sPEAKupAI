@@ -5623,13 +5623,24 @@ function buildTrendSvg(values, opts, title, width, height, sessions = []) {
   // big number is live data, not decoration.
   const ghost = `<text class="chart-ghost" x="${W - pad.r - 4}" y="${baseY - 2}" text-anchor="end" font-size="${ghostFontSize(fmtAxis(values[latestIndex]), plotW, plotH)}">${fmtAxis(values[latestIndex])}</text>`;
   const crosshair = `<line class="chart-crosshair" x1="0" y1="${pad.t}" x2="0" y2="${baseY}" hidden/>`;
-  const showValue = (i) => n <= 12 || i === latestIndex || i === finiteIndexes[0];
+  // Thin value labels by real pixel spacing so neighbouring sessions
+  // never collide on mobile (or merge at the right edge on desktop):
+  // latest always shows, then walk left keeping a minimum gap.
+  const labelGap = compact ? 40 : 52;
+  const shownValues = new Set([latestIndex]);
+  let lastShownX = x(latestIndex);
+  for (let k = finiteIndexes.length - 2; k >= 0; k -= 1) {
+    const i = finiteIndexes[k];
+    if (lastShownX - x(i) >= labelGap) { shownValues.add(i); lastShownX = x(i); }
+  }
   const valueLabels = values.map((v, i) => {
-    if (!Number.isFinite(v) || !showValue(i)) return "";
-    const above = y(v) > pad.t + 12;
-    const ly = above ? y(v) - 14 : y(v) + 26;
-    const lx = Math.min(Math.max(x(i), pad.l + 26), W - pad.r - 22);
-    return `<text class="chart-value${i === latestIndex ? " chart-value-latest" : ""}" data-index="${i}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${fmtAxis(v)}</text>`;
+    if (!Number.isFinite(v) || !shownValues.has(i)) return "";
+    const text = fmtAxis(v);
+    const halfText = Math.max(14, text.length * (compact ? 6 : 8));
+    const above = y(v) > pad.t + 16;
+    const ly = Math.min(baseY - 4, Math.max(pad.t + 12, above ? y(v) - 14 : y(v) + 28));
+    const lx = Math.min(Math.max(x(i), pad.l + halfText), W - pad.r - halfText);
+    return `<text class="chart-value${i === latestIndex ? " chart-value-latest" : ""}" data-index="${i}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${text}</text>`;
   }).join("");
   const dots = values.map((v, i) => Number.isFinite(v)
     ? `<circle class="chart-dot${i === latestIndex ? " chart-dot-latest" : ""}" data-index="${i}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${i === latestIndex ? 8 : 6}"/>` : "").join("");
@@ -5638,14 +5649,20 @@ function buildTrendSvg(values, opts, title, width, height, sessions = []) {
     if (!Number.isFinite(v)) return "";
     const when = sessions[i] && sessions[i].date ? `, ${formatSessionDate(sessions[i].date)}` : "";
     const what = sessions[i] && sessions[i].label ? `, ${sessions[i].label}` : "";
-    return `<circle class="chart-hit" data-index="${i}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${compact ? 17 : 20}" tabindex="0" focusable="true" role="button" aria-label="${escapeHtml(`${title}, session ${i + 1} of ${n}: ${fmtAxis(v)}${opts.unit}${when}${what}`)}"/>`;
+    return `<circle class="chart-hit" data-index="${i}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${compact ? 17 : 20}" tabindex="${i === latestIndex ? "0" : "-1"}" focusable="true" role="button" aria-label="${escapeHtml(`${title}, session ${i + 1} of ${n}: ${fmtAxis(v)}${opts.unit}${when}${what}. Use left and right arrow keys to inspect other sessions.`)}"/>`;
   }).join("");
+  const shownSessions = new Set([n - 1]);
+  let lastSessionX = x(n - 1);
+  for (let i = n - 2; i >= 0; i -= 1) {
+    if (lastSessionX - x(i) >= 36) { shownSessions.add(i); lastSessionX = x(i); }
+  }
   const xLabels = values.map((v, i) => {
-    if (n > 12 && i !== 0 && i !== n - 1 && i !== Math.floor((n - 1) / 2)) return "";
-    return `<text class="chart-session" x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="middle">${String(i + 1).padStart(2, "0")}</text>`;
+    if (!shownSessions.has(i)) return "";
+    const lx = Math.min(Math.max(x(i), pad.l + 12), W - pad.r - 12);
+    return `<text class="chart-session" x="${lx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${String(i + 1).padStart(2, "0")}</text>`;
   }).join("");
 
-  return `<svg class="chart-svg${compact ? " chart-compact" : ""}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-plot-w="${plotW}" data-plot-h="${plotH}" data-pad-l="${pad.l}" data-pad-r="${pad.r}" role="img" aria-label="${title} — ${titleForTrend(values)}. Hover, tap or tab to a point to inspect a session.">
+  return `<svg class="chart-svg${compact ? " chart-compact" : ""}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-plot-w="${plotW}" data-plot-h="${plotH}" data-pad-l="${pad.l}" data-pad-r="${pad.r}" role="img" aria-label="${title} — ${titleForTrend(values)}. Hover, tap, or tab in and use arrow keys to inspect a session.">
     ${gridLines}
     <line class="chart-baseline" x1="${pad.l}" y1="${baseY}" x2="${W - pad.r}" y2="${baseY}"/>
     ${areas}
@@ -5661,10 +5678,12 @@ function buildTrendSvg(values, opts, title, width, height, sessions = []) {
 }
 
 function ghostFontSize(text, plotW, plotH) {
-  // Bebas numerals are narrow; shrink as the value gains characters so
-  // 106 / 3.2 sit inside the block instead of bleeding over the axis.
+  // Bebas numerals are narrow (~0.55em each); cap by both plot height and
+  // a share of plot width so even a single-session ghost (huge plot,
+  // one value) stays fully inside the card instead of clipping.
   const chars = Math.max(String(text).length, 1);
-  return Math.round(Math.min(plotH * 0.86, (plotW * 0.42) / (0.52 * chars) * 1.9, plotW * 0.36 * (chars === 1 ? 1 : 1.55 / chars + 0.45)));
+  const byWidth = (plotW * 0.6) / (0.55 * chars);
+  return Math.max(28, Math.round(Math.min(plotH * 0.82, byWidth)));
 }
 
 function formatSessionDate(iso) {
@@ -5771,9 +5790,20 @@ function wireTrendInteractions(plot, card) {
     if (pinnedIndex == null) reset();
   });
 
-  hits.forEach((hit) => {
+  hits.forEach((hit, hitPos) => {
     const index = Number(hit.dataset.index);
-    hit.addEventListener("focus", () => activate(index));
+    hit.addEventListener("focus", () => {
+      hits.forEach((other) => { other.tabIndex = other === hit ? 0 : -1; });
+      activate(index);
+    });
+    hit.addEventListener("keydown", (event) => {
+      if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const nextPos = event.key === "Home" ? 0
+        : event.key === "End" ? hits.length - 1
+          : Math.min(hits.length - 1, Math.max(0, hitPos + (["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : -1)));
+      hits[nextPos]?.focus();
+    });
     hit.addEventListener("blur", () => { if (pinnedIndex == null) reset(); });
     hit.addEventListener("click", (event) => {
       event.stopPropagation();
