@@ -1170,6 +1170,8 @@ html[data-entry-mode="storytelling"] .story-setup {
   inset: 0;
   margin: auto;
   height: fit-content;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   transform: rotate(-2deg);
 }
 @keyframes story-twist-slam {

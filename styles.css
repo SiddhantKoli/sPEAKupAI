@@ -503,7 +503,7 @@ body.flow-active main {
   clip-path: polygon(100% 0, 100% 100%, 0 100%);
 }
 
-.speaking-screen.active > :not(.recording-corners) {
+.speaking-screen.active > :not(.recording-corners):not(.story-twist-card) {
   position: relative;
   z-index: 1;
 }
