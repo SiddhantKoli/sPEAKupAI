@@ -56,3 +56,15 @@ test("disabled secondary/export buttons look disabled", () => {
   assert.match(styles, /\.button\.secondary:disabled[^}]*opacity: \.55/);
   assert.match(styles, /\.button\.secondary:disabled[^}]*border-style: dashed/);
 });
+
+test("ATS resume carries contact fields and prints on white", () => {
+  for (const id of ["builderEmail", "builderPhone", "builderLocation", "builderLink"]) assert.match(html, new RegExp(`id="${id}"`));
+  assert.match(app, /ats-contact/);
+  assert.match(styles, /body\.print-ats-resume #atsPrintSheet \{ background: #fff !important/);
+});
+
+test("print report metrics are spaced and logo has no black box", () => {
+  assert.match(styles, /\.print-metrics > div > span[^}]*display: block/);
+  assert.match(styles, /\.print-logo \{ background: transparent !important/);
+  assert.match(app, /Print is always on white paper/);
+});

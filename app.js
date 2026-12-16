@@ -500,6 +500,10 @@ const el = {
   buildResumeBtn: document.querySelector("#buildResumeBtn"),
   resumeBuilderPanel: document.querySelector("#resumeBuilderPanel"),
   builderName: document.querySelector("#builderName"),
+  builderEmail: document.querySelector("#builderEmail"),
+  builderPhone: document.querySelector("#builderPhone"),
+  builderLocation: document.querySelector("#builderLocation"),
+  builderLink: document.querySelector("#builderLink"),
   builderTargetRole: document.querySelector("#builderTargetRole"),
   builderExperience: document.querySelector("#builderExperience"),
   builderCurrentRole: document.querySelector("#builderCurrentRole"),
@@ -5868,8 +5872,9 @@ function downloadBlob(blob, filename) {
 }
 
 function loadReportLogo() {
-  const theme = document.documentElement.getAttribute("data-theme");
-  const logoSrc = theme === "dark" ? "./speakup-logo.svg" : "./speakup-logo-on-light.svg";
+  // Print is always on white paper: always the on-light logo, never the
+  // dark-theme variant (which printed as a black blob).
+  const logoSrc = "./speakup-logo-on-light.svg";
   if (state.reportLogo && state.reportLogoSource === logoSrc) return Promise.resolve(state.reportLogo);
   return new Promise((resolve) => {
     const img = new Image();
@@ -5933,9 +5938,7 @@ function buildPrintMarkup(result) {
   const transcript = result.transcript
     ? `<section class="print-section"><h3>Transcript</h3><p class="print-transcript">${escapeHtml(result.transcript)}</p></section>`
     : "";
-  const fallbackLogo = document.documentElement.getAttribute("data-theme") === "dark"
-    ? "./speakup-logo.svg"
-    : "./speakup-logo-on-light.svg";
+  const fallbackLogo = "./speakup-logo-on-light.svg";
   const title = result.interview?.config?.position || result.challenge.text;
   const scoreText = hasSpeech && Number.isFinite(result.overall) && result.overall > 0 ? `${result.overall.toFixed(1)}<small>/10</small>` : "Not scored";
   const durationLabel = result.interview
@@ -8192,6 +8195,10 @@ function readBuilderForm() {
   return {
     source: "built",
     name: (el.builderName?.value || "").trim(),
+    email: (el.builderEmail?.value || "").trim(),
+    phone: (el.builderPhone?.value || "").trim(),
+    location: (el.builderLocation?.value || "").trim(),
+    link: (el.builderLink?.value || "").trim(),
     targetRole: (el.builderTargetRole?.value || "").trim(),
     experience: BUILDER_EXPERIENCE_LABELS[el.builderExperience?.value] ? el.builderExperience.value : "2-5",
     currentRole: (el.builderCurrentRole?.value || "").trim(),
@@ -8208,7 +8215,8 @@ function readBuilderForm() {
 }
 
 function buildResumeSummary(data) {
-  const lines = [data.name, `Target role: ${data.targetRole}`, `Experience: ${BUILDER_EXPERIENCE_LABELS[data.experience] || data.experience}`];
+  const contact = [data.email, data.phone, data.location, data.link].filter(Boolean).join(" | ");
+  const lines = [data.name, ...(contact ? [contact] : []), `Target role: ${data.targetRole}`, `Experience: ${BUILDER_EXPERIENCE_LABELS[data.experience] || data.experience}`];
   if (data.currentRole || data.company) lines.push(`Current role: ${[data.currentRole, data.company].filter(Boolean).join(" at ")}`);
   lines.push(`Skills: ${data.skills.join(", ")}`);
   if (data.projects.length) {
@@ -8223,6 +8231,10 @@ function buildResumeSummary(data) {
 function fillBuilderForm(built) {
   if (!built) return;
   if (el.builderName) el.builderName.value = built.name || "";
+  if (el.builderEmail) el.builderEmail.value = built.email || "";
+  if (el.builderPhone) el.builderPhone.value = built.phone || "";
+  if (el.builderLocation) el.builderLocation.value = built.location || "";
+  if (el.builderLink) el.builderLink.value = built.link || "";
   if (el.builderTargetRole) el.builderTargetRole.value = built.targetRole || "";
   if (el.builderExperience) el.builderExperience.value = built.experience || "2-5";
   if (el.builderCurrentRole) el.builderCurrentRole.value = built.currentRole || "";
@@ -8284,6 +8296,7 @@ function useBuiltResume() {
   if (el.builderFormError) el.builderFormError.hidden = true;
   if (!data.name) return fail("Enter your full name.");
   if (!data.targetRole) return fail("Enter the role you’re interviewing for.");
+  if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return fail("That email does not look complete — check it, or leave it blank.");
   if (!data.skills.length) return fail("Add at least one key skill, separated by commas.");
   data.summary = buildResumeSummary(data);
   saveBuiltResume(data);
@@ -8302,6 +8315,8 @@ function buildAtsResumeMarkup(built) {
   const sections = [];
   sections.push(`<h1>${escapeHtml(built.name)}</h1>`);
   sections.push(`<p class="ats-role">${escapeHtml(built.targetRole)}</p>`);
+  const contact = [built.email, built.phone, built.location, built.link].filter(Boolean);
+  if (contact.length) sections.push(`<p class="ats-contact">${contact.map((part) => escapeHtml(part)).join(" | ")}</p>`);
   sections.push(`<section class="ats-section"><h2>Summary</h2><p>${escapeHtml(`${built.name} is applying for a ${built.targetRole} role with ${BUILDER_EXPERIENCE_LABELS[built.experience] || built.experience}.`)}${built.currentRole ? ` ${escapeHtml(`Most recent role: ${[built.currentRole, built.company].filter(Boolean).join(" at ")}.`)}` : ""}</p></section>`);
   if (built.currentRole || built.company) {
     sections.push(`<section class="ats-section"><h2>Experience</h2><p>${escapeHtml([built.currentRole, built.company].filter(Boolean).join(" — "))}</p></section>`);
