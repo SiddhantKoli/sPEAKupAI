@@ -2150,3 +2150,23 @@ body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .typed-answer te
     min-height: 96px;
   }
 }
+
+/* Waveform: bars tall enough to read as live, boss wave animates
+   while answering (it has no analyser of its own). */
+.waveform span { height: 34px; transition: transform .08s linear; }
+.speaking-screen:has(.pres-stage:not([hidden])) .waveform span { height: 18px; width: 12px; }
+.boss-wave { align-items: center; }
+.boss-wave span { height: 22px; transform: scaleY(.45); transform-origin: center; }
+.boss-wave.is-live span { animation: boss-wave-live .7s ease-in-out infinite alternate; }
+.boss-wave.is-live span:nth-child(2n) { animation-delay: .12s; animation-duration: .55s; }
+.boss-wave.is-live span:nth-child(3n) { animation-delay: .24s; animation-duration: .85s; }
+.boss-wave.is-live span:nth-child(4n) { animation-delay: .06s; }
+@keyframes boss-wave-live {
+  from { transform: scaleY(.35); }
+  to { transform: scaleY(1.9); }
+}
+.pres-pace[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .boss-wave.is-live span { animation: none; transform: scaleY(.8); }
+  .waveform span { transition: none; }
+}

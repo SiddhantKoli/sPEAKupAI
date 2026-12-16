@@ -3674,7 +3674,7 @@ function startWaveform(stream) {
   state.audioContext = audioContext;
   state.analyser = analyser;
   state.waveformBars = [...waveform.querySelectorAll("span")];
-  state.waveformLevels = state.waveformBars.map(() => 0.35);
+  state.waveformLevels = state.waveformBars.map(() => 0.5);
 
   const frequencyData = new Uint8Array(analyser.frequencyBinCount);
 
@@ -3693,9 +3693,12 @@ function startWaveform(stream) {
       for (let bin = start; bin < end; bin += 1) sum += frequencyData[bin];
       levelTotal += sum;
       const average = sum / (end - start);
-      const normalized = Math.min(1, Math.pow(average / 180, 0.85));
-      const target = 0.3 + normalized * 3.5;
-      state.waveformLevels[index] += (target - state.waveformLevels[index]) * 0.45;
+      // Normal speech sat far below the old /180 knee, so bars barely
+      // moved ("decorative tiny squares"). Amplify normal levels and
+      // keep a visible idle floor while live.
+      const normalized = Math.min(1, Math.pow(average / 85, 0.7));
+      const target = 0.5 + normalized * 2.7;
+      state.waveformLevels[index] += (target - state.waveformLevels[index]) * 0.55;
       state.waveformBars[index].style.transform = `scaleY(${state.waveformLevels[index].toFixed(3)})`;
     }
 
@@ -3757,7 +3760,7 @@ function stopWaveform() {
       ? [...el.waveform.querySelectorAll("span")]
       : [];
   bars.forEach((bar) => {
-    bar.style.transform = "scaleY(0.35)";
+    bar.style.transform = "scaleY(0.5)";
   });
   state.waveformBars = [];
   state.waveformLevels = [];
