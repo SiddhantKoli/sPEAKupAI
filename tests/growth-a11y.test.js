@@ -116,3 +116,14 @@ test("unsaved doodle draft does not leak to profile/nav", () => {
     assert.match(src, /pngFor\(savedConfig\.doodle\)/);
   }
 });
+
+test("theme follows OS until explicit toggle; version stamp is current", () => {
+  assert.match(app, /applyTheme\(theme, \{ persist = false \}/);
+  assert.match(app, /persist: true/);
+  assert.match(app, /prefers-color-scheme: dark/);
+  assert.match(app, /addEventListener\("change", onOsThemeChange\)/);
+  assert.doesNotMatch(html, /375da5e/);
+  const version = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "version.json"), "utf8"));
+  assert.equal(version.buildDate, "2026-12-16");
+  assert.match(app, /fetch\("\.\/version\.json", \{ cache: "no-store" \}\)/);
+});

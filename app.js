@@ -2868,7 +2868,7 @@ function maybeShowOnboardingTour() {
 // if the fetch fails the static fallback text in the HTML stays.
 async function loadVersionStamp() {
   try {
-    const response = await fetch("/version.json");
+    const response = await fetch("./version.json", { cache: "no-store" });
     if (!response.ok) return;
     const info = await response.json().catch(() => null);
     if (!info?.version || !info?.buildDate) return;
@@ -7095,15 +7095,15 @@ function getPreferredTheme() {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-function applyTheme(theme) {
+function applyTheme(theme, { persist = false } = {}) {
   const next = theme === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", next);
   const siteIcon = document.querySelector("#siteIcon");
   if (siteIcon) siteIcon.href = next === "dark" ? "./speakup-logo.svg" : "./speakup-logo-on-light.svg";
-  try {
-    localStorage.setItem(THEME_KEY, next);
-  } catch {
-    /* ignore */
+  // Only an explicit toggle persists. Boot/OS-derived theme is NOT
+  // written, so later OS light/dark changes keep being followed.
+  if (persist) {
+    try { localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
   }
 
   const switchTo = next === "dark" ? "light" : "dark";
@@ -7130,8 +7130,20 @@ function applyTheme(theme) {
 
 function toggleTheme() {
   const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-  applyTheme(current === "dark" ? "light" : "dark");
+  applyTheme(current === "dark" ? "light" : "dark", { persist: true });
 }
+
+// Follow live OS theme changes until the user makes an explicit choice.
+try {
+  const osTheme = window.matchMedia("(prefers-color-scheme: dark)");
+  const onOsThemeChange = (event) => {
+    let saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
+    if (saved !== "dark" && saved !== "light") applyTheme(event.matches ? "dark" : "light");
+  };
+  if (osTheme.addEventListener) osTheme.addEventListener("change", onOsThemeChange);
+  else if (osTheme.addListener) osTheme.addListener(onOsThemeChange);
+} catch { /* matchMedia unavailable: boot theme stands. */ }
 
 function abortFlow() {
   clearInterval(state.prepId);
