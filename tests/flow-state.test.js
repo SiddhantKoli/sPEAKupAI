@@ -81,3 +81,30 @@ test("interview setup: stale error cleared, upload removable/validated, target c
   assert.match(app, /instead of your built resume/);
   assert.doesNotMatch(app, /window\.alert\(/);
 });
+
+test("interview room errors visible, timer/copy live, analyzing escapable, draft keeps typed answer", () => {
+  assert.ok(html.indexOf('id="roomError"') < html.indexOf('id="roomRecorder"'));
+  assert.match(app, /Recording — speak now/);
+  assert.match(app, /interviewAnswerTimer\.textContent = formatTime\(interview\.answerLimit\)/);
+  assert.match(html, /id="cancelInterviewAnalyzing"/);
+  assert.match(app, /pendingTranscript/);
+  assert.match(app, /Draft answer restored/);
+  assert.match(app, /couldn't prepare your first question/);
+});
+test("local interview bank never repeats and skipped turns get no mic blame", () => {
+  const handler = require("../server.js");
+  const config = handler.validateInterviewConfig({ position: "Engineer", targetCompany: "Acme", durationMinutes: 20, type: "mixed" });
+  assert.equal(config.targetCompany, "Acme");
+  const turns = [];
+  const asked = new Set(["intro?"]);
+  let current = { question: "intro?", topic: "background", category: "introduction", answer: "", skipped: true };
+  for (let q = 1; q <= 7; q += 1) {
+    turns.push(current);
+    const out = handler.localInterviewContinuation(config, turns, current, { questionNumber: q }, 1000);
+    assert.equal(out.evaluation, null);
+    assert.ok(out.next_question, `q${q}`);
+    assert.ok(!asked.has(out.next_question.question.toLowerCase()), out.next_question.question);
+    asked.add(out.next_question.question.toLowerCase());
+    current = { question: out.next_question.question, topic: out.next_question.topic, category: out.next_question.category, answer: "", skipped: true };
+  }
+});

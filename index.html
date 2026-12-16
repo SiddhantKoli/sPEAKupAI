@@ -751,9 +751,10 @@
           <span class="interview-analysis-mark" aria-hidden="true">✦</span>
           <p class="kicker">Interview setup</p>
           <h1 id="interviewAnalysisTitle">Analyzing your resume</h1>
-          <p class="interview-analysis-copy">We’re reviewing your experience and tailoring your first interview question.</p>
+          <p class="interview-analysis-copy" id="interviewAnalysisCopy">We’re reviewing your experience and tailoring your first interview question.</p>
           <div class="interview-analysis-track" role="progressbar" aria-label="Analyzing your resume and preparing your first interview question" aria-valuemin="0" aria-valuemax="100"><span></span></div>
           <span class="interview-analysis-hint">This can take a few moments</span>
+          <button class="button ghost" id="cancelInterviewAnalyzing" type="button">Cancel and return to setup</button>
         </div>
       </section>
 
@@ -772,6 +773,7 @@
             <div class="room-question-meta"><span class="sr-only" id="roomQuestionNumber">QUESTION 1</span><span id="roomQuestionCategory">Introduction</span><span id="roomQuestionDifficulty">Medium</span></div>
             <h1 class="room-question" id="roomQuestion">Your first question will appear here.</h1>
             <p class="room-instruction" id="roomInstruction">Take a moment to think. Start when you’re ready.</p>
+            <p class="room-error" id="roomError" role="alert" hidden></p>
             <div class="room-recorder" id="roomRecorder">
               <div class="room-recorder-top"><span class="room-recording-label" id="roomRecordingLabel">YOUR TURN TO ANSWER</span><strong id="interviewAnswerTimer">02:00</strong></div>
               <div class="room-waveform" id="roomWaveform" role="img" aria-label="Audio level"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
@@ -800,7 +802,6 @@
               <summary>Previous answers <span id="roomTurnCount">0 turns</span></summary>
               <div id="roomTurnHistory"><p class="room-empty">Your completed answers will appear here.</p></div>
             </details>
-            <p class="room-error" id="roomError" role="alert" hidden></p>
           </section>
         </div>
         <div class="room-toast" id="roomToast" role="status" aria-live="polite"></div>

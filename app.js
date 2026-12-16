@@ -574,6 +574,9 @@ const el = {
   interviewTranscript: document.querySelector("#interviewTranscript"),
   transcriptState: document.querySelector("#transcriptState"),
   roomError: document.querySelector("#roomError"),
+  cancelInterviewAnalyzing: document.querySelector("#cancelInterviewAnalyzing"),
+  interviewAnalysisTitle: document.querySelector("#interviewAnalysisTitle"),
+  interviewAnalysisCopy: document.querySelector("#interviewAnalysisCopy"),
   roomTurnCount: document.querySelector("#roomTurnCount"),
   roomTurnHistory: document.querySelector("#roomTurnHistory"),
   roomToast: document.querySelector("#roomToast"),
@@ -7486,7 +7489,10 @@ el.typeAnswerInstead?.addEventListener("click", typeInterviewAnswerInstead);
 // Typing (or editing) an interview answer must surface Submit/Skip
 // immediately — including after a mic denial, without recording first.
 el.interviewTranscript?.addEventListener("input", () => {
-  if (state.interview && ["asking_question", "error"].includes(state.interview.status)) renderInterviewRoom();
+  if (state.interview && ["asking_question", "error"].includes(state.interview.status)) {
+    renderInterviewRoom();
+    persistInterviewDraft();
+  }
 });
 el.evaluate.addEventListener("click", evaluateCurrentSpeech);
 el.coachChallenge.addEventListener("click", focusedPrompt);
@@ -7974,7 +7980,8 @@ renderDailyPlan();
 // local recording index has loaded and the play buttons can be shown.
 refreshRecordingIndex().then(() => renderHistory());
 try {
-  if (localStorage.getItem(INTERVIEW_DRAFT_KEY)) el.resumeInterviewDraft.hidden = false;
+  const savedDraft = JSON.parse(localStorage.getItem(INTERVIEW_DRAFT_KEY) || "null");
+  if (savedDraft) updateResumeDraftButton(savedDraft);
 } catch { /* ignore unavailable storage */ }
 
 function initSplashScreen() {
@@ -8324,7 +8331,15 @@ async function resumeFileLooksValid(file) {
   document.getElementById("endInterview")?.addEventListener("click", endInterviewWithConfirm);
   document.getElementById("resumeInterviewDraft")?.addEventListener("click", resumeInterviewDraft);
   document.getElementById("roomThemeToggle")?.addEventListener("click", toggleTheme);
-  document.getElementById("returnToInterviewSetup")?.addEventListener("click", () => showPage("setup"));
+  document.getElementById("returnToInterviewSetup")?.addEventListener("click", () => showPage("interview"));
+  document.getElementById("cancelInterviewAnalyzing")?.addEventListener("click", () => {
+    const interview = state.interview;
+    interview?.requestController?.abort();
+    state.interview = null;
+    backgroundMusic.resumeFrom("interview");
+    showPage("interview");
+    showInterviewFormError("Interview setup cancelled. Your resume and picks are still here — start again when ready.");
+  });
   document.getElementById("roomBrand")?.addEventListener("click", (event) => {
     event.preventDefault();
     endInterviewWithConfirm();
@@ -8865,6 +8880,10 @@ async function startInterviewSession() {
   el.startInterview.disabled = true;
   el.startInterview.setAttribute("aria-busy", "true");
   backgroundMusic.pauseFor("interview");
+  if (el.interviewAnalysisTitle) el.interviewAnalysisTitle.textContent = built ? "Preparing your interview" : "Analyzing your resume";
+  if (el.interviewAnalysisCopy) el.interviewAnalysisCopy.textContent = built
+    ? "Using your built resume to tailor your first interview question."
+    : "We’re reviewing your experience and tailoring your first interview question.";
   showPage("interviewAnalyzing");
   let interviewCreated = false;
   try {
@@ -9031,6 +9050,13 @@ function startInterviewElapsedTimer() {
   }, 1000);
 }
 
+function updateResumeDraftButton(draft) {
+  if (!el.resumeInterviewDraft) return;
+  if (!draft) { el.resumeInterviewDraft.hidden = true; return; }
+  const when = draft.savedAt ? new Date(draft.savedAt).toLocaleString() : "";
+  el.resumeInterviewDraft.textContent = `RESUME SAVED INTERVIEW — Q${draft.questionNumber || 1} · ${draft.config?.position || "Interview"}${when ? ` · saved ${when}` : ""}`;
+  el.resumeInterviewDraft.hidden = false;
+}
 function persistInterviewDraft() {
   const interview = state.interview;
   if (!interview || !interview.currentQuestion || interview.status === "interview_complete") return;
@@ -9045,11 +9071,13 @@ function persistInterviewDraft() {
     questionNumber: interview.questionNumber,
     topics: interview.topics,
     elapsedSeconds: Math.floor((Date.now() - interview.startedAt) / 1000),
-    provider: interview.provider
+    provider: interview.provider,
+    pendingTranscript: el.interviewTranscript?.value || "",
+    savedAt: new Date().toISOString()
   };
   try {
     localStorage.setItem(INTERVIEW_DRAFT_KEY, JSON.stringify(draft));
-    if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = false;
+    updateResumeDraftButton(draft);
   } catch { /* In-memory session remains available if storage is unavailable. */ }
   // Signed in: the same draft is saved to Firestore so the interview can
   // be resumed on another device. A failure is queued for retry there.
@@ -9096,11 +9124,18 @@ function resumeInterviewDraft() {
     saveBuiltResume(draft.builtResume);
     renderBuiltResumeCard();
   }
+  // Restore setup fields so position/experience never silently reset.
+  if (el.interviewPosition) el.interviewPosition.value = draft.config.position || "";
+  if (el.interviewTargetCompany) el.interviewTargetCompany.value = draft.config.targetCompany || "";
+  if (el.interviewType && draft.config.type) el.interviewType.value = draft.config.type;
+  if (el.interviewExperience && draft.config.experience) el.interviewExperience.value = draft.config.experience;
+  if (el.interviewDifficulty && draft.config.difficulty) el.interviewDifficulty.value = draft.config.difficulty;
+  if (el.interviewDuration && draft.config.durationMinutes) el.interviewDuration.value = String(draft.config.durationMinutes);
   transitionInterview("generating_question");
   startInterviewElapsedTimer();
   transitionInterview("asking_question");
-  el.interviewTranscript.value = "";
-  el.transcriptState.textContent = "Waiting for your answer";
+  el.interviewTranscript.value = draft.pendingTranscript || "";
+  el.transcriptState.textContent = draft.pendingTranscript ? "Draft answer restored — review and submit" : "Waiting for your answer";
   showPage("interviewRoom");
   renderInterviewRoom();
 }
@@ -9306,6 +9341,7 @@ function showRoomError(message) {
   if (!el.roomError) return;
   el.roomError.textContent = message;
   el.roomError.hidden = false;
+  el.roomError.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 // Mic denied (or no transcript): typing is a first-class way to answer.
@@ -9372,9 +9408,27 @@ function renderInterviewRoom() {
   if (el.typeAnswerInstead) el.typeAnswerInstead.hidden = !micError;
   el.retryInterviewRequest.hidden = status !== "error" || interview.retryAction === "record";
   el.retryInterviewRequest.textContent = interview.retryAction === "start" ? "Retry question" : "Retry evaluation";
-  el.roomRecordingLabel.textContent = recording ? "RECORDING" : reviewReady ? "ANSWER READY TO SUBMIT" : "YOUR TURN TO ANSWER";
-  if (status === "asking_question" && !reviewReady) el.roomRecordingHint.textContent = `Up to ${formatTime(interview.answerLimit)} for this answer. Your microphone starts only when you choose.`;
+  el.roomRecordingLabel.textContent = recording ? "RECORDING" : reviewReady ? "ANSWER READY TO SUBMIT" : status === "transcribing" ? "TRANSCRIBING" : status === "evaluating" || status === "preparing_follow_up" ? "EVALUATING" : "YOUR TURN TO ANSWER";
+  if (!recording && question && status !== "transcribing") {
+    interview.answerLimit = interviewAnswerLimit(question);
+    if (el.interviewAnswerTimer) el.interviewAnswerTimer.textContent = formatTime(interview.answerLimit);
+  }
+  if (recording) el.roomRecordingHint.textContent = "Recording — speak now. Press End answer when you finish.";
+  else if (status === "transcribing") el.roomRecordingHint.textContent = "Transcribing your answer…";
+  else if (status === "evaluating" || status === "preparing_follow_up") el.roomRecordingHint.textContent = "Evaluating your answer and preparing what comes next…";
+  else if (reviewReady) el.roomRecordingHint.textContent = "Review your transcript, edit if needed, then submit.";
+  else if (status === "asking_question") el.roomRecordingHint.textContent = `Up to ${formatTime(interview.answerLimit)} for this answer. Your microphone starts only when you choose.`;
   if (complete) el.roomRecordingHint.textContent = "Your interview summary is ready.";
+  // API-error trap: no real question yet — say so and offer setup return
+  // instead of a fake placeholder question with dead controls.
+  const noQuestion = !question && status === "error";
+  if (noQuestion) {
+    el.roomQuestion.textContent = "We couldn't prepare your first question.";
+    el.roomInstruction.textContent = "Retry, or return to setup to check your resume and picks.";
+    el.startAnswer.hidden = true;
+    el.skipQuestion.hidden = true;
+    el.returnToInterviewSetup.hidden = false;
+  }
   if (el.roomError.hidden) el.roomError.textContent = "";
 }
 
@@ -9516,6 +9570,7 @@ function averageScores(scores) {
 
 window.addEventListener("beforeunload", (event) => {
   if (state.interview && !["interview_complete", "ready"].includes(state.interview.status)) {
+    persistInterviewDraft();
     if (state.isRecording) stopRecording(false);
     releaseMicrophone();
     event.preventDefault();
