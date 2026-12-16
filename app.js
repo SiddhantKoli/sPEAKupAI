@@ -2007,7 +2007,7 @@ async function startBossFight() {
     level, character, questions, round: 0,
     bossHp: level.hp, bossMax: level.hp,
     playerHp: character.hp, playerMax: character.hp,
-    kills: [], answering: false, timerId: null, recognition: null, transcript: ""
+    kills: [], answering: false, transitioning: false, timerId: null, typedTimerId: null, recognition: null, transcript: ""
   };
   showPage("bossFight");
   renderBoss();
@@ -2035,6 +2035,8 @@ function renderBoss(message) {
     ? (q.source === "local" ? "Questions forged locally from your slides" : `Questions by ${labelForProvider(q.source)} from your slides`)
     : "";
   $("#bossTimer").textContent = formatTime(Math.max(10, fight.level.timer + fight.character.composure));
+  const answerBtn = $("#bossAnswerBtn");
+  if (answerBtn) answerBtn.disabled = Boolean(fight.transitioning);
   $("#bossEnd").hidden = true;
 }
 
@@ -2107,6 +2109,7 @@ function bossStrike(timedOut = false) {
   const fight = state.bossFight;
   if (!fight || !fight.answering) return;
   fight.answering = false;
+  fight.transitioning = true;
   clearInterval(fight.timerId);
   clearTimeout(fight.typedTimerId);
   try { fight.recognition?.stop(); } catch { /* already stopped */ }
@@ -2114,6 +2117,7 @@ function bossStrike(timedOut = false) {
   const answer = ($("#bossTyped").value || fight.transcript || "").trim();
   $("#bossTyped").value = ""; $("#bossTyped").hidden = true;
   $("#bossAnswerBtn").hidden = false;
+  $("#bossAnswerBtn").disabled = true;
   $("#bossSubmitBtn").hidden = true;
   const typeBtn = $("#bossTypeBtn");
   if (typeBtn) typeBtn.hidden = true;
@@ -2137,9 +2141,13 @@ function bossStrike(timedOut = false) {
     $("#bossArena").classList.add("freeze");
     $("#playerFigure").classList.add("hurt");
     setTimeout(() => { $("#bossArena").classList.remove("freeze"); $("#playerFigure").classList.remove("hurt"); }, 1400);
-    renderBoss(`Too slow. The ${fight.level.name} counters for ${outcome.counter}.`);
+    renderBoss(timedOut
+      ? `Time's up. The ${fight.level.name} counters for ${outcome.counter}.`
+      : answer
+        ? `Not convincing enough. The ${fight.level.name} counters for ${outcome.counter}.`
+        : `No defence given. The ${fight.level.name} counters for ${outcome.counter}.`);
   } else {
-    renderBoss(outcome.crit ? "CRITICAL HIT. The Professor staggers…" : "The Professor staggers…");
+    renderBoss(outcome.crit ? `CRITICAL HIT. The ${fight.level.name} staggers…` : `The ${fight.level.name} staggers…`);
   }
   fight.round += 1;
   const won = fight.bossHp <= 0;
@@ -2148,6 +2156,7 @@ function bossStrike(timedOut = false) {
   if (done) {
     const victory = won || (!lost && fight.bossHp < fight.bossMax * 0.45);
     setTimeout(() => {
+      fight.transitioning = false;
       $("#bossEnd").hidden = false;
       $("#bossEndTitle").textContent = victory ? "TO BE CONTINUED →" : "DEFEATED";
       $("#bossEndBody").textContent = victory
@@ -2155,7 +2164,7 @@ function bossStrike(timedOut = false) {
         : `The ${fight.level.name} wins. Questions that killed you: ${fight.kills.join(" | ") || "time itself"}`;
     }, 1300);
   } else {
-    setTimeout(() => renderBoss(), 1600);
+    setTimeout(() => { fight.transitioning = false; renderBoss(); }, 1600);
   }
 }
 
