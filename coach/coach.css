@@ -118,7 +118,9 @@ html[data-theme="dark"] .coach-preview-slab { background: #202b3d; }
 html[data-theme="dark"] .coach-avatar-stage,
 html[data-theme="dark"] .coach-option-art { background-color: #fffdf7; }
 html[data-theme="dark"] .coach-option.is-selected { background: #5a5100; }
-html[data-theme="dark"] .doodle-collection-intro { background: #202b3d; }
+html[data-theme="dark"] .doodle-collection-intro { background: #202b3d; border-color: #f7f3e9; box-shadow: 5px 5px 0 #f7f3e9; }
+html[data-theme="dark"] .doodle-collection-label { color: #f7f3e9; }
+html[data-theme="dark"] .doodle-collection-count { color: #ffd166; }
 html[data-theme="dark"] .doodle-picker-page { background: var(--background); }
 
 @media (max-width: 900px) { .coach-option-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }

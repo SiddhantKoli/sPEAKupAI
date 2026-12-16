@@ -11,27 +11,31 @@
  */
 "use strict";
 
-const CACHE_VERSION = "speakup-v28";
+const CACHE_VERSION = "speakup-v31";
 const CACHE_NAME = "speakup-" + CACHE_VERSION;
 
 // App shell: the minimum needed to open the app offline. The small button
 // click is precached so button feedback works without a connection.
+// Precache the exact versioned URLs index.html requests (the old list was
+// unversioned while HTML asked for ?v=..., so a first-visit offline reload
+// missed every stylesheet/script). Firebase/coach bundles are deliberately
+// NOT precached: they lazy-load, and runtime caching stores them after
+// first real use instead of taxing every first visit.
 const PRECACHE_URLS = [
   "/",
   "/index.html",
   "/manifest.json",
-  "/styles.css",
-  "/comic-theme.css",
-  "/app.js",
-  "/mode-shift.js",
-  "/packs.js",
-  "/story.js",
-  "/presentation.js",
-  "/firebase-auth.bundle.js",
-  "/coach/coach.bundle.js",
-  "/coach/coach.css",
+  "/theme-init.js",
+  "/styles.css?v=audit-fixes-20261216",
+  "/coach/coach.css?v=big-doodle-gallery-20261028",
+  "/comic-theme.css?v=audit-fixes-20261216",
+  "/auth-pwa.css?v=auth-pwa-20261216",
+  "/mode-shift.js?v=comic-impact-20261121",
+  "/packs.js?v=audit-fixes-20261216",
+  "/story.js?v=audit-fixes-20261216",
+  "/presentation.js?v=audit-fixes-20261216",
+  "/app.js?v=audit-fixes-20261216",
   "/ksjsbwuil-digital-click-3-513897.mp3",
-  "/speakup-logo.svg",
   "/speakup-logo-on-light.svg",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -55,8 +59,13 @@ self.addEventListener("install", (event) => {
         // One failed asset must not fail the whole install.
         Promise.all(PRECACHE_URLS.map((url) => cache.add(url).catch(() => null)))
       )
-      .then(() => self.skipWaiting())
+      // No skipWaiting: an update waits until the user accepts the
+      // in-app "new version" prompt (SKIP_WAITING message below).
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
@@ -108,18 +117,19 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Same-origin static assets: cache-first. On a miss, fetch from the
-  // network and store only clean 200 responses for next time.
+  // Same-origin static assets: stale-while-revalidate. ignoreSearch so a
+  // ?v= request matches the precached shell (and vice versa) offline;
+  // the background fetch refreshes the entry so nothing is stale forever.
   event.respondWith(
-    caches.match(request, { ignoreSearch: false }).then((cached) => {
-      if (cached) return cached;
-      return fetch(request).then((response) => {
+    caches.match(request, { ignoreSearch: true }).then((cached) => {
+      const network = fetch(request).then((response) => {
         if (response && response.ok && response.type === "basic") {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
         }
         return response;
-      });
+      }).catch(() => cached);
+      return cached || network;
     })
   );
 });

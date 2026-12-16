@@ -5,28 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SpeakUp AI - Impromptu Speaking Coach</title>
     <meta name="theme-color" content="#ffe600">
+    <meta name="description" content="SpeakUp AI — an impromptu speaking coach. Practice random prompts, get AI feedback, and run mock interviews.">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="SpeakUp">
     <link rel="manifest" href="./manifest.json">
     <link rel="apple-touch-icon" href="./icons/icon-192.png">
-    <link rel="icon" type="image/svg+xml" href="./speakup-logo-on-light.svg" id="siteIcon">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" id="siteIcon">
     <link rel="preload" href="./assets/fonts/Inter-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="./assets/fonts/BebasNeue-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="./ksjsbwuil-digital-click-3-513897.mp3" as="fetch" crossorigin>
-    <script>
-      (function () {
-        try {
-          var theme = localStorage.getItem("speakup-theme");
-          if (theme !== "dark" && theme !== "light") {
-            theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-          }
-          document.documentElement.setAttribute("data-theme", theme);
-        } catch (e) {
-          document.documentElement.setAttribute("data-theme", "light");
-        }
-      })();
-    </script>
-    <link rel="stylesheet" href="./styles.css?v=center-start-live-coach-20261213">
+    <script src="./theme-init.js"></script>
+    <link rel="stylesheet" href="./styles.css?v=audit-fixes-20261216">
     <link rel="stylesheet" href="./coach/coach.css?v=big-doodle-gallery-20261028">
-    <link rel="stylesheet" href="./comic-theme.css?v=ghost-hover-20261214">
+    <link rel="stylesheet" href="./comic-theme.css?v=audit-fixes-20261216">
+    <link rel="stylesheet" href="./auth-pwa.css?v=auth-pwa-20261216">
     <noscript>
       <style>
         #splashScreen { display: none !important; }
@@ -35,6 +28,9 @@
     </noscript>
   </head>
   <body class="auth-check">
+    <div class="auth-loading" id="authLoading" role="status" aria-live="polite"><div><div class="spinner" aria-hidden="true"></div><p>Loading SpeakUp…</p></div></div>
+    <a class="skip-link" href="#mainContent">Skip to main content</a>
+    <p class="sr-only" id="pageAnnouncer" role="status" aria-live="polite"></p>
     <div id="chargeVeil" class="charge-veil" aria-hidden="true"></div>
     <div id="modeShift" class="mode-shift" aria-hidden="true">
       <div class="ms-bg">
@@ -54,8 +50,8 @@
         <div class="ms-face">
           <svg class="ms-fxsvg" viewBox="0 0 959 994" focusable="false" aria-hidden="true"><g class="ms-fxback"></g><g class="ms-fx"></g></svg>
           <div class="ms-person">
-            <img class="ms-img ms-img-cas" src="./assets/mode-shift/casual.webp" alt="" draggable="false">
-            <img class="ms-img ms-img-int" src="./assets/mode-shift/interview.webp" alt="" draggable="false">
+            <img class="ms-img ms-img-cas" src="./assets/mode-shift/casual.webp" alt="" draggable="false" loading="lazy" decoding="async">
+            <img class="ms-img ms-img-int" src="./assets/mode-shift/interview.webp" alt="" draggable="false" loading="lazy" decoding="async">
           </div>
         </div>
         <div class="ms-caps"><p class="ms-cap ms-cap-a" id="msCapA"></p><p class="ms-cap ms-cap-b" id="msCapB"></p></div>
@@ -85,7 +81,7 @@
             <g class="bubA" style="--pd:2.55s"><g class="bubB" style="--gx:-310px"><rect x="-74" y="160" width="148" height="70" rx="20" fill="var(--paper)" stroke="var(--ink)" stroke-width="5"/><path d="M-14 229L0 252L14 229" fill="var(--paper)" stroke="var(--ink)" stroke-width="5" stroke-linejoin="round"/><path d="M-9 226H9" stroke="var(--paper)" stroke-width="8"/><g fill="var(--green)" stroke="var(--ink)" stroke-width="3"><rect class="sw" style="--h:30px;--bd:0ms" x="-31" y="180" width="11" height="30"/><rect class="sw" style="--h:16px;--bd:90ms" x="-10" y="187" width="11" height="16"/><rect class="sw" style="--h:24px;--bd:180ms" x="11" y="183" width="11" height="24"/><rect class="sw" style="--h:10px;--bd:270ms" x="32" y="190" width="11" height="10"/></g></g></g>
           </g></g>
           <circle class="burst" cx="500" cy="225" r="40" fill="none" stroke="var(--soft-2)" stroke-width="18"/>
-          <g class="logo"><rect x="410" y="137" width="200" height="200" rx="40" fill="var(--soft-2)" stroke="var(--ink)" stroke-width="5"/><image class="logo-on-dark" href="./speakup-logo.svg" x="410" y="137" width="200" height="200"/><image class="logo-on-light" href="./speakup-logo-on-light.svg" x="410" y="137" width="200" height="200"/></g>
+          <g class="logo"><rect x="410" y="137" width="200" height="200" rx="40" fill="var(--soft-2)" stroke="var(--ink)" stroke-width="5"/><image data-theme-logo href="./speakup-logo-on-light.svg" x="410" y="137" width="200" height="200"/></g>
           <g class="lwaves"><rect class="lw" style="--bd:0ms" x="362" y="352" width="16" height="56" rx="3" fill="var(--blue)" stroke="var(--ink)" stroke-width="3"/><rect class="lw" style="--bd:80ms" x="396" y="352" width="16" height="56" rx="3" fill="var(--soft-2)" stroke="var(--ink)" stroke-width="3"/><rect class="lw" style="--bd:160ms" x="430" y="352" width="16" height="56" rx="3" fill="var(--red)" stroke="var(--ink)" stroke-width="3"/><rect class="lw" style="--bd:240ms" x="464" y="352" width="16" height="56" rx="3" fill="var(--blue)" stroke="var(--ink)" stroke-width="3"/><rect class="lw" style="--bd:320ms" x="498" y="352" width="16" height="56" rx="3" fill="var(--soft-2)" stroke="var(--ink)" stroke-width="3"/><rect class="lw" style="--bd:400ms" x="532" y="352" width="16" height="56" rx="3" fill="var(--red)" stroke="var(--ink)" stroke-width="3"/><rect class="lw" style="--bd:480ms" x="566" y="352" width="16" height="56" rx="3" fill="var(--blue)" stroke="var(--ink)" stroke-width="3"/><rect class="lw" style="--bd:560ms" x="600" y="352" width="16" height="56" rx="3" fill="var(--soft-2)" stroke="var(--ink)" stroke-width="3"/></g>
         </svg>
         <div class="splash-captions" aria-hidden="true">
@@ -100,8 +96,7 @@
     <header class="topbar" id="topbar">
       <a class="brand" href="#home" data-page-link="home" aria-label="SpeakUp AI home">
         <span class="brand-logo" aria-hidden="true">
-          <img class="logo-on-light" src="./speakup-logo-on-light.svg" alt="">
-          <img class="logo-on-dark" src="./speakup-logo.svg" alt="">
+          <img data-theme-logo src="./speakup-logo-on-light.svg" alt="" decoding="async">
         </span>
         <span class="brand-name">SpeakUp AI</span>
       </a>
@@ -136,7 +131,8 @@
             <a href="#plan" data-page-link="plan">✦ Today’s plan</a>
             <a href="#progress" data-page-link="progress">Progress</a>
             <a href="#history" data-page-link="history">History</a>
-            <a href="#profile" data-page-link="profile">My corner</a>
+            <a href="#profile" data-page-link="profile">Profile</a>
+            <a href="#profile" data-page-link="profile" data-settings-link>Settings</a>
           </div>
         </details>
       </div>
@@ -153,7 +149,7 @@
       </div>
     </div>
 
-    <main>
+    <main id="mainContent" tabindex="-1">
       <section class="screen home-screen active" id="home" data-page="home" aria-labelledby="homeTitle">
         <div class="home-heading">
           <div><p class="home-kicker">THE SPEAKUP STUDIO <span aria-hidden="true">✦</span> FOUR WAYS IN</p><h1 id="homeTitle">Find your voice.<br><em>Pick your scene.</em></h1></div>
@@ -202,9 +198,10 @@
                 <label class="interview-label" for="resumeFile">YOUR RESUME</label>
                 <label class="resume-drop" for="resumeFile">
                   <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 22H6a5 5 0 0 1 0-10 8 8 0 0 1 15-2 6 6 0 0 1 2 12h-1M16 28V15m-5 5 5-5 5 5"/></svg>
-                  <span><span id="resumeFileName">Click to upload or drag and drop</span><small>PDF, DOCX (Max 3 MB)</small></span>
+                  <span><span id="resumeFileName">Click to upload or drag and drop</span><small id="resumeFileMeta">PDF, DOCX (Max 3 MB)</small></span>
                   <input id="resumeFile" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
                 </label>
+                <button class="button ghost resume-remove" id="removeResumeFile" type="button" hidden>Remove uploaded resume</button>
                 <div class="resume-builder-toggle">
                   <span aria-hidden="true">or</span>
                   <button class="button secondary" id="buildResumeBtn" type="button">BUILD MY RESUME — NO FILE NEEDED</button>
@@ -213,6 +210,10 @@
                   <p class="builder-intro">No resume yet? Fill this in — we’ll use it to create your interview questions.</p>
                   <div class="builder-grid">
                     <label class="builder-field">FULL NAME<input id="builderName" type="text" placeholder="e.g. Priya Sharma" autocomplete="name"></label>
+                    <label class="builder-field">EMAIL (FOR ATS PDF)<input id="builderEmail" type="email" placeholder="e.g. priya@example.com" autocomplete="email"></label>
+                    <label class="builder-field">PHONE (OPTIONAL)<input id="builderPhone" type="tel" placeholder="e.g. +91 98765 43210" autocomplete="tel"></label>
+                    <label class="builder-field">LOCATION (OPTIONAL)<input id="builderLocation" type="text" placeholder="e.g. Mumbai, India" autocomplete="address-level2"></label>
+                    <label class="builder-field">LINKEDIN / PORTFOLIO (OPTIONAL)<input id="builderLink" type="url" placeholder="e.g. linkedin.com/in/priya"></label>
                     <label class="builder-field">TARGET ROLE<input id="builderTargetRole" type="text" placeholder="e.g. Software Engineer"></label>
                     <label class="builder-field">EXPERIENCE LEVEL<select id="builderExperience"><option value="fresher">Fresher</option><option value="0-2">0–2 years</option><option value="2-5" selected>2–5 years</option><option value="5+">5+ years</option></select></label>
                     <label class="builder-field">CURRENT / MOST RECENT ROLE<input id="builderCurrentRole" type="text" placeholder="e.g. Junior Developer"></label>
@@ -246,7 +247,9 @@
                   <p class="ats-paywall-note" id="atsPaywallNote" role="alert" hidden>ATS-friendly PDF downloads are a paid feature. Check back soon for pricing.</p>
                 </div>
                 <label class="interview-label position-label" for="interviewPosition">POSITION YOU’RE INTERVIEWING FOR</label>
-                <div class="position-input"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 12h18m-11 0v2h4v-2"/></svg><input id="interviewPosition" type="text" placeholder="e.g. Software Engineer, Data Analyst, Frontend Developer…"></div>
+                <div class="position-input"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 12h18m-11 0v2h4v-2"/></svg><input id="interviewPosition" type="text" aria-label="Position you are interviewing for" placeholder="e.g. Software Engineer, Data Analyst, Frontend Developer…"></div>
+                <label class="interview-label company-label" for="interviewTargetCompany">TARGET COMPANY <span>(optional)</span></label>
+                <div class="position-input company-input"><input id="interviewTargetCompany" type="text" placeholder="e.g. Acme" maxlength="120"></div>
                 <div class="interview-preferences">
                   <label>INTERVIEW TYPE<select id="interviewType"><option value="mixed">Mixed</option><option value="technical">Technical</option><option value="behavioral">Behavioral</option><option value="hr">HR</option></select></label>
                   <label>EXPERIENCE LEVEL<select id="interviewExperience"><option value="entry">Entry level</option><option value="mid" selected>Mid level</option><option value="senior">Senior</option></select></label>
@@ -294,6 +297,8 @@
               <button type="button" class="choice-chip" role="radio" aria-checked="true" data-pack="">No pack — random</button>
               <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="interview-ready">Interview Ready</button>
               <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="debate-club">Debate Club</button>
+              <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="storytelling">Storytelling</button>
+              <button type="button" class="choice-chip" role="radio" aria-checked="false" data-pack="presentation">Presentation</button>
             </div>
             <p class="pack-hint" id="packHint">Choose fixed questions, or stay random.</p>
           </fieldset>
@@ -322,7 +327,8 @@
           </fieldset>
 
           <div class="round-start">
-            <button class="button primary start-btn" id="startSession" type="button" disabled>Start</button>
+            <button class="button primary start-btn" id="startSession" type="button" disabled aria-describedby="startHint">Start</button>
+            <p class="start-hint" id="startHint" role="status">Pick a difficulty, a section, and a time to enable Start.</p>
             <p class="setup-status" id="setupStatus" role="status" aria-live="polite"></p>
             <p class="setup-key-note" id="transcriptionKeyNote" role="status" hidden>Cloud scoring needs a key — local transcript preview still works.</p>
             <button class="button secondary start-without-mic" id="startWithoutMic" type="button" hidden>Continue without a mic — type your answer instead</button>
@@ -420,7 +426,7 @@
               </label>
               <p class="setup-status" id="presUploadStatus" role="status" aria-live="polite"></p>
               <div class="pres-notes" id="presNotes" hidden>
-                <div class="pres-notes-head"><strong>Slide notes</strong><span>Talking points per slide — judge checks coverage</span></div>
+                <div class="pres-notes-head"><strong>Slide notes</strong><span>Talking points per slide — judge checks coverage</span><button class="button ghost" id="presRemoveDeck" type="button">Remove deck</button></div>
                 <div class="pres-notes-list" id="presNotesList"></div>
               </div>
             </div>
@@ -479,7 +485,7 @@
           <option value="60">60 seconds</option>
           <option value="120">120 seconds</option>
         </select>
-        <footer class="app-footer"><span class="version-stamp" data-version-stamp>Version 375da5e · built 2026-12-09</span></footer>
+        <footer class="app-footer"><span class="version-stamp" data-version-stamp>Version audit-20261216 · built 2026-12-16</span></footer>
       </section>
 
       <section class="screen plan-screen" id="plan" data-page="plan" aria-labelledby="planTitle">
@@ -526,7 +532,7 @@
         </div>
         <p class="drills-note">Each drill uses the same recording and feedback flow as Practice.</p>
         <div class="drills-mic-fallback" id="drillsMicFallback" role="status" hidden>
-          <p>Microphone unavailable. You can complete this drill by typing your answer.</p>
+          <p id="drillsMicFallbackText">Microphone unavailable. You can complete this drill by typing your answer.</p>
           <button class="button secondary" id="drillsTypeInstead" type="button">Continue without a mic</button>
         </div>
       </section>
@@ -541,6 +547,7 @@
             <div class="pick" aria-hidden="true"></div>
           </div>
           <p class="flow-hint" id="tumblerHint">Spinning a prompt…</p>
+          <button class="button ghost flow-cancel" id="tumblerCancel" type="button">Cancel</button>
         </div>
       </section>
 
@@ -559,7 +566,8 @@
           <div class="big count" id="prepCount">10</div>
           <div class="bar" aria-hidden="true"><i id="prepBar"></i></div>
           <p class="note">Mic starts automatically when this hits zero.</p>
-          <button class="button secondary prep-skip" id="prepSkip" type="button" hidden>I'm ready — start now</button>
+          <button class="button secondary prep-skip" id="prepSkip" type="button">I'm ready — start now</button>
+          <button class="button ghost flow-cancel" id="prepCancel" type="button">Cancel round</button>
         </div>
       </section>
 
@@ -652,7 +660,7 @@
       </section>
       <dialog id="spriteCredits" class="sprite-credits" aria-label="Sprite credits">
         <h3>Sprite credits</h3>
-        <p>Boss-fight fighters are original pixel-art splashes (224x336, waist-up). Earlier LPC sprite credits:</p>
+        <p>Boss-fight fighters are pixel-art splashes adapted for SpeakUp from Liberated Pixel Cup (LPC) character parts, recoloured and detailed in-house. Full author and licence list below; derivative sprites are shared under CC-BY-SA 3.0 where that licence applies.</p>
         <pre id="spriteCreditsText">Loading…</pre>
         <form method="dialog"><button class="button primary" type="submit">Close</button></form>
       </dialog>
@@ -693,7 +701,7 @@
           <div class="boss-figure" id="bossFigure" aria-hidden="true">
             <span class="boss-aura"></span>
             <img id="bossSprite" class="boss-sprite-img" src="assets/boss-pixel/boss-professor.png" alt="" aria-hidden="true">
-            <strong id="bossFigureName">PROFESSOR</strong><em>“Defend slide four.”</em>
+            <strong id="bossFigureName">PROFESSOR</strong><em id="bossFigureLine">“Defend slide four.”</em>
           </div>
           <div class="boss-versus">
             <figure class="player-figure" id="playerFigure">
@@ -710,9 +718,10 @@
             <div class="waveform boss-wave" id="bossWave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
             <strong class="boss-timer" id="bossTimer">0:45</strong>
             <p class="boss-transcript" id="bossTranscript">Tap answer and speak. The boss is listening.</p>
-            <textarea id="bossTyped" rows="2" placeholder="Mic unavailable? Type your defence…" hidden></textarea>
+            <label class="sr-only" for="bossTyped">Type your defence</label><textarea id="bossTyped" rows="2" placeholder="Mic unavailable? Type your defence…" aria-label="Type your defence" hidden></textarea>
             <div class="boss-actions">
               <button class="button primary" id="bossAnswerBtn" type="button">🎙 Answer</button>
+              <button class="button ghost" id="bossTypeBtn" type="button" hidden>Type instead</button>
               <button class="button secondary" id="bossSubmitBtn" type="button" hidden>Strike ⚔</button>
               <button class="button ghost" id="bossFlee" type="button">Flee</button>
             </div>
@@ -732,7 +741,7 @@
             <strong id="processingHeadline">Inking transcript…</strong>
             <span id="transcribeProgressLabel">Beaming audio to cloud transcription…</span>
           </div>
-          <div class="transcribe-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="transcribeMeter">
+          <div class="transcribe-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="transcribeMeter" aria-label="Transcription progress" aria-valuetext="0 percent">
             <div class="transcribe-meter-fill" id="transcribeMeterFill"></div>
           </div>
         </div>
@@ -744,16 +753,17 @@
           <span class="interview-analysis-mark" aria-hidden="true">✦</span>
           <p class="kicker">Interview setup</p>
           <h1 id="interviewAnalysisTitle">Analyzing your resume</h1>
-          <p class="interview-analysis-copy">We’re reviewing your experience and tailoring your first interview question.</p>
-          <div class="interview-analysis-track" role="progressbar" aria-label="Analyzing your resume and preparing your first interview question" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+          <p class="interview-analysis-copy" id="interviewAnalysisCopy">We’re reviewing your experience and tailoring your first interview question.</p>
+          <div class="interview-analysis-track" role="progressbar" aria-label="Analyzing your resume and preparing your first interview question" aria-valuemin="0" aria-valuemax="100" aria-valuetext="Working"><span></span></div>
           <span class="interview-analysis-hint">This can take a few moments</span>
+          <button class="button ghost" id="cancelInterviewAnalyzing" type="button">Cancel and return to setup</button>
         </div>
       </section>
 
       <section class="screen interview-room-screen" id="interviewRoom" data-page="interviewRoom" aria-label="Live interview" aria-live="polite">
         <header class="interview-room-nav">
           <a class="brand" href="#setup" id="roomBrand" aria-label="SpeakUp AI">
-            <span class="brand-logo" aria-hidden="true"><img class="logo-on-light" src="./speakup-logo-on-light.svg" alt=""><img class="logo-on-dark" src="./speakup-logo.svg" alt=""></span>
+            <span class="brand-logo" aria-hidden="true"><img data-theme-logo src="./speakup-logo-on-light.svg" alt="" loading="lazy" decoding="async"></span>
             <span class="brand-name">SpeakUp AI</span>
           </a>
           <div class="room-session-meta"><span class="room-mode-pill">Interview</span><span class="sr-only" id="roomProgress">Question 1 of 8</span><ol class="room-stepper" id="roomProgressSteps" aria-label="Interview question progress"></ol><span class="room-elapsed" id="roomElapsed">00:00 / 20:00</span></div>
@@ -765,6 +775,7 @@
             <div class="room-question-meta"><span class="sr-only" id="roomQuestionNumber">QUESTION 1</span><span id="roomQuestionCategory">Introduction</span><span id="roomQuestionDifficulty">Medium</span></div>
             <h1 class="room-question" id="roomQuestion">Your first question will appear here.</h1>
             <p class="room-instruction" id="roomInstruction">Take a moment to think. Start when you’re ready.</p>
+            <p class="room-error" id="roomError" role="alert" hidden></p>
             <div class="room-recorder" id="roomRecorder">
               <div class="room-recorder-top"><span class="room-recording-label" id="roomRecordingLabel">YOUR TURN TO ANSWER</span><strong id="interviewAnswerTimer">02:00</strong></div>
               <div class="room-waveform" id="roomWaveform" role="img" aria-label="Audio level"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
@@ -787,13 +798,12 @@
             </div>
             <section class="room-transcript" aria-labelledby="roomTranscriptTitle">
               <div class="room-transcript-heading"><h2 id="roomTranscriptTitle">Live transcript</h2><span id="transcriptState">Waiting for your answer</span></div>
-              <textarea id="interviewTranscript" rows="5" placeholder="Your live transcript will appear here while you speak. You can edit it before submitting."></textarea>
+              <textarea id="interviewTranscript" rows="5" aria-label="Your answer transcript — edit before submitting" placeholder="Your live transcript will appear here while you speak. You can edit it before submitting."></textarea>
             </section>
             <details class="room-history">
               <summary>Previous answers <span id="roomTurnCount">0 turns</span></summary>
               <div id="roomTurnHistory"><p class="room-empty">Your completed answers will appear here.</p></div>
             </details>
-            <p class="room-error" id="roomError" role="alert" hidden></p>
           </section>
         </div>
         <div class="room-toast" id="roomToast" role="status" aria-live="polite"></div>
@@ -821,11 +831,6 @@
 
           <div class="report-playback" id="resultPlayback" hidden></div>
 
-          <section class="report-section report-rubric">
-            <h2>Rubric</h2>
-            <div class="rubric-grid" id="rubricGrid"></div>
-          </section>
-
           <section class="report-section story-result" id="storyResult" hidden>
             <h2>Your story</h2>
             <p class="story-result-source" id="storyResultSource"></p>
@@ -848,6 +853,11 @@
               <button class="button primary" id="presBossStart" type="button">⚔ Face the boss</button>
               <button class="button secondary" id="presAgain" type="button">Present again</button>
             </div>
+          </section>
+
+          <section class="report-section report-rubric">
+            <h2>Rubric</h2>
+            <div class="rubric-grid" id="rubricGrid"></div>
           </section>
 
           <section class="report-section drill-result" id="drillResult" hidden>
@@ -898,7 +908,8 @@
         </article>
 
         <div class="results-actions">
-          <button class="button secondary" id="exportPdf" type="button">Download report</button>
+          <button class="button secondary" id="exportPdf" type="button">Print / PDF report</button>
+          <button class="button secondary" id="exportPng" type="button">Download PNG</button>
           <button class="button secondary" id="copyShareLink" type="button">Copy share link</button>
           <button class="button secondary" id="copySummary" type="button">Copy summary</button>
           <button class="button primary" id="practiceAgain" type="button">Practice again</button>
@@ -1020,7 +1031,7 @@
       <section class="screen page-screen auth-page" id="auth" data-page="auth" aria-labelledby="authTitle">
         <div class="auth-layout">
           <section class="auth-comic-panel" aria-label="Welcome to SpeakUp AI">
-            <div class="auth-brand"><img src="./speakup-logo.svg" alt=""><span>SpeakUp AI</span></div>
+            <div class="auth-brand"><img data-theme-logo src="./speakup-logo-on-light.svg" alt="" decoding="async"><span>SpeakUp AI</span></div>
             <div class="auth-comic-copy"><span class="auth-sticker">YOUR NEXT CHAPTER</span><h1>Show up.<br>Speak up.</h1><p>Small practice. Stronger voice. Make every answer sound more like you.</p></div>
             <svg class="auth-coach-art" viewBox="0 0 300 255" role="img" aria-label="Your friendly SpeakUp speaking coach">
               <path d="M35 242v-49q6-67 71-84h88q65 17 71 84v49z" fill="#e62e50" stroke="#141b2b" stroke-width="8" stroke-linejoin="round"/>
@@ -1041,6 +1052,7 @@
             <div class="auth-form-heading"><p class="kicker">A better way to find your words</p><h2 id="authTitle">Welcome back.</h2><p id="authSubtitle">Pick up right where your voice left off.</p></div>
             <div class="auth-tabs" role="tablist" aria-label="Choose account action"><button type="button" class="is-active" id="authLoginTab" role="tab" aria-selected="true" aria-controls="authForm" data-auth-mode="login">Log in</button><button type="button" id="authSignupTab" role="tab" aria-selected="false" aria-controls="authForm" data-auth-mode="signup">Sign up</button></div>
             <button class="auth-google-button" id="authGoogleSignIn" type="button"><span class="google-g" aria-hidden="true">G</span><span>Continue with Google</span></button>
+            <button class="auth-guest-link" id="authGuestEntry" type="button">Continue as a guest — no account needed</button>
             <div class="auth-divider"><span>or use your email</span></div>
             <form id="authForm" class="auth-form" novalidate>
               <label id="authNameLabel" for="authName" hidden>Your name</label><input id="authName" name="name" type="text" autocomplete="name" placeholder="Your name" maxlength="60" hidden>
@@ -1051,7 +1063,6 @@
             </form>
             <p class="auth-feedback" id="authFeedback" role="status" aria-live="polite"></p>
             <p class="auth-privacy"><span aria-hidden="true">✦</span> Guest history stays in this browser. Sign in to sync it across devices.</p>
-            <button class="auth-guest-link" id="authGuestEntry" type="button">Continue as a guest</button>
           </section>
         </div>
       </section>
@@ -1084,24 +1095,26 @@
             <div class="profile-summary"><p class="kicker">Your profile</p><h2 id="profileDisplayName">Your name goes here</h2><p id="profileHandle">Set up your local profile</p></div>
             <form class="profile-form" id="profileForm">
               <label for="profileName">Display name</label>
-              <input id="profileName" name="name" maxlength="32" autocomplete="name" placeholder="What should we call you?" required>
+              <input id="profileName" name="name" maxlength="32" autocomplete="name" placeholder="What should we call you?" aria-describedby="profileFormError" required>
               <label for="profileHandleInput">Username <span>(optional)</span></label>
-              <input id="profileHandleInput" name="handle" maxlength="20" autocomplete="username" placeholder="e.g. speakwithsam">
-              <div class="profile-form-row"><label for="weeklyGoal">Weekly practice goal</label><select id="weeklyGoal" name="weeklyGoal"><option value="1">1 session a week</option><option value="2">2 sessions a week</option><option value="3">3 sessions a week</option><option value="4">4 sessions a week</option><option value="5">5 sessions a week</option><option value="6">6 sessions a week</option><option value="7">7 sessions a week</option></select></div>
+              <input id="profileHandleInput" name="handle" maxlength="20" autocomplete="username" placeholder="e.g. speakwithsam" aria-describedby="profileHandleHint profileFormError">
+              <p class="profile-field-hint" id="profileHandleHint">3–20 letters, numbers or underscores.</p>
+              <div class="profile-form-row"><label for="weeklyGoal">Weekly practice goal <span>(applies when you save)</span></label><select id="weeklyGoal" name="weeklyGoal"><option value="1">1 session a week</option><option value="2">2 sessions a week</option><option value="3">3 sessions a week</option><option value="4">4 sessions a week</option><option value="5">5 sessions a week</option><option value="6">6 sessions a week</option><option value="7">7 sessions a week</option></select></div>
+              <p class="profile-form-error" id="profileFormError" role="alert" hidden></p>
               <button class="button primary" type="submit">Save my profile</button>
               <p class="profile-save-status" id="profileSaveStatus" role="status">Signed in with Google? Your profile and sessions sync across devices. As a guest, everything stays on this device.</p>
               <button class="button secondary tour-replay" id="showTourAgain" type="button">Show the quick tour again</button>
-              <p class="version-stamp" data-version-stamp>Version 375da5e · built 2026-12-09</p>
+              <p class="version-stamp" data-version-stamp>Version audit-20261216 · built 2026-12-16</p>
             </form>
           </section>
 
           <div class="profile-main-column">
-            <section class="profile-card streak-nudge" id="streakNudge" aria-labelledby="streakNudgeTitle" hidden>
+            <section class="profile-card streak-nudge" id="streakNudge" aria-labelledby="streakNudgeTitle" aria-live="polite" hidden>
               <div class="streak-nudge-copy">
                 <p class="kicker">Don't break the chain</p>
                 <h2 id="streakNudgeTitle">Practise once today to keep your <span id="streakNudgeCount">0</span>-day streak</h2>
                 <p class="streak-nudge-message" id="streakNudgeMessage">Miss today and the streak resets. One short session is all it takes.</p>
-                <div class="streak-nudge-track" role="progressbar" id="streakNudgeProgress" aria-label="Today's practice" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><span id="streakNudgeFill"></span></div>
+                <div class="streak-nudge-track" role="progressbar" id="streakNudgeProgress" aria-label="Today's practice" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0" aria-valuetext="0 of 1 session today"><span id="streakNudgeFill"></span></div>
                 <p class="streak-nudge-today" id="streakNudgeToday">0 of 1 session today</p>
               </div>
               <div class="streak-nudge-actions">
@@ -1112,8 +1125,8 @@
 
             <section class="profile-card goal-card" aria-labelledby="goalTitle">
               <div class="goal-card-top"><div><p class="kicker">Your weekly target</p><h2 id="goalTitle">Small reps. Big voice.</h2></div><div class="goal-score"><strong id="weeklyGoalCount">0</strong><span id="weeklyGoalTarget">of 3 sessions</span></div></div>
-              <div class="goal-track" role="progressbar" id="weeklyGoalProgress" aria-label="Weekly practice goal" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0"><span id="weeklyGoalFill"></span></div>
-              <div class="goal-week" id="goalWeek" aria-label="Practice sessions this week"></div>
+              <div class="goal-track" role="progressbar" id="weeklyGoalProgress" aria-label="Weekly practice goal" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0" aria-valuetext="0 of 3 sessions this week"><span id="weeklyGoalFill"></span></div>
+              <div class="goal-week" id="goalWeek" role="group" aria-label="Practice sessions this week, Monday to Sunday"></div>
               <p id="weeklyGoalMessage" class="goal-message">Your next session starts the streak.</p>
             </section>
 
@@ -1121,6 +1134,17 @@
               <div class="streak-flame" aria-hidden="true">✦</div>
               <div><p class="kicker">Keep showing up</p><h2 id="streakTitle"><span id="currentStreak">0</span> day streak</h2><p id="streakMessage">One small practice session is enough to begin.</p></div>
               <div class="streak-best"><span>Personal best</span><strong id="bestStreak">0 days</strong></div>
+            </section>
+
+            <section class="profile-card settings-card" id="settings" aria-labelledby="settingsTitle">
+              <p class="kicker">Settings</p>
+              <h2 id="settingsTitle" tabindex="-1">Theme, music &amp; more</h2>
+              <p class="settings-copy">Everything scattered, in one place. Music and theme controls also stay within reach on every page.</p>
+              <div class="settings-actions">
+                <button class="button secondary" id="settingsThemeToggle" type="button">Theme: light — tap for dark</button>
+                <button class="button secondary" id="settingsMusicToggle" type="button" aria-pressed="false">Music: off — tap to turn on</button>
+                <button class="button secondary" id="settingsTrackButton" type="button" aria-haspopup="menu">Choose music track</button>
+              </div>
             </section>
           </div>
           </section>
@@ -1139,12 +1163,14 @@
 
     <label class="sr-only" for="transcript">Transcript</label>
     <textarea id="transcript" class="sr-only" rows="4" tabindex="-1"></textarea>
-    <button class="sr-only" id="evaluate" type="button">Evaluate Speech</button>
+    <button class="sr-only" id="evaluate" type="button" tabindex="-1" aria-hidden="true">Evaluate Speech</button>
 
-    <button class="music-toggle" id="backgroundMusicToggle" type="button" aria-label="Mute background music" aria-pressed="true" aria-haspopup="menu" aria-expanded="false" title="Click to mute · Right-click to choose music" hidden>
+    <button class="music-toggle" id="backgroundMusicToggle" type="button" aria-label="Turn on background music" aria-pressed="false" aria-haspopup="menu" aria-expanded="false" title="Turn background music on or off" hidden>
+      <span class="music-toggle-label">Music</span>
       <svg class="music-icon music-icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16 9a5 5 0 0 1 0 6M18.5 6.5a8.5 8.5 0 0 1 0 11"/></svg>
       <svg class="music-icon music-icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="m17 9 5 6m0-6-5 6"/></svg>
     </button>
+    <button class="music-tracks-button" id="musicTracksButton" type="button" aria-haspopup="menu" aria-label="Choose background music track" hidden>Tracks</button>
     <div class="music-track-menu" id="musicTrackMenu" role="menu" aria-label="Choose background music" hidden>
       <div class="music-menu-heading"><span>YOUR SOUNDTRACK</span><strong>Pick a track</strong></div>
       <button class="music-track-option" type="button" role="menuitemradio" aria-checked="true" data-music-track="mahoujin">
@@ -1159,7 +1185,7 @@
       <button class="music-track-option" type="button" role="menuitemradio" aria-checked="false" data-music-track="road-rash">
         <span class="music-track-number">04</span><span class="music-track-name">Road Rash II<small>Main Theme</small></span><span class="music-track-check" aria-hidden="true">✓</span>
       </button>
-      <p class="music-menu-hint">RIGHT-CLICK OR PRESS AND HOLD TO CHANGE TRACKS</p>
+      <p class="music-menu-hint">PICK A TRACK — IT PLAYS WHEN MUSIC IS ON</p>
     </div>
 
     <div id="printSheet" aria-hidden="true"></div>
@@ -1180,12 +1206,11 @@
       </div>
     </div>
 
-    <script src="./mode-shift.js?v=comic-impact-20261121"></script>
-    <script src="./packs.js?v=four-modes-20261213"></script>
-    <script src="./story.js?v=pixel-twist-20261214"></script>
-    <script src="./presentation.js?v=pres-boss-20261215"></script>
-    <script src="./app.js?v=ghost-hover-20261214"></script>
-    <script src="./firebase-auth.bundle.js?v=firebase-standalone-20261020" onerror="window.dispatchEvent(new CustomEvent('speakup:firebase-load-error', { detail: { error: new Error('The local Firebase script could not be loaded.') } }))"></script>
-    <script src="./coach/coach.bundle.js?v=curated-doodles-20261028" defer></script>
+    <script src="./mode-shift.js?v=comic-impact-20261121" defer></script>
+    <script src="./packs.js?v=audit-fixes-20261216" defer></script>
+    <script src="./story.js?v=audit-fixes-20261216" defer></script>
+    <script src="./presentation.js?v=audit-fixes-20261216" defer></script>
+    <script src="./app.js?v=audit-fixes-20261216" defer></script>
+      <div class="sw-update" id="swUpdate" role="status" hidden><span>A new version of SpeakUp is ready.</span><button id="swUpdateReload" type="button">Reload</button></div>
   </body>
 </html>

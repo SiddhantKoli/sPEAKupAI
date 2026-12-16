@@ -243,16 +243,21 @@ html[data-theme="dark"] .logo-on-dark {
   right: clamp(14px, 2vw, 24px);
   bottom: clamp(14px, 2vw, 24px);
   z-index: 55;
-  display: grid;
-  width: 50px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 50px;
   height: 50px;
-  padding: 0;
+  padding: 0 14px;
   place-items: center;
   color: var(--ink);
   background: var(--paper);
   border: 2px solid var(--ink);
-  border-radius: 50%;
+  border-radius: 999px;
   box-shadow: 3px 3px 0 var(--ink);
+  font: 900 .78rem Inter, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .06em;
   transition: transform .16s ease, box-shadow .16s ease, background-color .16s ease;
 }
 
@@ -266,7 +271,7 @@ body.auth-gate .music-toggle { display: none !important; }
 .music-icon-off { display: none; }
 .music-toggle[aria-pressed="false"] .music-icon-on { display: none; }
 .music-toggle[aria-pressed="false"] .music-icon-off { display: block; }
-@media (max-width: 520px) { .music-toggle { width: 46px; height: 46px; } }
+@media (max-width: 520px) { .music-toggle { height: 46px; padding: 0 11px; } .music-toggle-label { font-size: .7rem; } }
 
 .music-track-menu {
   position: fixed;
@@ -503,7 +508,7 @@ body.flow-active main {
   clip-path: polygon(100% 0, 100% 100%, 0 100%);
 }
 
-.speaking-screen.active > :not(.recording-corners) {
+.speaking-screen.active > :not(.recording-corners):not(.story-twist-card) {
   position: relative;
   z-index: 1;
 }
@@ -2506,8 +2511,9 @@ main {
 }
 
 /* ATS-friendly resume: plain single-column text, no graphics or tables. */
-.ats-resume { font-family: Arial, Helvetica, sans-serif; color: #111; line-height: 1.5; }
+.ats-resume, .ats-resume h1, .ats-resume h2 { font-family: Arial, Helvetica, sans-serif; color: #111; line-height: 1.5; }
 .ats-resume h1 { margin: 0 0 2px; font-size: 26px; }
+.ats-contact { margin: -10px 0 16px; font-size: 13px; color: #333; }
 .ats-role { margin: 0 0 16px; font-size: 15px; color: #333; }
 .ats-section { margin: 0 0 16px; break-inside: avoid; }
 .ats-section h2 { margin: 0 0 4px; padding-bottom: 2px; border-bottom: 1px solid #111; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
@@ -3033,6 +3039,7 @@ html[data-side="interview"] .report {
 
 /* Interview reports use the light palette even when the practice app is in dark mode. */
 html[data-side="interview"] .report .rubric-item,
+html[data-side="interview"] .report .deep-signal,
 html[data-side="interview"] .report .feedback-grid article {
   color: #0b1f3a;
   background: #ffffff;
@@ -3042,6 +3049,9 @@ html[data-side="interview"] .report .feedback-grid article {
 
 html[data-side="interview"] .report .rubric-item span,
 html[data-side="interview"] .report .rubric-item strong,
+html[data-side="interview"] .report .deep-signal h3,
+html[data-side="interview"] .report .deep-signal p,
+html[data-side="interview"] .report .deep-signal li,
 html[data-side="interview"] .report .feedback-grid h2,
 html[data-side="interview"] .report .feedback-grid li {
   color: #0b1f3a;
@@ -3679,6 +3689,10 @@ html[data-side="interview"][data-theme="dark"] .built-resume-card {
 
 html[data-side="interview"][data-theme="dark"] .built-resume-summary {
   color: #dbe4ef;
+}
+
+html[data-side="interview"][data-theme="dark"] .built-resume-title {
+  color: #f2e9c9;
 }
 
 html[data-side="interview"][data-theme="dark"] .ats-pdf-note {
@@ -4543,6 +4557,7 @@ body.auth-gate .auth-layout { width:min(1180px,100%);min-height:min(720px,calc(1
   font-weight: 800;
   text-transform: uppercase;
   color: var(--muted);
+}
 
 /* ---- Shareable reports / peer review (neo-brutalist, same tokens) ---- */
 
@@ -4771,4 +4786,89 @@ body.share-view main .screen {
     font-size: 0.68rem;
     padding: 8px 10px;
   }
+}
+
+/* Guest entry is a real button, not a 120x15px text link below the fold
+   on phones (audit P1 auth/guest). */
+.auth-guest-link {
+  align-self: center;
+  min-height: 48px;
+  margin-top: 14px;
+  padding: 10px 20px;
+  border: 3px solid var(--ink);
+  background: var(--soft-2);
+  box-shadow: 4px 4px 0 var(--ink);
+  color: #111;
+  font-size: .92rem;
+  font-weight: 900;
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+.auth-guest-link:hover { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--ink); }
+.auth-guest-link:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+@media (max-width: 700px) {
+  .auth-comic-panel { min-height: 0; padding: 18px 20px; }
+  .auth-comic-copy { margin-top: 16px; }
+  .auth-comic-copy h1 { margin: 10px 0 6px; font-size: clamp(2.4rem, 11vw, 3.2rem); }
+  .auth-comic-copy p { font-size: .82rem; }
+  .auth-coach-art { width: 27%; bottom: -12%; }
+  .auth-speech-bubble { display: none; }
+  .auth-form-panel { padding: 18px 20px 22px; }
+  .auth-form-heading h2 { font-size: 1.9rem; }
+  .auth-form-heading > p:last-child { margin-bottom: 12px; }
+  .auth-tabs { margin-bottom: 12px; }
+  .auth-tabs button { min-height: 44px; }
+  .auth-divider { margin: 10px 0; }
+  /* Guest sits right after the form, before feedback/privacy copy. */
+  .auth-guest-link { order: 1; align-self: stretch; margin-top: 12px; }
+  .auth-feedback { order: 2; }
+  .auth-privacy { order: 3; }
+}
+
+/* Music FAB clearance: scrollable pages get bottom room so the fixed
+   toggle never sits on Start/tiles/selects at rest; no-scroll
+   presentation/char/boss screens end their action rows before it
+   (audit P1 mobile/FAB). */
+.music-toggle { bottom: calc(clamp(14px, 2vw, 24px) + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 1100px) {
+  .pres-start { padding-right: 62px; }
+}
+@media (max-width: 700px) {
+  main { padding-bottom: 96px; }
+  body:has(#setup.active) main { padding-bottom: 96px; }
+  html[data-entry-mode="presentation"] body:has(#setup.active) main,
+  body.flow-active main { padding-bottom: 0; }
+  .char-actions { padding-right: 60px; }
+  .boss-actions { padding-right: 56px; }
+}
+
+/* Anchor/hash navigation lands below the sticky topbar + ticker instead
+   of under it, and the main chrome tap targets reach 44px (audit P1
+   headings-under-topbar, mobile tap targets). */
+html { scroll-padding-top: 132px; }
+.screen[id], section[id], h1[id], h2[id] { scroll-margin-top: 132px; }
+.top-nav a, .menu-panel a { display: inline-flex; align-items: center; min-height: 44px; }
+.auth-text-button { min-height: 44px; padding: 10px 4px; }
+.home-afterword a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 2px; }
+@media (max-width: 700px) {
+  html { scroll-padding-top: 120px; }
+  .screen[id], section[id], h1[id], h2[id] { scroll-margin-top: 120px; }
+}
+@media (max-width: 620px) {
+  .mode-switch { min-height: 44px; }
+  .theme-toggle { width: 44px; min-width: 44px; min-height: 44px; }
+  .menu-more summary.icon-button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+  .account-entry-link { min-height: 44px; }
+}
+@media (max-width: 700px) and (max-height: 780px) {
+  .auth-comic-panel { padding: 12px 20px; }
+  .auth-comic-copy { margin-top: 10px; }
+  .auth-comic-copy h1 { font-size: 2rem; }
+  .auth-comic-copy p { display: none; }
+  .auth-form-panel { padding: 14px 20px 16px; }
+  .auth-form-heading > p:last-child { display: none; }
+  .auth-google-button, .auth-submit { min-height: 46px; }
+  .auth-form input { min-height: 44px; }
+  .auth-guest-link { min-height: 46px; }
 }

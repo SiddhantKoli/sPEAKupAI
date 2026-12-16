@@ -365,8 +365,13 @@ const state = {
   // attachLiveCoachFeedback when the round is evaluated.
   liveCoach: null,
   timerId: null,
+  typedTimerId: null,
   prepId: null,
   tumblerFrame: null,
+  tumblerTimers: [],
+  // Bumped whenever a flow is abandoned; stale tumbler/prep timeouts
+  // captured with an older generation must never yank the user back.
+  flowGeneration: 0,
   transcribeProgressId: null,
   // AbortController for the in-flight Processing request (transcribe or
   // scoring) plus a flag so Cancel is not mistaken for a timeout.
@@ -383,6 +388,9 @@ const state = {
   // a daily-plan prompt the user tapped to start (consumed by the next
   // generateChallenge call, so the round uses that exact prompt).
   activePackId: null,
+  // Section picked before a pack took over the mode, restored when the
+  // pack is cleared so "No pack" never strands a hidden interview mode.
+  modeBeforePack: null,
   entryMode: "practice",
   // Storytelling picks (format + length) and the live story round
   // (words to weave in, twist card, what has fired). storyChallenge is
@@ -433,6 +441,10 @@ const el = {
   storyStartWithoutMic: document.querySelector("#storyStartWithoutMic"),
   storyBeats: document.querySelector("#storyBeats"),
   prepSkip: document.querySelector("#prepSkip"),
+  prepCancel: document.querySelector("#prepCancel"),
+  tumblerCancel: document.querySelector("#tumblerCancel"),
+  startHint: document.querySelector("#startHint"),
+  drillsMicFallbackText: document.querySelector("#drillsMicFallbackText"),
   storyPhase: document.querySelector("#storyPhase"),
   storyPhaseFill: document.querySelector("#storyPhaseFill"),
   storyWords: document.querySelector("#storyWords"),
@@ -463,6 +475,7 @@ const el = {
   presUploadStatus: document.querySelector("#presUploadStatus"),
   presNotes: document.querySelector("#presNotes"),
   presNotesList: document.querySelector("#presNotesList"),
+  presRemoveDeck: document.querySelector("#presRemoveDeck"),
   startPres: document.querySelector("#startPres"),
   presSetupStatus: document.querySelector("#presSetupStatus"),
   presStartWithoutMic: document.querySelector("#presStartWithoutMic"),
@@ -500,6 +513,10 @@ const el = {
   buildResumeBtn: document.querySelector("#buildResumeBtn"),
   resumeBuilderPanel: document.querySelector("#resumeBuilderPanel"),
   builderName: document.querySelector("#builderName"),
+  builderEmail: document.querySelector("#builderEmail"),
+  builderPhone: document.querySelector("#builderPhone"),
+  builderLocation: document.querySelector("#builderLocation"),
+  builderLink: document.querySelector("#builderLink"),
   builderTargetRole: document.querySelector("#builderTargetRole"),
   builderExperience: document.querySelector("#builderExperience"),
   builderCurrentRole: document.querySelector("#builderCurrentRole"),
@@ -526,6 +543,9 @@ const el = {
   atsPaywallNote: document.querySelector("#atsPaywallNote"),
   atsPrintSheet: document.querySelector("#atsPrintSheet"),
   interviewPosition: document.querySelector("#interviewPosition"),
+  interviewTargetCompany: document.querySelector("#interviewTargetCompany"),
+  removeResumeFile: document.querySelector("#removeResumeFile"),
+  resumeFileMeta: document.querySelector("#resumeFileMeta"),
   interviewType: document.querySelector("#interviewType"),
   interviewExperience: document.querySelector("#interviewExperience"),
   interviewDifficulty: document.querySelector("#interviewDifficulty"),
@@ -559,6 +579,9 @@ const el = {
   interviewTranscript: document.querySelector("#interviewTranscript"),
   transcriptState: document.querySelector("#transcriptState"),
   roomError: document.querySelector("#roomError"),
+  cancelInterviewAnalyzing: document.querySelector("#cancelInterviewAnalyzing"),
+  interviewAnalysisTitle: document.querySelector("#interviewAnalysisTitle"),
+  interviewAnalysisCopy: document.querySelector("#interviewAnalysisCopy"),
   roomTurnCount: document.querySelector("#roomTurnCount"),
   roomTurnHistory: document.querySelector("#roomTurnHistory"),
   roomToast: document.querySelector("#roomToast"),
@@ -688,6 +711,7 @@ const el = {
   streakNudgeDismiss: document.querySelector("#streakNudgeDismiss"),
   themeToggle: document.querySelector("#themeToggle"),
   exportPdf: document.querySelector("#exportPdf"),
+  exportPng: document.querySelector("#exportPng"),
   printSheet: document.querySelector("#printSheet"),
   practiceAgain: document.querySelector("#practiceAgain"),
   viewHistory: document.querySelector("#viewHistory"),
@@ -707,6 +731,23 @@ const el = {
   openSpeakUp: document.querySelector("#openSpeakUp")
 };
 
+// Audio-focus helpers. UI sounds are ambient: they mix with other apps
+// (e.g. Spotify) instead of ducking/interrupting them, where the browser
+// supports navigator.audioSession (Safari 17+; ignored elsewhere).
+function setAudioSessionType(type) {
+  try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* Unsupported browser. */ }
+}
+function clearMediaSession() {
+  try {
+    const session = navigator.mediaSession;
+    if (!session) return;
+    session.metadata = null;
+    session.playbackState = "none";
+    ["play", "pause", "stop", "previoustrack", "nexttrack", "seekbackward", "seekforward", "seekto"]
+      .forEach((action) => { try { session.setActionHandler(action, null); } catch { /* Unsupported action. */ } });
+  } catch { /* No Media Session support. */ }
+}
+
 const MUSIC_ENABLED_KEY = "speakup-background-music-enabled-v1";
 const MUSIC_TRACK_KEY = "speakup-background-music-track-v1";
 const BACKGROUND_MUSIC_TRACKS = [
@@ -724,17 +765,22 @@ function createBackgroundMusicController() {
     const savedTrackId = localStorage.getItem(MUSIC_TRACK_KEY);
     if (BACKGROUND_MUSIC_TRACKS.some((track) => track.id === savedTrackId)) selectedTrackId = savedTrackId;
   } catch { /* Use the default soundtrack if storage is unavailable. */ }
-  const audio = new Audio(BACKGROUND_MUSIC_TRACKS.find((track) => track.id === selectedTrackId).src);
+  // No src and no preload until the user explicitly turns music on: a
+  // preloaded looping media element is what made phones treat SpeakUp as
+  // a music app with lock-screen playback.
+  const audio = new Audio();
   audio.loop = true;
-  audio.preload = "auto";
+  audio.preload = "none";
   audio.volume = 0;
+  let loadedTrackId = null;
+  audio.addEventListener("pause", clearMediaSession);
   let audioContext = null;
   let gainNode = null;
   let currentVolume = 0;
   const buttons = [...document.querySelectorAll("#backgroundMusicToggle")];
   const targetVolume = 0.28;
   const fadeDuration = 650;
-  let enabled = true;
+  let enabled = false;
   let websiteActive = false;
   let activePage = "auth";
   let primerActive = false;
@@ -742,7 +788,7 @@ function createBackgroundMusicController() {
   let playPromise = null;
   let pendingTrackSwitch = false;
   const blockers = new Set();
-  try { enabled = localStorage.getItem(MUSIC_ENABLED_KEY) !== "false"; } catch { /* Use the default-on preference if storage is unavailable. */ }
+  try { enabled = localStorage.getItem(MUSIC_ENABLED_KEY) === "true"; } catch { /* Music stays off unless explicitly enabled. */ }
 
   function prepareAudioOutput() {
     if (gainNode) return;
@@ -769,12 +815,38 @@ function createBackgroundMusicController() {
   }
 
   function startPlayback() {
+    setAudioSessionType("ambient");
+    clearMediaSession();
+    if (loadedTrackId !== selectedTrackId) {
+      const track = BACKGROUND_MUSIC_TRACKS.find((item) => item.id === selectedTrackId) || BACKGROUND_MUSIC_TRACKS[0];
+      audio.src = track.src;
+      loadedTrackId = selectedTrackId;
+    }
     prepareAudioOutput();
     if (audioContext?.state === "suspended") audioContext.resume().catch(() => {});
     return audio.play();
   }
 
+  function pauseAudioElement() {
+    audio.pause();
+    clearMediaSession();
+    if (audioContext?.state === "running") audioContext.suspend().catch(() => {});
+  }
+
+  function hardPauseForBackground() {
+    if (fadeFrame) cancelAnimationFrame(fadeFrame);
+    fadeFrame = 0;
+    setVolume(0);
+    pauseAudioElement();
+    closeTrackMenu();
+  }
+
   function syncButton() {
+    const settingsMusic = document.querySelector("#settingsMusicToggle");
+    if (settingsMusic) {
+      settingsMusic.textContent = enabled ? "Music: on — tap to mute" : "Music: off — tap to turn on";
+      settingsMusic.setAttribute("aria-pressed", String(enabled));
+    }
     buttons.forEach((button) => {
       const label = enabled ? "Mute background music" : "Turn on background music";
       button.setAttribute("aria-pressed", String(enabled));
@@ -791,14 +863,22 @@ function createBackgroundMusicController() {
     });
   }
 
+  // Music control (and playback, when the user turned it on) is available
+  // on every browsing page — home, growth, profile, history included —
+  // not just practice setup. Flow/speaking/auth pages stay silent.
+  const MUSIC_PAGES = new Set(["home", "setup", "drills", "plan", "results", "progress", "history", "compare", "profile", "doodles"]);
+  function musicAllowedHere() { return websiteActive && MUSIC_PAGES.has(activePage); }
   function shouldPlay() {
-    return websiteActive && activePage === "setup" && enabled && blockers.size === 0;
+    return musicAllowedHere() && enabled && blockers.size === 0
+      && document.visibilityState !== "hidden";
   }
 
   function loadSelectedTrack() {
-    const track = BACKGROUND_MUSIC_TRACKS.find((item) => item.id === selectedTrackId) || BACKGROUND_MUSIC_TRACKS[0];
-    audio.pause();
-    audio.src = track.src;
+    // Unload instead of loading the next track; startPlayback() sets the
+    // src only when music is actually allowed to play.
+    pauseAudioElement();
+    loadedTrackId = null;
+    audio.removeAttribute("src");
     audio.load();
     pendingTrackSwitch = false;
     reconcile();
@@ -819,7 +899,7 @@ function createBackgroundMusicController() {
       }
       fadeFrame = 0;
       setVolume(target);
-      if (pauseAtZero && target === 0 && !shouldPlay()) audio.pause();
+      if (pauseAtZero && target === 0 && !shouldPlay()) pauseAudioElement();
       if (target === 0 && currentVolume === 0 && onSilent) onSilent();
     };
     fadeFrame = requestAnimationFrame(step);
@@ -833,6 +913,7 @@ function createBackgroundMusicController() {
     }
     if (!shouldPlay()) {
       if (!audio.paused) fadeTo(0, true);
+      else clearMediaSession();
       return;
     }
     if (!audio.paused) {
@@ -871,7 +952,7 @@ function createBackgroundMusicController() {
   }
 
   function openTrackMenu() {
-    if (!trackMenu || !websiteActive || activePage !== "setup") return;
+    if (!trackMenu || !musicAllowedHere()) return;
     trackMenu.hidden = false;
     toggleButton?.setAttribute("aria-expanded", "true");
     syncTrackOptions();
@@ -895,6 +976,10 @@ function createBackgroundMusicController() {
       : event.key === "End" ? trackOptions.length - 1
         : (currentIndex + (event.key === "ArrowDown" ? 1 : -1) + trackOptions.length) % trackOptions.length;
     trackOptions[nextIndex]?.focus();
+  });
+  document.querySelector("#musicTracksButton")?.addEventListener("click", () => {
+    if (trackMenu && !trackMenu.hidden) closeTrackMenu(true);
+    else openTrackMenu();
   });
   toggleButton?.addEventListener("contextmenu", (event) => {
     event.preventDefault();
@@ -929,12 +1014,20 @@ function createBackgroundMusicController() {
 
   buttons.forEach((button) => button.addEventListener("click", () => {
     // If autoplay was denied during login, use this explicit gesture to retry it.
-    const retryBlockedPlayback = enabled && websiteActive && activePage === "setup" && blockers.size === 0 && audio.paused;
+    const retryBlockedPlayback = enabled && musicAllowedHere() && blockers.size === 0 && audio.paused;
     if (!retryBlockedPlayback) enabled = !enabled;
     try { localStorage.setItem(MUSIC_ENABLED_KEY, String(enabled)); } catch { /* Keep the preference for this page session. */ }
     reconcile();
   }));
   syncButton();
+
+  // Music must never keep playing in the background or on the lock screen.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") hardPauseForBackground();
+    else reconcile();
+  });
+  window.addEventListener("pagehide", hardPauseForBackground);
+  window.addEventListener("pageshow", () => { if (document.visibilityState !== "hidden") reconcile(); });
 
   return {
     enter() {
@@ -945,28 +1038,34 @@ function createBackgroundMusicController() {
       websiteActive = false;
       primerActive = false;
       buttons.forEach((button) => { button.hidden = true; });
+      const tracksButton = document.querySelector("#musicTracksButton");
+      if (tracksButton) tracksButton.hidden = true;
       closeTrackMenu();
       reconcile();
     },
     setPage(page) {
       activePage = page;
-      buttons.forEach((button) => { button.hidden = !websiteActive || page !== "setup"; });
-      if (page !== "setup") closeTrackMenu();
+      const show = musicAllowedHere();
+      buttons.forEach((button) => { button.hidden = !show; });
+      const tracksButton = document.querySelector("#musicTracksButton");
+      if (tracksButton) tracksButton.hidden = !show;
+      if (!show) closeTrackMenu();
       reconcile();
     },
+    toggle() { toggleButton?.click(); },
+    openMenu() { openTrackMenu(); },
+    isEnabled() { return enabled; },
     primeFromGesture() {
+      // Never run the track silently to bank autoplay permission: a running
+      // media element claims audio focus and shows lock-screen controls.
+      // If autoplay is blocked after login, the music toggle retries it.
       if (!enabled || websiteActive || primerActive) return;
       primerActive = true;
-      setVolume(0);
-      playPromise = startPlayback();
-      // Keep the track running silently while authentication resolves. Pausing here
-      // discards the click's autoplay permission before the user enters the site.
-      playPromise?.catch(() => {}).finally(() => { playPromise = null; });
+      setAudioSessionType("ambient");
+      clearMediaSession();
     },
     cancelPrimer() {
-      if (!primerActive || websiteActive) return;
       primerActive = false;
-      fadeTo(0, true);
     },
     pauseFor(reason) {
       blockers.add(reason);
@@ -1168,6 +1267,7 @@ function renderPresSlide() {
     el.presLiveNotes.hidden = !round.notesVisible || !notes;
     el.presLiveNotes.textContent = notes ? `Notes: ${notes}` : "";
   }
+  if (el.presPace) el.presPace.hidden = state.typedOnly || round.path !== "slides" || slides.length <= 1;
   if (el.presPrev) el.presPrev.disabled = round.slideIndex <= 0;
   if (el.presNext) el.presNext.disabled = !isSlides || round.slideIndex >= slides.length - 1;
 }
@@ -1193,9 +1293,16 @@ function updatePresLive() {
   if (el.presSlideTime) el.presSlideTime.textContent = `Slide ${formatTime(slideElapsed)}`;
   const slides = presSlides();
   if (el.presPace && pres) {
-    const pace = pres.paceState(elapsed, state.challenge.duration, round.slideIndex, Math.max(slides.length, 4));
-    el.presPace.textContent = pace.label;
-    el.presPace.className = `pres-pace ${pace.state === "on" ? "" : pace.state}`;
+    // Pace is a speaking signal: typed rounds have no speaking pace
+    // and practice topics have no slides to budget against (the phase
+    // bar shows progress there), so the chip would be fake in both.
+    const showPace = !state.typedOnly && round.path === "slides" && slides.length > 1;
+    el.presPace.hidden = !showPace;
+    if (showPace) {
+      const pace = pres.paceState(elapsed, state.challenge.duration, round.slideIndex, slides.length);
+      el.presPace.textContent = pace.label;
+      el.presPace.className = `pres-pace ${pace.state === "on" ? "" : pace.state}`;
+    }
   }
   if (round.path === "topics") {
     const fraction = Math.min(1, elapsed / Math.max(state.challenge.duration, 1));
@@ -1228,6 +1335,16 @@ function presSlideSegments(transcript) {
   });
 }
 
+function storyWordUsed(word, text) {
+  const escaped = String(word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\b${escaped}\\b`, "i").test(String(text || ""));
+}
+function paintStoryChip(chip, word, used) {
+  if (!chip) return;
+  chip.classList.toggle("is-used", used);
+  chip.setAttribute("aria-pressed", String(used));
+  chip.textContent = used ? `✓ ${word}` : word;
+}
 function showStoryLive() {
   const round = state.storyRound;
   if (!round || state.challenge?.mode !== "story") {
@@ -1241,15 +1358,14 @@ function showStoryLive() {
   if (el.storyWords) {
     el.storyWords.hidden = !round.words.length;
     el.storyWords.innerHTML = round.words
-      .map((word) => `<button type="button" class="story-word-chip${round.usedWords.has(word) ? " is-used" : ""}" data-story-word="${escapeHtml(word)}" aria-pressed="${round.usedWords.has(word)}">${escapeHtml(word)}</button>`)
+      .map((word) => `<button type="button" class="story-word-chip${round.usedWords.has(word) ? " is-used" : ""}" data-story-word="${escapeHtml(word)}" aria-pressed="${round.usedWords.has(word)}">${round.usedWords.has(word) ? "✓ " : ""}${escapeHtml(word)}</button>`)
       .join("");
     el.storyWords.querySelectorAll("[data-story-word]").forEach((chip) => {
       chip.addEventListener("click", () => {
         const word = chip.dataset.storyWord;
         if (round.usedWords.has(word)) round.usedWords.delete(word);
         else round.usedWords.add(word);
-        chip.classList.toggle("is-used", round.usedWords.has(word));
-        chip.setAttribute("aria-pressed", String(round.usedWords.has(word)));
+        paintStoryChip(chip, word, round.usedWords.has(word));
       });
     });
   }
@@ -1263,7 +1379,7 @@ function updateStoryLive() {
   if (!round || state.challenge?.mode !== "story") return;
   const duration = Math.max(state.challenge.duration || 1, 1);
   const elapsed = Math.max(0, Math.min(duration, duration - state.remaining));
-  const fraction = state.typedOnly ? 0 : elapsed / duration;
+  const fraction = elapsed / duration;
   if (el.storyPhaseFill) el.storyPhaseFill.style.width = `${Math.round(fraction * 100)}%`;
   const phase = fraction < 1 / 3 ? "beginning" : fraction < 2 / 3 ? "turn" : "ending";
   document.querySelectorAll("[data-story-phase]").forEach((label) => {
@@ -1273,14 +1389,14 @@ function updateStoryLive() {
   });
   // Auto-check 3-words as they appear in the live transcript.
   if (round.words.length) {
-    const heard = ` ${String(transcriptTarget().value || "").toLowerCase()} `;
+    const heard = String(transcriptTarget().value || "");
     round.words.forEach((word) => {
-      if (!round.usedWords.has(word) && heard.includes(word.toLowerCase())) {
-        round.usedWords.add(word);
-        const chip = el.storyWords?.querySelector(`[data-story-word="${word}"]`);
-        chip?.classList.add("is-used");
-        chip?.setAttribute("aria-pressed", "true");
-      }
+      const used = storyWordUsed(word, heard);
+      // Auto-check is two-way for typed edits: deleting the word
+      // un-checks the chip instead of leaving a stale tick.
+      if (used && !round.usedWords.has(word)) round.usedWords.add(word);
+      if (!used && state.typedOnly && round.usedWords.has(word)) round.usedWords.delete(word);
+      paintStoryChip(el.storyWords?.querySelector(`[data-story-word="${word}"]`), word, round.usedWords.has(word));
     });
   }
   if (round.twist && !round.twistShown && !state.typedOnly && fraction >= 0.5) {
@@ -1782,7 +1898,7 @@ function attachStoryFeedback(result, transcript) {
   result.story = {
     format: challenge.story?.format || "personal",
     words,
-    wordsUsed: words.filter((word) => lower.includes(word.toLowerCase())),
+    wordsUsed: words.filter((word) => storyWordUsed(word, transcript)),
     twist: challenge.story?.twist || null,
     twistShown: Boolean(state.storyRound?.twistShown),
     scores,
@@ -1836,7 +1952,8 @@ function renderPresResult(result) {
     ? "Local scoring — presentation heuristics, no AI ran"
     : `Scored by ${labelForProvider(pres.source)} — presentation rubric`;
   const extras = [];
-  if (pres.coverage?.total) extras.push(`Notes covered ${pres.coverage.covered}/${pres.coverage.total}`);
+  if (pres.coverage?.total) extras.push(`Notes covered ${pres.coverage.covered}/${pres.coverage.total} presented slides`);
+  if (pres.coverage?.notPresented) extras.push(`${pres.coverage.notPresented} slide${pres.coverage.notPresented === 1 ? "" : "s"} never presented — not counted`);
   if (pres.reading?.length) extras.push(`Reading slides aloud: ${pres.reading.map((r) => r.slide).join(", ")}`);
   if (el.presResultSource) el.presResultSource.textContent = [sourceLabel, ...extras].join(" · ");
   if (el.presRubricGrid) el.presRubricGrid.innerHTML = rubricItemsHtml(pres.scores);
@@ -1847,7 +1964,7 @@ function renderPresResult(result) {
       return `<article class="${warn ? "warn" : ""}">Slide ${i + 1} · ${slide.seconds || 0}s`
         + `${pres.rambling?.includes(i + 1) ? " · rambling here" : ""}`
         + `${pres.reading?.some((r) => r.slide === i + 1) ? " · mostly reading the slide" : ""}`
-        + `${note ? ` · notes ${note.covered ? "covered ✓" : "missed ✗"}` : ""}</article>`;
+        + `${note ? (note.presented === false ? " · never presented" : ` · notes ${note.covered ? "covered ✓" : "missed ✗"}`) : ""}</article>`;
     }).join("");
   }
   if (el.presResultFix) el.presResultFix.textContent = pres.fix ? `One fix: ${pres.fix}` : "";
@@ -1862,7 +1979,7 @@ function renderPresResult(result) {
 // Home tease: same pixel bosses darkened to silhouettes, red-eye hint.
 function drawBossShadows() {
   const dark = { assistant: 0.32, professor: 0.18, external: 0.08 };
-  const srcs = { assistant: "assets/boss-pixel/boss-professor.png",
+  const srcs = { assistant: "assets/boss-upper/boss-assistant.png",
     professor: "assets/boss-pixel/boss-professor.png",
     external: "assets/boss-pixel/boss-external.png" };
   (document.querySelectorAll?.("[data-boss-shadow]") || []).forEach((canvas) => {
@@ -1873,7 +1990,10 @@ function drawBossShadows() {
       const ctx = canvas.getContext("2d");
       ctx.imageSmoothingEnabled = false;
       ctx.filter = `brightness(${dark[level] ?? 0.18}) saturate(.4)`;
-      ctx.drawImage(img, 0, 0, 224, 336);
+      // Contain, not stretch: the Assistant sprite is not 2:3.
+      const scale = Math.min(224 / img.naturalWidth, 336 / img.naturalHeight);
+      const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+      ctx.drawImage(img, (224 - w) / 2, 336 - h, w, h);
       ctx.filter = "none";
       ctx.fillStyle = "rgba(255,59,87,.95)"; // red eyes hint
       ctx.fillRect(93, 79, 12, 7); ctx.fillRect(121, 79, 12, 7);
@@ -1890,7 +2010,7 @@ document.querySelector?.("#spriteCreditsBtn")?.addEventListener("click", async (
   const dialog = document.querySelector("#spriteCredits");
   const pre = document.querySelector("#spriteCreditsText");
   try { pre.textContent = await (await fetch("assets/boss/CREDITS.txt")).text(); }
-  catch { pre.textContent = "Credits file: assets/boss/CREDITS.txt"; }
+  catch { pre.textContent = "Full LPC author/licence list: assets/boss/CREDITS.txt in the SpeakUp repo."; }
   dialog?.showModal();
 });
 
@@ -1954,7 +2074,7 @@ async function startBossFight() {
     level, character, questions, round: 0,
     bossHp: level.hp, bossMax: level.hp,
     playerHp: character.hp, playerMax: character.hp,
-    kills: [], answering: false, timerId: null, recognition: null, transcript: ""
+    kills: [], answering: false, transitioning: false, timerId: null, typedTimerId: null, recognition: null, transcript: ""
   };
   showPage("bossFight");
   renderBoss();
@@ -1973,6 +2093,10 @@ function renderBoss(message) {
   $("#playerSprite").src = fight.character.sprite;
   $("#bossSprite").src = fight.level.sprite;
   $("#bossSprite").classList.toggle("is-assistant", fight.level.variant === "assistant");
+  const bossLine = $("#bossFigureLine");
+  if (bossLine) bossLine.textContent = fight.level.id === "assistant"
+    ? "“I'm only the assistant. Still — defend slide four.”"
+    : fight.level.id === "external" ? "“Defend every slide.”" : "“Defend slide four.”";
   $("#playerName").textContent = fight.character.name;
   $("#playerFigure").style.setProperty("--char-aura", fight.character.palette.A);
   const q = fight.questions[fight.round];
@@ -1982,26 +2106,53 @@ function renderBoss(message) {
     ? (q.source === "local" ? "Questions forged locally from your slides" : `Questions by ${labelForProvider(q.source)} from your slides`)
     : "";
   $("#bossTimer").textContent = formatTime(Math.max(10, fight.level.timer + fight.character.composure));
+  const answerBtn = $("#bossAnswerBtn");
+  if (answerBtn) answerBtn.disabled = Boolean(fight.transitioning);
   $("#bossEnd").hidden = true;
+}
+
+function revealBossTyped(message) {
+  const fight = state.bossFight;
+  const $ = (id) => document.querySelector(id);
+  if (!fight || !fight.answering) return;
+  $("#bossTyped").hidden = false;
+  const typeBtn = $("#bossTypeBtn");
+  if (typeBtn) typeBtn.hidden = true;
+  if (message && !fight.transcript) $("#bossTranscript").textContent = message;
 }
 
 function bossAnswer() {
   const fight = state.bossFight;
-  if (!fight || fight.answering) return;
+  if (!fight || fight.answering || fight.transitioning) return;
   fight.answering = true;
   fight.transcript = "";
   const $ = (id) => document.querySelector(id);
   $("#bossAnswerBtn").hidden = true;
   $("#bossSubmitBtn").hidden = false;
-  $("#bossTranscript").textContent = "Listening… speak your defence.";
+  $("#bossTyped").hidden = true;
+  $("#bossTyped").value = "";
+  const typeBtn = $("#bossTypeBtn");
+  if (typeBtn) typeBtn.hidden = false;
+  $("#bossWave")?.classList.add("is-live");
+  $("#bossTranscript").textContent = "Listening… speak your defence, or tap Type instead.";
   let remaining = Math.max(10, fight.level.timer + fight.character.composure);
   $("#bossTimer").textContent = formatTime(remaining);
   clearInterval(fight.timerId);
   fight.timerId = setInterval(() => {
     remaining -= 1;
     $("#bossTimer").textContent = formatTime(Math.max(remaining, 0));
-    if (remaining <= 0) bossStrike();
+    if (remaining <= 0) bossStrike(true);
   }, 1000);
+  // Mic-blocked Chrome can leave SpeechRecognition hanging with no
+  // result, error, or end event — never strand the player on
+  // "Listening…". If nothing is heard quickly, offer typing while
+  // recognition keeps running in case speech arrives late.
+  clearTimeout(fight.typedTimerId);
+  fight.typedTimerId = setTimeout(() => {
+    if (fight.answering && !fight.transcript) {
+      revealBossTyped("No speech heard yet — type your defence below, or keep speaking.");
+    }
+  }, 4000);
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (Recognition) {
     const rec = new Recognition();
@@ -2010,35 +2161,41 @@ function bossAnswer() {
       let text = "";
       for (const res of event.results) text += res[0].transcript;
       fight.transcript = text;
-      $("#bossTranscript").textContent = text || "Listening…";
+      if (text) $("#bossTranscript").textContent = text;
     };
-    rec.onerror = () => { $("#bossTyped").hidden = false; };
-    try { rec.start(); fight.recognition = rec; } catch { $("#bossTyped").hidden = false; }
+    rec.onerror = () => revealBossTyped("Microphone unavailable or blocked — type your defence below, then Strike.");
+    rec.onend = () => {
+      if (fight.answering && !fight.transcript) {
+        revealBossTyped("No speech heard — type your defence below, then Strike.");
+      }
+    };
+    try { rec.start(); fight.recognition = rec; }
+    catch { revealBossTyped("Microphone unavailable or blocked — type your defence below, then Strike."); }
   } else {
-    $("#bossTyped").hidden = false;
-    $("#bossTranscript").textContent = "No live speech recognition here — type your defence, then Strike.";
+    revealBossTyped("No live speech recognition here — type your defence, then Strike.");
   }
 }
 
-function bossStrike() {
+function bossStrike(timedOut = false) {
   const fight = state.bossFight;
   if (!fight || !fight.answering) return;
   fight.answering = false;
+  fight.transitioning = true;
   clearInterval(fight.timerId);
+  clearTimeout(fight.typedTimerId);
   try { fight.recognition?.stop(); } catch { /* already stopped */ }
   const $ = (id) => document.querySelector(id);
-  const answer = (fight.transcript || $("#bossTyped").value || "").trim();
+  const answer = ($("#bossTyped").value || fight.transcript || "").trim();
   $("#bossTyped").value = ""; $("#bossTyped").hidden = true;
   $("#bossAnswerBtn").hidden = false;
+  $("#bossAnswerBtn").disabled = true;
   $("#bossSubmitBtn").hidden = true;
+  const typeBtn = $("#bossTypeBtn");
+  if (typeBtn) typeBtn.hidden = true;
+  $("#bossWave")?.classList.remove("is-live");
   const pres = window.SpeakUpPresentation;
-  let outcome = pres.bossDamage(answer, fight.level.id, fight.character.id);
-  // Specials: Storyteller-style hook bonus is baked into roster
-  // archetypes — Quiet Killer first-strike, Topper notes power via
-  // coverage, Vampire Lord time-stop heal.
-  if (fight.character.id === "quiet-killer" && fight.round === 0) outcome.damage = Math.round(outcome.damage * 1.3);
-  const coverage = state.activeResult?.presentation?.coverage?.percent;
-  if (fight.character.id === "string-fighter" && coverage >= 70) outcome.damage = Math.round(outcome.damage * 1.15);
+  // Equal stats: one shared strike path, no per-fighter bonuses.
+  const outcome = pres.bossStrikeOutcome(answer, fight.level.id, fight.character.id);
   fight.bossHp -= outcome.damage;
   if (outcome.heal) fight.playerHp = Math.min(fight.playerMax, fight.playerHp + outcome.heal);
   const damageEl = $("#bossDamage");
@@ -2055,9 +2212,13 @@ function bossStrike() {
     $("#bossArena").classList.add("freeze");
     $("#playerFigure").classList.add("hurt");
     setTimeout(() => { $("#bossArena").classList.remove("freeze"); $("#playerFigure").classList.remove("hurt"); }, 1400);
-    renderBoss(`Too slow. The ${fight.level.name} counters for ${outcome.counter}.`);
+    renderBoss(timedOut
+      ? `Time's up. The ${fight.level.name} counters for ${outcome.counter}.`
+      : answer
+        ? `Not convincing enough. The ${fight.level.name} counters for ${outcome.counter}.`
+        : `No defence given. The ${fight.level.name} counters for ${outcome.counter}.`);
   } else {
-    renderBoss(outcome.crit ? "CRITICAL HIT. The Professor staggers…" : "The Professor staggers…");
+    renderBoss(outcome.crit ? `CRITICAL HIT. The ${fight.level.name} staggers…` : `The ${fight.level.name} staggers…`);
   }
   fight.round += 1;
   const won = fight.bossHp <= 0;
@@ -2066,6 +2227,7 @@ function bossStrike() {
   if (done) {
     const victory = won || (!lost && fight.bossHp < fight.bossMax * 0.45);
     setTimeout(() => {
+      fight.transitioning = false;
       $("#bossEnd").hidden = false;
       $("#bossEndTitle").textContent = victory ? "TO BE CONTINUED →" : "DEFEATED";
       $("#bossEndBody").textContent = victory
@@ -2073,7 +2235,7 @@ function bossStrike() {
         : `The ${fight.level.name} wins. Questions that killed you: ${fight.kills.join(" | ") || "time itself"}`;
     }, 1300);
   } else {
-    setTimeout(() => renderBoss(), 1600);
+    setTimeout(() => { fight.transitioning = false; renderBoss(); }, 1600);
   }
 }
 
@@ -2158,7 +2320,18 @@ function setupReady() {
 }
 
 function syncStartButton() {
-  el.startSession.disabled = !setupReady();
+  const ready = setupReady();
+  el.startSession.disabled = !ready;
+  if (el.startHint) {
+    const missing = [];
+    if (!el.difficulty.value) missing.push("a difficulty");
+    if (!el.mode.value) missing.push("a section");
+    if (!el.duration.value) missing.push("a speaking time");
+    el.startHint.textContent = ready
+      ? "Ready — press Start when you are."
+      : `Pick ${missing.join(", ").replace(/, ([^,]*)$/, " and $1")} to enable Start.`;
+    el.startHint.hidden = ready;
+  }
 }
 
 function selectChoice(selector, attr, value) {
@@ -2189,6 +2362,7 @@ function setDifficulty(value) {
   selectChoice("[data-difficulty]", "data-difficulty", value);
   syncStartButton();
   saveSetupPicks();
+  updatePackHint();
   // The daily plan draws from the pool for the picked difficulty.
   renderDailyPlan();
 }
@@ -2214,38 +2388,64 @@ function getActivePack() {
   return state.activePackId ? window.SpeakUpPacks?.getPack(state.activePackId) || null : null;
 }
 
+const PACK_CURSORS_KEY = "speakup-pack-cursors-v1";
+function loadPackCursors() {
+  try { const v = JSON.parse(localStorage.getItem(PACK_CURSORS_KEY) || "{}"); return v && typeof v === "object" ? v : {}; }
+  catch { return {}; }
+}
+function packCursor(packId, difficulty) {
+  return Number(loadPackCursors()[`${packId}:${difficulty}`]) || 0;
+}
+function advancePackCursor(challenge) {
+  if (!challenge?.packId || !challenge.packText) return;
+  const pack = window.SpeakUpPacks?.getPack(challenge.packId);
+  if (!pack) return;
+  const key = `${challenge.packId}:${challenge.difficulty}`;
+  const cursors = loadPackCursors();
+  const current = window.SpeakUpPacks.packPromptAt(pack, challenge.difficulty, cursors[key]);
+  // Only advance past the prompt that was actually completed, so a
+  // mic-fail retry or typed fallback redraws the same prompt.
+  if (current?.text !== challenge.packText) return;
+  cursors[key] = (Number(cursors[key]) || 0) + 1;
+  try { localStorage.setItem(PACK_CURSORS_KEY, JSON.stringify(cursors)); } catch { /* session only */ }
+}
+function updatePackHint() {
+  if (!el.packHint) return;
+  const pack = getActivePack();
+  if (!pack) { el.packHint.textContent = "Choose fixed questions, or stay random."; return; }
+  const difficulty = el.difficulty.value || "Medium";
+  const draw = window.SpeakUpPacks.packPromptAt(pack, difficulty, packCursor(pack.id, difficulty));
+  el.packHint.textContent = `${pack.name}: ${pack.blurb} ${difficulty} draws ${draw ? draw.total : pack.prompts.length} questions in order — next is ${draw ? draw.index + 1 : 1} of ${draw ? draw.total : pack.prompts.length}.`;
+}
+
 function setPack(id) {
-  // If packs.js failed to load (e.g. the file was not deployed), say so
-  // instead of silently dropping the pick: with no pack module there is no
-  // pack to draw from, and the user should know why.
   if (id && !window.SpeakUpPacks) {
     state.activePackId = null;
     selectChoice("[data-pack]", "data-pack", "");
     if (el.packHint) el.packHint.textContent = "Question packs couldn't load — reload the page and try again.";
+    if (!SETUP_MODES.includes(el.mode.value)) setMode(state.modeBeforePack || "topic");
     return;
   }
   const pack = id ? window.SpeakUpPacks?.getPack(id) || null : null;
+  if (pack && SETUP_MODES.includes(el.mode.value)) state.modeBeforePack = el.mode.value;
   state.activePackId = pack ? pack.id : null;
   selectChoice("[data-pack]", "data-pack", state.activePackId || "");
-  if (el.packHint) {
-    el.packHint.textContent = pack
-      ? `${pack.name}: ${pack.blurb} ${pack.prompts.length} questions, in order of the draw.`
-      : "Choose fixed questions, or stay random.";
-  }
   if (pack) {
-    // The pack sets the round's mode. Interview is not one of the section
-    // chips, so set the hidden select directly in that case.
     if (SETUP_MODES.includes(pack.mode)) setMode(pack.mode);
     else {
       el.mode.value = pack.mode;
       selectChoice("[data-mode]", "data-mode", pack.mode);
       syncStartButton();
     }
+  } else if (!SETUP_MODES.includes(el.mode.value)) {
+    // Clearing a pack (e.g. Interview Ready) must restore a real,
+    // visible section — never leave the hidden interview mode selected.
+    setMode(state.modeBeforePack && SETUP_MODES.includes(state.modeBeforePack) ? state.modeBeforePack : "topic");
   }
+  updatePackHint();
   saveSetupPicks();
   updateRoundSetupCopy();
 }
-
 function updateRoundSetupCopy() {
   const title = document.querySelector("#roundSetupTitle");
   const lead = document.querySelector("#roundSetupLead");
@@ -2267,6 +2467,7 @@ function updateRoundSetupCopy() {
 // prompt draw, prep beats, phase bar, twist/words, and rubric differ.
 // ==========================================
 function setStoryFormat(format) {
+  if (el.storySetupStatus) el.storySetupStatus.textContent = "";
   state.storyFormat = window.SpeakUpStory?.getFormat(format).id || "personal";
   selectChoice("[data-story-format]", "data-story-format", state.storyFormat);
   if (el.storyEdgyRow) el.storyEdgyRow.hidden = state.storyFormat !== "twist";
@@ -2280,6 +2481,7 @@ function setStoryEdgy(on) {
 }
 
 function setStoryDuration(duration) {
+  if (el.storySetupStatus) el.storySetupStatus.textContent = "";
   const value = Number(duration);
   state.storyDuration = [60, 120, 180].includes(value) ? value : 120;
   selectChoice("[data-story-duration]", "data-story-duration", String(state.storyDuration));
@@ -2334,6 +2536,9 @@ function beginStorySession(fixed) {
   }
   const format = fixed?.format || state.storyFormat;
   const duration = fixed?.duration || state.storyDuration;
+  state.storyRound = null;
+  hideStoryLive();
+  if (el.storySetupStatus) el.storySetupStatus.textContent = "";
   state.storyChallenge = buildStoryChallenge(format, duration, fixed);
   beginSession();
 }
@@ -2346,34 +2551,58 @@ function beginStorySession(fixed) {
 // ==========================================
 const PRES_DECK_KEY = "speakup-pres-deck-v1";
 
+// A setup error (no deck, mic blocked) describes the last attempt;
+// once the user changes anything it is stale and must not linger.
+function clearPresSetupStatus() {
+  if (el.presSetupStatus) el.presSetupStatus.textContent = "";
+}
 function setPresPath(path) {
+  clearPresSetupStatus();
   state.presPath = path === "topics" ? "topics" : "slides";
   selectChoice("[data-pres-path]", "data-pres-path", state.presPath);
   if (el.presUpload) el.presUpload.hidden = state.presPath !== "slides";
   if (el.presTopics) el.presTopics.hidden = state.presPath !== "topics";
 }
 function setPresFormat(format) {
+  clearPresSetupStatus();
   state.presFormat = window.SpeakUpPresentation?.getFormat(format).id || "pitch";
   selectChoice("[data-pres-format]", "data-pres-format", state.presFormat);
 }
 function setPresTarget(target) {
+  clearPresSetupStatus();
   const value = Number(target);
   state.presTarget = [180, 300, 600].includes(value) ? value : 180;
   selectChoice("[data-pres-target]", "data-pres-target", String(state.presTarget));
 }
 function setPresBoss(level) {
+  clearPresSetupStatus();
   state.presBossLevel = window.SpeakUpPresentation?.getBossLevel(level).id || "professor";
   selectChoice("[data-pres-boss]", "data-pres-boss", state.presBossLevel);
 }
 
 function savePresDeck() {
+  // Returns how many slide images were too large to persist, so the
+  // upload flow can say so instead of dropping them silently.
+  let droppedImages = 0;
   try {
-    if (!state.presDeck) { localStorage.removeItem(PRES_DECK_KEY); return; }
-    const slim = { name: state.presDeck.name, slides: state.presDeck.slides.map((s) => ({
-      text: (s.text || "").slice(0, 4000), notes: (s.notes || "").slice(0, 2000),
-      image: s.image && s.image.length < 350000 ? s.image : null })) };
+    if (!state.presDeck) { localStorage.removeItem(PRES_DECK_KEY); return 0; }
+    const slim = { name: state.presDeck.name, slides: state.presDeck.slides.map((s) => {
+      const keepImage = s.image && s.image.length < 350000;
+      if (s.image && !keepImage) droppedImages += 1;
+      return { text: (s.text || "").slice(0, 4000), notes: (s.notes || "").slice(0, 2000),
+        image: keepImage ? s.image : null };
+    }) };
     localStorage.setItem(PRES_DECK_KEY, JSON.stringify(slim));
   } catch { /* deck too large for localStorage; session-only */ }
+  return droppedImages;
+}
+function removePresDeck() {
+  state.presDeck = null;
+  savePresDeck();
+  renderPresNotes();
+  clearPresSetupStatus();
+  if (el.presFile) el.presFile.value = "";
+  if (el.presUploadStatus) el.presUploadStatus.textContent = "Deck removed. Upload slides, or switch to Practice topics.";
 }
 function loadPresDeck() {
   try {
@@ -2386,7 +2615,10 @@ function renderPresNotes() {
   const deck = state.presDeck;
   if (!el.presNotes || !el.presNotesList) return;
   el.presNotes.hidden = !deck?.slides?.length;
-  if (!deck?.slides?.length) return;
+  if (!deck?.slides?.length) {
+    if (el.presDropTitle) el.presDropTitle.textContent = "Drop slides here or tap to upload";
+    return;
+  }
   if (el.presDropTitle) el.presDropTitle.textContent = `${deck.name} — ${deck.slides.length} slides loaded. Drop to replace.`;
   el.presNotesList.innerHTML = deck.slides.map((slide, i) => `
     <div class="pres-note-row">
@@ -2404,17 +2636,15 @@ function renderPresNotes() {
 }
 
 async function parsePresPdf(file) {
-  // pdf.js loads on demand from CDN only when a PDF is uploaded;
-  // the rest of the app stays offline-capable.
+  // pdf.js is self-hosted (vendor/, v4.2.67) and loads on demand only
+  // when a PDF is uploaded; no CDN, works offline after first use.
   if (!window.pdfjsLib) {
-    await new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
-      script.onload = resolve; script.onerror = () => reject(new Error("PDF engine couldn't load — check connection, or export slides as images."));
-      document.head.appendChild(script);
-    });
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    try {
+      window.pdfjsLib = await import("./vendor/pdf.min.mjs");
+    } catch {
+      throw new Error("PDF engine couldn't load — export slides as images instead.");
+    }
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.min.mjs";
   }
   const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
   const slides = [];
@@ -2435,32 +2665,47 @@ async function handlePresFiles(files) {
   const list = [...(files || [])];
   if (!list.length) return;
   const status = (msg) => { if (el.presUploadStatus) el.presUploadStatus.textContent = msg; };
+  const notices = [];
   try {
     status("Reading your slides…");
     let slides = [];
     const first = list[0];
-    if (/\.pdf$/i.test(first.name) || first.type === "application/pdf") {
-      slides = await parsePresPdf(first);
-    } else if (/\.pptx$/i.test(first.name)) {
-      slides = await window.SpeakUpPresentation.parsePptx(await first.arrayBuffer());
-      status("PPTX imported: slide text + speaker notes. Layout renders as text cards — PDF renders exact.");
+    const isPdf = /\.pdf$/i.test(first.name) || first.type === "application/pdf";
+    const isPptx = /\.pptx$/i.test(first.name);
+    if (isPdf || isPptx) {
+      if (list.length > 1) notices.push(`Only ${first.name} was used — ${list.length - 1} extra file${list.length === 2 ? "" : "s"} ignored.`);
+      if (isPdf) {
+        slides = await parsePresPdf(first);
+      } else {
+        slides = await window.SpeakUpPresentation.parsePptx(await first.arrayBuffer());
+        notices.push("PPTX imported: slide text + speaker notes. Layout renders as text cards — PDF renders exact.");
+      }
     } else if (list.every((f) => f.type.startsWith("image/"))) {
       slides = await Promise.all(list.map((f) => new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => resolve({ text: f.name.replace(/\.[^.]+$/, ""), notes: "", image: reader.result });
+        // Filename is not slide content: leaving it as text made boss
+        // questions and titles quote "IMG_2041" back at the user.
+        reader.onload = () => resolve({ text: "", notes: "", image: reader.result });
         reader.onerror = reject; reader.readAsDataURL(f);
       })));
+    } else if (list.some((f) => f.type.startsWith("image/"))) {
+      status("Mixing slide images with other files isn't supported — upload one PDF/PPTX, or images only.");
+      return;
     } else {
       status("Upload a PDF, a PPTX, or slide images.");
       return;
     }
     if (!slides.length) { status("No slides found in that file."); return; }
-    state.presDeck = { name: first.name, slides: slides.slice(0, 60) };
-    savePresDeck();
-    renderPresNotes();
-    if (!/PPTX imported/.test(el.presUploadStatus?.textContent || "")) {
-      status(`${slides.length} slides ready. Add notes, then present.`);
+    if (slides.length > 60) notices.push(`Kept the first 60 of ${slides.length} slides.`);
+    const kept = slides.slice(0, 60);
+    state.presDeck = { name: first.name, slides: kept };
+    const droppedImages = savePresDeck();
+    if (droppedImages) {
+      notices.push(`${droppedImages} slide image${droppedImages === 1 ? "" : "s"} too large to save for your next visit — still fine this session.`);
     }
+    renderPresNotes();
+    clearPresSetupStatus();
+    status([`${kept.length} slides ready. Add notes, then present.`, ...notices].join(" "));
   } catch (error) {
     status(error.message || "Couldn't read that file.");
   }
@@ -2470,7 +2715,7 @@ function buildPresChallenge() {
   const pres = window.SpeakUpPresentation;
   if (state.presPath === "slides") {
     const deck = state.presDeck;
-    const title = (deck.slides[0]?.text || deck.name || "My presentation").split(/\n|\./)[0].slice(0, 90);
+    const title = window.SpeakUpPresentation.deckTitle(deck.slides, deck.name);
     return {
       mode: "presentation", difficulty: "Presentation", duration: state.presTarget,
       text: `Present: ${title}`, label: "Presentation · Your slides",
@@ -2581,7 +2826,10 @@ const SETUP_DIFFICULTIES = ["Easy", "Medium", "Hard", "Expert"];
 const SETUP_DURATIONS = ["30", "60", "120"];
 
 function saveSetupPicks() {
+  // Interview mode entered via the interview side is not a practice pick;
+  // don't let it overwrite the saved practice section/pack.
   if (!SETUP_MODES.includes(el.mode.value) && !state.activePackId) return;
+  if (document.documentElement.dataset.side === "interview" && !state.activePackId) return;
   try {
     localStorage.setItem(SETUP_PICKS_KEY, JSON.stringify({
       mode: el.mode.value,
@@ -2596,10 +2844,11 @@ function restoreSetupPicks() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(SETUP_PICKS_KEY) || "null"); } catch { saved = null; }
   if (!saved || typeof saved !== "object") return;
-  if (SETUP_MODES.includes(saved.mode)) setMode(saved.mode);
   if (SETUP_DIFFICULTIES.includes(saved.difficulty)) setDifficulty(saved.difficulty);
   if (SETUP_DURATIONS.includes(String(saved.duration))) setDuration(saved.duration);
+  if (SETUP_MODES.includes(saved.mode)) { state.modeBeforePack = saved.mode; setMode(saved.mode); }
   if (typeof saved.pack === "string" && saved.pack) setPack(saved.pack);
+  else if (saved.pack) setPack(null);
 }
 
 function generateChallenge(forceMode, forceDifficulty) {
@@ -2654,16 +2903,19 @@ function generateChallenge(forceMode, forceDifficulty) {
   }
   // A picked question pack draws from the pack's fixed list, not the pool.
   const pack = getActivePack();
-  if (pack) {
+  if (pack && !forceMode) {
     const duration = effectiveDuration();
-    const text = pick(pack.prompts);
+    const difficulty = forceDifficulty || el.difficulty.value;
+    const draw = window.SpeakUpPacks.packPromptAt(pack, difficulty, packCursor(pack.id, difficulty));
+    const text = draw?.text || pack.prompts[0];
     state.challenge = {
       mode: pack.mode,
-      difficulty: forceDifficulty || el.difficulty.value,
+      difficulty,
       duration,
       text,
       label: pack.label,
-      packId: pack.id
+      packId: pack.id,
+      packText: text
     };
     state.remaining = duration;
     el.timer.textContent = formatTime(duration);
@@ -2761,35 +3013,39 @@ function hasSeenOnboardingTour() {
 function markOnboardingTourSeen() {
   try { localStorage.setItem(TOUR_SEEN_KEY, "1"); } catch { /* Show again next visit. */ }
 }
+let tourReturnFocus = null;
+function tourFocusables() {
+  return [...(el.onboardingTour?.querySelectorAll("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])") || [])]
+    .filter((node) => !node.disabled && node.offsetParent !== null);
+}
 function showOnboardingTour() {
-  if (!el.onboardingTour) return;
+  if (!el.onboardingTour || !el.onboardingTour.hidden) return;
+  tourReturnFocus = document.activeElement;
   el.onboardingTour.hidden = false;
   el.tourDismiss?.focus();
 }
 function dismissOnboardingTour() {
-  if (!el.onboardingTour) return;
+  if (!el.onboardingTour || el.onboardingTour.hidden) return;
   el.onboardingTour.hidden = true;
   markOnboardingTourSeen();
+  if (tourReturnFocus?.focus) tourReturnFocus.focus();
+  tourReturnFocus = null;
 }
 function maybeShowOnboardingTour() {
   if (signedInToCloud || !guestAccessGranted || hasSeenOnboardingTour()) return;
-  // First-time guests still have the entry splash ahead of them (~2.8s);
-  // wait it out so the tour doesn't sit on top of the intro. The splash
-  // marks itself seen when it plays, so an unset key means it's still to come.
   let splashSeen = false;
   try { splashSeen = localStorage.getItem(SPLASH_SEEN_KEY) === "1"; } catch { splashSeen = true; }
   const delay = splashSeen ? 300 : 3400;
   window.setTimeout(() => {
-    if (!hasSeenOnboardingTour()) showOnboardingTour();
+    if (!hasSeenOnboardingTour() && guestAccessGranted && !document.body.classList.contains("auth-gate")) showOnboardingTour();
   }, delay);
 }
-
 // Version stamp: version.json is the single source of truth, updated per
 // release (or by the build step). Fills every [data-version-stamp] element;
 // if the fetch fails the static fallback text in the HTML stays.
 async function loadVersionStamp() {
   try {
-    const response = await fetch("/version.json");
+    const response = await fetch("./version.json", { cache: "no-store" });
     if (!response.ok) return;
     const info = await response.json().catch(() => null);
     if (!info?.version || !info?.buildDate) return;
@@ -2802,8 +3058,24 @@ restoreProbeSetting();
 loadVersionStamp();
 el.tourDismiss?.addEventListener("click", dismissOnboardingTour);
 el.showTourAgain?.addEventListener("click", showOnboardingTour);
-el.onboardingTour?.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") dismissOnboardingTour();
+el.onboardingTour?.addEventListener("click", (event) => {
+  if (event.target === el.onboardingTour) dismissOnboardingTour();
+});
+// Focus trap lives on document so Escape/Tab still work after focus
+// somehow leaves the card; focus is restored on dismiss.
+document.addEventListener("keydown", (event) => {
+  if (!el.onboardingTour || el.onboardingTour.hidden) return;
+  if (event.key === "Escape") { event.preventDefault(); dismissOnboardingTour(); return; }
+  if (event.key !== "Tab") return;
+  const focusables = tourFocusables();
+  if (!focusables.length) return;
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (event.shiftKey && (document.activeElement === first || !el.onboardingTour.contains(document.activeElement))) {
+    event.preventDefault(); last.focus();
+  } else if (!event.shiftKey && (document.activeElement === last || !el.onboardingTour.contains(document.activeElement))) {
+    event.preventDefault(); first.focus();
+  }
 });
 
 function setStartBusy(busy) {
@@ -2812,7 +3084,35 @@ function setStartBusy(busy) {
   el.startSession.textContent = busy ? "Starting…" : "Start";
 }
 
+function stopTypedTimer() {
+  if (state.typedTimerId) clearInterval(state.typedTimerId);
+  state.typedTimerId = null;
+}
+function startTypedTimer() {
+  stopTypedTimer();
+  state.typedTimerId = setInterval(() => {
+    if (!state.typedOnly) { stopTypedTimer(); return; }
+    state.remaining -= 1;
+    if (el.timer) el.timer.textContent = formatTime(Math.max(state.remaining, 0));
+    if (state.storyRound) updateStoryLive();
+    if (state.presRound) updatePresLive();
+    if (state.drill) updateDrillLive(el.typedTranscript?.value || "");
+    if (state.remaining <= 0) {
+      stopTypedTimer();
+      const typed = el.typedTranscript?.value.trim() || "";
+      if (typed) {
+        if (el.transcript) el.transcript.value = typed;
+        evaluateCurrentSpeech();
+      } else {
+        if (el.recordingState) el.recordingState.textContent = "Time up";
+        if (el.typedAnswerError) el.typedAnswerError.textContent = "Time is up — type your answer and press Evaluate, or go back to setup.";
+        el.typedTranscript?.focus();
+      }
+    }
+  }, 1000);
+}
 function clearTypedMode() {
+  stopTypedTimer();
   state.typedOnly = false;
   document.body.classList.remove("typed-mode");
   if (el.typedAnswer) el.typedAnswer.hidden = true;
@@ -2894,8 +3194,10 @@ async function beginSession() {
   }
 
   el.setup.classList.add("is-leaving");
+  const generation = state.flowGeneration;
   const finish = () => {
     el.setup.removeEventListener("animationend", finish);
+    if (generation !== state.flowGeneration) { el.setup.classList.remove("is-leaving"); return; }
     go();
   };
   el.setup.addEventListener("animationend", finish);
@@ -2945,18 +3247,25 @@ function beginTypedSession() {
   }
   if (el.typedAnswer) el.typedAnswer.hidden = false;
   showPage("speaking");
+  startTypedTimer();
   // A drill keeps its live panel while typing, too: the filler count and
   // structure steps are read from the typed text as it is written. The
   // pace meter is replaced by a typed note (see updateDrillLive).
   showStoryLive();
   showPresLive();
   showPresLive();
-  if (state.drill) {
-    showDrillLive();
-    if (el.typedTranscript) {
-      el.typedTranscript.oninput = () => updateDrillLive(el.typedTranscript.value);
-      updateDrillLive(el.typedTranscript.value);
-    }
+  if (state.drill) showDrillLive();
+  if (el.typedTranscript) {
+    el.typedTranscript.oninput = () => {
+      if (state.drill) updateDrillLive(el.typedTranscript.value);
+      if (state.storyRound) {
+        // Chips auto-check from typed text too (transcriptTarget is the
+        // hidden mic transcript, so mirror typed text into it first).
+        if (el.transcript) el.transcript.value = el.typedTranscript.value;
+        updateStoryLive();
+      }
+    };
+    if (state.drill) updateDrillLive(el.typedTranscript.value);
   }
   if (el.typedTranscript) el.typedTranscript.focus();
 }
@@ -2970,9 +3279,21 @@ function exitTypedMode() {
 // Web Audio API Sound Effects
 // ==========================================
 let sfxAudioCtx = null;
+let sfxIdleTimer = 0;
 
-function getSfxContext() {
+function scheduleSfxIdleSuspend(holdMs) {
+  window.clearTimeout(sfxIdleTimer);
+  sfxIdleTimer = window.setTimeout(() => {
+    // Release the audio session when UI sounds are done so the phone does
+    // not keep treating SpeakUp as the active media app.
+    if (sfxAudioCtx?.state === "running") sfxAudioCtx.suspend().catch(() => {});
+    clearMediaSession();
+  }, holdMs);
+}
+
+function getSfxContext(holdMs = 1800) {
   try {
+    setAudioSessionType("ambient");
     if (!sfxAudioCtx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
@@ -2982,6 +3303,7 @@ function getSfxContext() {
     if (sfxAudioCtx && sfxAudioCtx.state === "suspended") {
       sfxAudioCtx.resume().catch(() => {});
     }
+    if (sfxAudioCtx) scheduleSfxIdleSuspend(holdMs);
     return sfxAudioCtx;
   } catch {
     return null;
@@ -3008,7 +3330,7 @@ function getTumblerSoftClipCurve() {
 }
 
 function playTumblerRollSound(durationMs = 4000) {
-  const ctx = getSfxContext();
+  const ctx = getSfxContext(durationMs + 600);
   if (!ctx) return;
 
   try {
@@ -3252,45 +3574,68 @@ function playModeShiftPop(landing = false) {
   } catch {}
 }
 
-// 4. Keep the original digital button sample, played from the click gesture.
+// 4. Button click: original digital sample decoded into a Web Audio buffer.
+// Never an <audio> element — media elements claim audio focus and duck other
+// apps (Spotify); an ambient Web Audio buffer mixes instead.
 let lastClickSoundTime = 0;
-const buttonClickPlayers = [];
-let nextButtonClickPlayer = 0;
 const BUTTON_CLICK_SRC = "./ksjsbwuil-digital-click-3-513897.mp3";
+let buttonClickBuffer = null;
+let buttonClickBufferLoading = null;
 
-function prepareButtonClickPlayers() {
-  if (buttonClickPlayers.length) return;
-  try {
-    for (let index = 0; index < 4; index += 1) {
-      const player = new Audio(BUTTON_CLICK_SRC);
-      player.preload = "auto";
-      player.volume = 0.75;
-      buttonClickPlayers.push(player);
-    }
-    buttonClickPlayers[0].load();
-  } catch {}
+function loadButtonClickBuffer(ctx) {
+  if (buttonClickBuffer || buttonClickBufferLoading) return;
+  buttonClickBufferLoading = fetch(BUTTON_CLICK_SRC)
+    .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error("click sample"))))
+    .then((bytes) => ctx.decodeAudioData(bytes))
+    .then((buffer) => { buttonClickBuffer = buffer; })
+    .catch(() => { /* Synthetic fallback below still plays. */ })
+    .finally(() => { buttonClickBufferLoading = null; });
 }
 
 function playButtonClickSound() {
   const now = performance.now();
   if (now - lastClickSoundTime < 30) return;
   lastClickSoundTime = now;
-  prepareButtonClickPlayers();
-  const player = buttonClickPlayers[nextButtonClickPlayer % buttonClickPlayers.length];
-  nextButtonClickPlayer += 1;
-  if (!player) return;
+  const ctx = getSfxContext(900);
+  if (!ctx) return;
+  loadButtonClickBuffer(ctx);
   try {
-    if (!player.paused) player.pause();
-    try { player.currentTime = 0; } catch {}
-    player.play()?.catch(() => {});
+    const gain = ctx.createGain();
+    gain.connect(ctx.destination);
+    if (buttonClickBuffer) {
+      const source = ctx.createBufferSource();
+      source.buffer = buttonClickBuffer;
+      gain.gain.setValueAtTime(0.32, ctx.currentTime);
+      source.connect(gain);
+      source.start();
+      return;
+    }
+    // First click before the sample decodes: short quiet synthetic tick.
+    const osc = ctx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(1560, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(820, ctx.currentTime + 0.04);
+    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.045);
+    osc.connect(gain);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.05);
   } catch {}
 }
 
 // ==========================================
 // Tumbler & Prep Flow
 // ==========================================
+function clearTumblerTimers() {
+  (state.tumblerTimers || []).forEach((id) => clearTimeout(id));
+  state.tumblerTimers = [];
+}
 function runTumbler() {
   backgroundMusic.pauseFor("tumbler");
+  clearTumblerTimers();
+  const generation = state.flowGeneration;
+  const stillCurrent = () => generation === state.flowGeneration
+    && document.querySelector("#tumbler.active");
   if (state.tumblerFrame) cancelAnimationFrame(state.tumblerFrame);
   const challenge = state.challenge;
   const pack = challenge.packId ? window.SpeakUpPacks?.getPack(challenge.packId) : null;
@@ -3332,7 +3677,7 @@ function runTumbler() {
     const winItem = document.getElementById(`reelItem${winIdx}`);
     if (winItem) winItem.classList.add("win");
     el.tumblerHint.textContent = "Your topic";
-    window.setTimeout(startPrepare, 600);
+    state.tumblerTimers.push(window.setTimeout(() => { if (stillCurrent()) startPrepare(); }, 600));
     return;
   }
 
@@ -3340,15 +3685,16 @@ function runTumbler() {
   el.tumblerTrack.style.transition = "transform 4s cubic-bezier(.12, .72, .14, 1)";
   el.tumblerTrack.style.transform = `translateY(${target}px)`;
 
-  window.setTimeout(() => {
+  state.tumblerTimers.push(window.setTimeout(() => {
+    if (!stillCurrent()) return;
     const winItem = document.getElementById(`reelItem${winIdx}`);
     if (winItem) winItem.classList.add("win");
     el.tumblerHint.textContent = "Your topic";
-  }, 3900);
+  }, 3900));
 
-  window.setTimeout(() => {
-    startPrepare();
-  }, 5000);
+  state.tumblerTimers.push(window.setTimeout(() => {
+    if (stillCurrent()) startPrepare();
+  }, 5000));
 }
 
 function startPrepare() {
@@ -3357,7 +3703,7 @@ function startPrepare() {
   setTopicDisplays(state.challenge.text);
   const isStory = state.challenge?.mode === "story";
   if (el.storyBeats) el.storyBeats.hidden = !isStory;
-  if (el.prepSkip) el.prepSkip.hidden = !isStory;
+  if (el.prepSkip) el.prepSkip.hidden = false;
   if (el.prepDrillGoal) {
     if (state.drill) {
       el.prepDrillGoal.textContent = `Drill goal: ${state.drill.goal}`;
@@ -3383,7 +3729,12 @@ function startPrepare() {
   playCountdownTick(false);
 
   clearInterval(state.prepId);
+  const generation = state.flowGeneration;
   state.prepId = setInterval(() => {
+    if (generation !== state.flowGeneration || !document.querySelector("#prepare.active")) {
+      clearInterval(state.prepId);
+      return;
+    }
     remaining -= 1;
     el.prepCount.textContent = String(Math.max(remaining, 0));
     if (remaining <= 3) {
@@ -3547,7 +3898,7 @@ function startWaveform(stream) {
   state.audioContext = audioContext;
   state.analyser = analyser;
   state.waveformBars = [...waveform.querySelectorAll("span")];
-  state.waveformLevels = state.waveformBars.map(() => 0.35);
+  state.waveformLevels = state.waveformBars.map(() => 0.5);
 
   const frequencyData = new Uint8Array(analyser.frequencyBinCount);
 
@@ -3566,9 +3917,12 @@ function startWaveform(stream) {
       for (let bin = start; bin < end; bin += 1) sum += frequencyData[bin];
       levelTotal += sum;
       const average = sum / (end - start);
-      const normalized = Math.min(1, Math.pow(average / 180, 0.85));
-      const target = 0.3 + normalized * 3.5;
-      state.waveformLevels[index] += (target - state.waveformLevels[index]) * 0.45;
+      // Normal speech sat far below the old /180 knee, so bars barely
+      // moved ("decorative tiny squares"). Amplify normal levels and
+      // keep a visible idle floor while live.
+      const normalized = Math.min(1, Math.pow(average / 85, 0.7));
+      const target = 0.5 + normalized * 2.7;
+      state.waveformLevels[index] += (target - state.waveformLevels[index]) * 0.55;
       state.waveformBars[index].style.transform = `scaleY(${state.waveformLevels[index].toFixed(3)})`;
     }
 
@@ -3630,7 +3984,7 @@ function stopWaveform() {
       ? [...el.waveform.querySelectorAll("span")]
       : [];
   bars.forEach((bar) => {
-    bar.style.transform = "scaleY(0.35)";
+    bar.style.transform = "scaleY(0.5)";
   });
   state.waveformBars = [];
   state.waveformLevels = [];
@@ -3797,8 +4151,40 @@ function showProcessing(title, headline) {
   if (el.cancelProcessing) el.cancelProcessing.hidden = false;
 }
 
+// Visible recovery after transcription/processing failure, routed back
+// to the screen the round came from (story/drill/presentation/practice)
+// with its typed fallback shown — never a hidden-panel error or a dump
+// on Practice setup with the recovery below the fold.
+function showRoundRecovery(message) {
+  const mode = state.challenge?.mode;
+  if (mode === "story") {
+    state.storyChallenge = state.challenge;
+    showPage("storytelling");
+    if (el.storySetupStatus) el.storySetupStatus.textContent = `${message} Your recording could not be transcribed — type your story instead below, or press Start story to retry.`;
+    if (el.storyStartWithoutMic) { el.storyStartWithoutMic.hidden = false; el.storyStartWithoutMic.focus(); }
+    return;
+  }
+  if (mode === "presentation") {
+    state.presChallenge = state.challenge;
+    showPage("presentation");
+    if (el.presSetupStatus) el.presSetupStatus.textContent = `${message} Type instead below, or press Start presenting to retry.`;
+    if (el.presStartWithoutMic) { el.presStartWithoutMic.hidden = false; el.presStartWithoutMic.focus(); }
+    return;
+  }
+  if (state.drill) {
+    showPage("drills");
+    if (el.drillsMicFallbackText) el.drillsMicFallbackText.textContent = `${message} You can complete this drill by typing your answer instead.`;
+    if (el.drillsMicFallback) el.drillsMicFallback.hidden = false;
+    el.drillsTypeInstead?.focus();
+    return;
+  }
+  showPage("practice");
+  showMicFallback(`${message} You can type your answer instead below.`);
+  el.startWithoutMic?.focus();
+}
+
 // Cancel on the Processing screen: abort whatever is in flight and land
-// back on Setup with the typed-answer fallback offered, never stranded.
+// back where the round started with the typed fallback offered.
 function cancelProcessing() {
   state.processingCancelled = true;
   state.processingController?.abort();
@@ -3806,20 +4192,15 @@ function cancelProcessing() {
   stopTranscribeProgress(false);
   if (el.recordingState) el.recordingState.textContent = "Ready";
   if (el.evaluate) el.evaluate.disabled = false;
-  showPage("setup");
-  showMicFallback("Cancelled — nothing was scored. Start again when you're ready, or type your answer instead.");
+  showRoundRecovery("Cancelled — nothing was scored.");
 }
 
-// Transcription failed with no usable transcript: back to Setup with a
-// visible error and the typed fallback, instead of the Processing screen.
 function failTranscription(message) {
   stopTranscribeProgress(false);
   if (el.recordingState) el.recordingState.textContent = "Ready";
   if (el.scoreSummary) el.scoreSummary.textContent = message;
-  showPage("setup");
-  showMicFallback(`${message} You can type your answer instead below.`);
+  showRoundRecovery(message);
 }
-
 async function transcribeRecordedAudio(autoEvaluate) {
   if (!state.audioBlob || state.audioBlob.size === 0) {
     if (autoEvaluate && sanitizeTranscript(el.transcript.value)) {
@@ -3919,6 +4300,7 @@ function startTranscribeProgress() {
   el.transcribeProgressLabel.textContent = labels[0];
   el.transcribeMeterFill.style.width = `${progress}%`;
   el.transcribeMeter.setAttribute("aria-valuenow", String(progress));
+  el.transcribeMeter.setAttribute("aria-valuetext", `${Math.round(progress)} percent`);
   if (el.evaluate) el.evaluate.disabled = true;
 
   state.transcribeProgressId = setInterval(() => {
@@ -3927,6 +4309,7 @@ function startTranscribeProgress() {
     if (progress > 92) progress = 92;
     el.transcribeMeterFill.style.width = `${progress}%`;
     el.transcribeMeter.setAttribute("aria-valuenow", String(Math.round(progress)));
+    el.transcribeMeter.setAttribute("aria-valuetext", `${Math.round(progress)} percent`);
 
     if (progress < 30) el.transcribeProgressLabel.textContent = labels[0];
     else if (progress < 55) el.transcribeProgressLabel.textContent = labels[1];
@@ -3945,17 +4328,20 @@ function stopTranscribeProgress(complete) {
   if (complete) {
     el.transcribeMeterFill.style.width = "100%";
     el.transcribeMeter.setAttribute("aria-valuenow", "100");
+    el.transcribeMeter.setAttribute("aria-valuetext", "100 percent");
     el.transcribeProgressLabel.textContent = "Done";
     window.setTimeout(() => {
       el.transcribeProgress.setAttribute("aria-busy", "false");
       el.transcribeMeterFill.style.width = "0%";
       el.transcribeMeter.setAttribute("aria-valuenow", "0");
+    el.transcribeMeter.setAttribute("aria-valuetext", "0 percent");
       if (el.evaluate) el.evaluate.disabled = false;
     }, 320);
   } else {
     el.transcribeProgress.setAttribute("aria-busy", "false");
     el.transcribeMeterFill.style.width = "0%";
     el.transcribeMeter.setAttribute("aria-valuenow", "0");
+    el.transcribeMeter.setAttribute("aria-valuetext", "0 percent");
     if (el.evaluate) el.evaluate.disabled = false;
   }
 }
@@ -4462,8 +4848,9 @@ function rubricItemsHtml(scores, itemClass = "rubric-item", meterClass = "meter"
     .filter(([key, value]) => SCORE_LABELS[key] && Number.isFinite(Number(value)))
     .map(([key, value]) => {
       const score = Math.max(0, Math.min(10, Number(value)));
+      const band = score >= 7.5 ? "score-high" : score >= 5 ? "score-mid" : "score-low";
       return `
-    <div class="${itemClass}">
+    <div class="${itemClass} ${band}">
       <span>${escapeHtml(labelFor(key))}</span>
       <strong>${score.toFixed(1)}</strong>
       <div class="${meterClass}" aria-hidden="true"><div style="width: ${score * 10}%"></div></div>
@@ -4659,6 +5046,7 @@ function hasUsableResultSpeech(result) {
 }
 
 function saveAttempt(result) {
+  advancePackCursor(result?.challenge);
   state.history.unshift(result);
   state.history = state.history.slice(0, 25);
   recordPracticeSession(result);
@@ -4686,22 +5074,47 @@ function saveAttempt(result) {
 // crafted payload must be repaired or dropped item-by-item, never crash
 // rendering. Corrupt JSON is backed up raw before resetting.
 
+// Visible storage notice (corrupt data cleaned, quota full): a banner the
+// user can actually see on whatever page they are on, not just a console
+// warning or a status line buried on the profile page.
+function showStorageNotice(message) {
+  try {
+    let banner = document.querySelector("#storageNotice");
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "storageNotice";
+      banner.className = "storage-notice";
+      banner.setAttribute("role", "alert");
+      banner.innerHTML = `<span class="storage-notice-text"></span><button type="button" class="storage-notice-dismiss" aria-label="Dismiss storage notice">✕</button>`;
+      banner.querySelector(".storage-notice-dismiss").addEventListener("click", () => { banner.hidden = true; });
+      document.body.appendChild(banner);
+    }
+    banner.querySelector(".storage-notice-text").textContent = message;
+    banner.hidden = false;
+  } catch { /* DOM not ready; console warning still stands. */ }
+}
+
 function backupCorruptStorage(key, backupKey, raw) {
   try {
     if (raw != null && localStorage.getItem(backupKey) !== raw) {
       localStorage.setItem(backupKey, raw);
     }
+    // Clean the corrupt value out so it is not re-read (and re-failed)
+    // on every load; the raw copy stays in the backup key.
+    localStorage.removeItem(key);
   } catch { /* Backup is best-effort; the reset below still proceeds. */ }
   console.warn(`SpeakUp: stored value for ${key} was unreadable and has been backed up to ${backupKey} before resetting.`);
+  showStorageNotice("Some saved SpeakUp data on this device was unreadable, so it was backed up and cleaned. Your other data is untouched.");
 }
 
 function notifyStorageError(error) {
   console.warn("SpeakUp: could not save to local storage.", error);
+  showStorageNotice("Could not save on this device — browser storage may be full. Your latest result is still shown, but may not survive a reload. Export your history, then delete old sessions to free space.");
   try {
     if (el.profileSaveStatus) {
       el.profileSaveStatus.textContent = "Couldn't save on this device — browser storage may be full. Your latest result is still shown, but may not survive a reload.";
     }
-  } catch { /* UI not ready yet (early load); console warning above stands. */ }
+  } catch { /* UI not ready yet (early load); banner above stands. */ }
 }
 
 function persistHistory() {
@@ -4985,7 +5398,14 @@ function loadHistory() {
       backupCorruptStorage(STORAGE_KEY, STORAGE_BACKUP_KEY, raw);
       return [];
     }
-    return normalizeHistory(parsed);
+    const normalized = normalizeHistory(parsed);
+    // Persist the cleaned/capped (25) history back, so dropped or
+    // repaired items do not linger in storage load after load.
+    try {
+      const cleaned = JSON.stringify(normalized);
+      if (cleaned !== raw) localStorage.setItem(STORAGE_KEY, cleaned);
+    } catch { /* Quota: in-memory history still works this session. */ }
+    return normalized;
   } catch {
     if (raw != null) backupCorruptStorage(STORAGE_KEY, STORAGE_BACKUP_KEY, raw);
     return [];
@@ -4997,9 +5417,22 @@ function loadProfile() {
   try {
     raw = localStorage.getItem(PROFILE_STORAGE_KEY);
     const saved = JSON.parse(raw || "null");
-    return saved && typeof saved === "object"
-      ? { ...PROFILE_DEFAULTS, ...saved, mascot: { ...MASCOT_DEFAULTS, ...(saved.mascot || {}) } }
-      : { ...PROFILE_DEFAULTS, mascot: { ...MASCOT_DEFAULTS } };
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
+      if (raw != null) backupCorruptStorage(PROFILE_STORAGE_KEY, PROFILE_BACKUP_KEY, raw);
+      return { ...PROFILE_DEFAULTS, mascot: { ...MASCOT_DEFAULTS } };
+    }
+    const profile = {
+      ...PROFILE_DEFAULTS,
+      name: typeof saved.name === "string" ? saved.name.trim().slice(0, 32) : "",
+      handle: typeof saved.handle === "string" ? saved.handle.trim().replace(/^@/, "").toLowerCase().slice(0, 20) : "",
+      weeklyGoal: Math.min(7, Math.max(1, Number(saved.weeklyGoal) || 3)),
+      mascot: { ...MASCOT_DEFAULTS, ...(saved.mascot && typeof saved.mascot === "object" ? saved.mascot : {}) }
+    };
+    try {
+      const cleaned = JSON.stringify(profile);
+      if (cleaned !== raw) localStorage.setItem(PROFILE_STORAGE_KEY, cleaned);
+    } catch { /* In-memory profile still works this session. */ }
+    return profile;
   } catch {
     if (raw != null) backupCorruptStorage(PROFILE_STORAGE_KEY, PROFILE_BACKUP_KEY, raw);
     return { ...PROFILE_DEFAULTS, mascot: { ...MASCOT_DEFAULTS } };
@@ -5013,7 +5446,8 @@ function saveProfile() {
       if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Saved on this device. Cloud save failed: ${error.message}`;
     });
     return true;
-  } catch {
+  } catch (error) {
+    notifyStorageError(error);
     if (el.profileSaveStatus) el.profileSaveStatus.textContent = "Couldn’t save here. Check this browser’s storage settings.";
     return false;
   }
@@ -5044,17 +5478,30 @@ function isValidDayKey(key) {
 
 function emptyStreakAggregates() {
   return {
-    v: 1, dayKeys: [], dayCounts: {}, totalSessions: 0,
+    v: 2, dayKeys: [], dayCounts: {}, totalSessions: 0,
     totalScoredSessions: 0, totalSeconds: 0, bestStreak: 0, recentSessionIds: []
   };
+}
+
+// One rule everywhere (streak, weekly goal, growth totals): only scored
+// sessions on or before today count. Unscored attempts (no usable speech)
+// and future-dated sessions never complete a goal or extend a streak.
+function isScoredSession(item) {
+  return Number.isFinite(item?.overall) && item.overall > 0;
+}
+function isFutureSession(item) {
+  const date = new Date(item?.date);
+  return Number.isFinite(date.getTime()) && localDayKey(date) > localDayKey(new Date());
+}
+function countsTowardProgress(item) {
+  return isScoredSession(item) && !isFutureSession(item);
 }
 
 function historyDayCounts(history) {
   const counts = {};
   (Array.isArray(history) ? history : []).forEach((item) => {
-    const date = new Date(item?.date);
-    if (!Number.isFinite(date.getTime())) return;
-    const key = localDayKey(date);
+    if (!countsTowardProgress(item)) return;
+    const key = localDayKey(new Date(item.date));
     counts[key] = (counts[key] || 0) + 1;
   });
   return counts;
@@ -5062,16 +5509,17 @@ function historyDayCounts(history) {
 
 function finalizeStreakAggregates(aggregates) {
   const dayCounts = {};
+  const todayKey = localDayKey(new Date());
   Object.entries(aggregates.dayCounts || {}).forEach(([key, count]) => {
-    if (isValidDayKey(key)) dayCounts[key] = Math.max(1, Math.min(10000, Math.round(Number(count) || 1)));
+    if (isValidDayKey(key) && key <= todayKey) dayCounts[key] = Math.max(1, Math.min(10000, Math.round(Number(count) || 1)));
   });
   (aggregates.dayKeys || []).forEach((key) => {
-    if (isValidDayKey(key) && !dayCounts[key]) dayCounts[key] = 1;
+    if (isValidDayKey(key) && key <= todayKey && !dayCounts[key]) dayCounts[key] = 1;
   });
   const dayKeys = Object.keys(dayCounts).sort();
   const computedBest = streakStats(dayKeys).best;
   return {
-    v: 1,
+    v: 2,
     dayKeys,
     dayCounts,
     totalSessions: Math.max(0, Math.round(Number(aggregates.totalSessions) || 0)),
@@ -5085,10 +5533,10 @@ function finalizeStreakAggregates(aggregates) {
 
 function seedStreakAggregates(history) {
   const items = Array.isArray(history) ? history : [];
-  const scored = items.filter((item) => Number.isFinite(item.overall) && item.overall > 0);
+  const scored = items.filter(countsTowardProgress);
   return finalizeStreakAggregates({
     dayCounts: historyDayCounts(items),
-    totalSessions: items.length,
+    totalSessions: scored.length,
     totalScoredSessions: scored.length,
     totalSeconds: scored.reduce((sum, item) => sum + (Number(item.metrics?.duration) || 0), 0),
     recentSessionIds: items.map((item) => String(item.id || "")).filter(Boolean)
@@ -5108,11 +5556,10 @@ function mergeHistoryIntoAggregates(aggregates, history) {
     const id = String(item?.id || "");
     if (!id || next.recentSessionIds.includes(id)) return;
     next.recentSessionIds.push(id);
+    if (!countsTowardProgress(item)) return;
     next.totalSessions += 1;
-    if (Number.isFinite(item.overall) && item.overall > 0) {
-      next.totalScoredSessions += 1;
-      next.totalSeconds += Number(item.metrics?.duration) || 0;
-    }
+    next.totalScoredSessions += 1;
+    next.totalSeconds += Number(item.metrics?.duration) || 0;
   });
   return finalizeStreakAggregates(next);
 }
@@ -5168,7 +5615,24 @@ function loadStreakAggregates(history) {
       persistStreakAggregates();
       return seeded;
     }
-    const merged = mergeHistoryIntoAggregates(finalizeStreakAggregates(parsed), history);
+    let base = parsed;
+    if (Number(parsed.v) < 2) {
+      // v1 counted unscored/future sessions toward streaks. Subtract the
+      // ones still visible in history; older aggregate days stay intact.
+      const dayCounts = { ...(parsed.dayCounts || {}) };
+      let totalSessions = Math.round(Number(parsed.totalSessions) || 0);
+      (Array.isArray(history) ? history : []).forEach((item) => {
+        if (countsTowardProgress(item)) return;
+        const date = new Date(item?.date);
+        if (!Number.isFinite(date.getTime())) return;
+        const key = localDayKey(date);
+        if (dayCounts[key] > 1) dayCounts[key] -= 1;
+        else delete dayCounts[key];
+        totalSessions = Math.max(0, totalSessions - 1);
+      });
+      base = { ...parsed, dayCounts, totalSessions };
+    }
+    const merged = mergeHistoryIntoAggregates(finalizeStreakAggregates(base), history);
     state.streakAggregates = merged;
     persistStreakAggregates();
     return merged;
@@ -5197,7 +5661,8 @@ function attemptDayKeys() {
 }
 
 function streakStats(dayKeys, storedBest = 0) {
-  const uniqueDays = [...new Set(dayKeys)].sort();
+  const todayKey = localDayKey(new Date());
+  const uniqueDays = [...new Set(dayKeys)].filter((day) => day <= todayKey).sort();
   const days = new Set(uniqueDays);
   const today = localDayKey(new Date());
   const start = days.has(today) ? today : days.has(shiftDayKey(today, -1)) ? shiftDayKey(today, -1) : null;
@@ -5256,6 +5721,7 @@ function renderProfile() {
   if (el.weeklyGoalProgress) {
     el.weeklyGoalProgress.setAttribute("aria-valuemax", String(goal));
     el.weeklyGoalProgress.setAttribute("aria-valuenow", String(Math.min(goal, weekCount)));
+    el.weeklyGoalProgress.setAttribute("aria-valuetext", `${weekCount} of ${goal} sessions this week`);
   }
   if (el.weeklyGoalFill) el.weeklyGoalFill.style.width = `${progress}%`;
   if (el.weeklyGoalMessage) {
@@ -5269,7 +5735,8 @@ function renderProfile() {
       const count = dayKeys.filter((key) => key === day).length;
       const date = new Date(`${day}T12:00:00`);
       const label = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
-      return `<span class="goal-day${count ? " is-active" : ""}${day === today ? " is-today" : ""}" title="${label}: ${count} session${count === 1 ? "" : "s"}"><small>${["M", "T", "W", "T", "F", "S", "S"][index]}</small><i>${count ? "✓" : ""}</i></span>`;
+      const dayName = new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(date);
+      return `<span class="goal-day${count ? " is-active" : ""}${day === today ? " is-today" : ""}" role="img" aria-label="${dayName}${day === today ? " (today)" : ""}: ${count} session${count === 1 ? "" : "s"}" title="${label}: ${count} session${count === 1 ? "" : "s"}"><small aria-hidden="true">${["M", "T", "W", "T", "F", "S", "S"][index]}</small><i aria-hidden="true">${count ? "✓" : ""}</i></span>`;
     }).join("");
   }
   if (el.currentStreak) el.currentStreak.textContent = String(streak.current);
@@ -5319,7 +5786,10 @@ function renderStreakNudge(streak, dayKeys) {
       ? "One session today keeps your streak alive — miss today and it resets to zero."
       : `One session today keeps your ${streak.current}-day streak alive — miss today and it resets to zero.`;
   }
-  if (el.streakNudgeProgress) el.streakNudgeProgress.setAttribute("aria-valuenow", String(Math.min(1, todayCount)));
+  if (el.streakNudgeProgress) {
+    el.streakNudgeProgress.setAttribute("aria-valuenow", String(Math.min(1, todayCount)));
+    el.streakNudgeProgress.setAttribute("aria-valuetext", `${todayCount} of 1 session today`);
+  }
   if (el.streakNudgeFill) el.streakNudgeFill.style.width = `${Math.min(100, todayCount * 100)}%`;
   if (el.streakNudgeToday) el.streakNudgeToday.textContent = `${todayCount} of 1 session today`;
   nudge.hidden = false;
@@ -5328,7 +5798,7 @@ function renderStreakNudge(streak, dayKeys) {
 function renderProgress() {
   renderTrends();
   renderProfile();
-  const attempts = state.history.filter((item) => Number.isFinite(item.overall) && item.overall > 0);
+  const attempts = state.history.filter(countsTowardProgress);
   const aggregates = state.streakAggregates || emptyStreakAggregates();
   if (!attempts.length) {
     if (el.totalSpeeches) el.totalSpeeches.textContent = String(aggregates.totalScoredSessions || 0);
@@ -5356,7 +5826,7 @@ function renderTrends() {
   const container = el.trends;
   if (!container) return;
 
-  const attempts = state.history.filter((item) => Number.isFinite(item.overall) && item.overall > 0).reverse();
+  const attempts = state.history.filter(countsTowardProgress).reverse();
   if (!attempts.length) {
     container.innerHTML = `
       <div class="growth-empty">
@@ -5540,15 +6010,26 @@ function buildTrendSvg(values, opts, title, width, height, sessions = []) {
   // Poster ghost numeral: huge and faint behind the line. It rests on the
   // latest value and follows whichever session the user scrubs to, so the
   // big number is live data, not decoration.
-  const ghost = `<text class="chart-ghost" x="${W - pad.r - 4}" y="${baseY - 2}" text-anchor="end" font-size="${ghostFontSize(fmtAxis(values[latestIndex]), plotW, plotH)}">${fmtAxis(values[latestIndex])}</text>`;
+  const ghost = `<text class="chart-ghost" x="${W - pad.r - 4}" y="${baseY - 6}" text-anchor="end" font-size="${ghostFontSize(fmtAxis(values[latestIndex]), plotW, plotH)}">${fmtAxis(values[latestIndex])}</text>`;
   const crosshair = `<line class="chart-crosshair" x1="0" y1="${pad.t}" x2="0" y2="${baseY}" hidden/>`;
-  const showValue = (i) => n <= 12 || i === latestIndex || i === finiteIndexes[0];
+  // Thin value labels by real pixel spacing so neighbouring sessions
+  // never collide on mobile (or merge at the right edge on desktop):
+  // latest always shows, then walk left keeping a minimum gap.
+  const labelGap = compact ? 50 : 68;
+  const shownValues = new Set([latestIndex]);
+  let lastShownX = x(latestIndex);
+  for (let k = finiteIndexes.length - 2; k >= 0; k -= 1) {
+    const i = finiteIndexes[k];
+    if (lastShownX - x(i) >= labelGap) { shownValues.add(i); lastShownX = x(i); }
+  }
   const valueLabels = values.map((v, i) => {
-    if (!Number.isFinite(v) || !showValue(i)) return "";
-    const above = y(v) > pad.t + 12;
-    const ly = above ? y(v) - 14 : y(v) + 26;
-    const lx = Math.min(Math.max(x(i), pad.l + 26), W - pad.r - 22);
-    return `<text class="chart-value${i === latestIndex ? " chart-value-latest" : ""}" data-index="${i}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${fmtAxis(v)}</text>`;
+    if (!Number.isFinite(v) || !shownValues.has(i)) return "";
+    const text = fmtAxis(v);
+    const halfText = Math.max(14, text.length * (compact ? 6 : 8));
+    const above = y(v) > pad.t + 16;
+    const ly = Math.min(baseY - 4, Math.max(pad.t + 12, above ? y(v) - 14 : y(v) + 28));
+    const lx = Math.min(Math.max(x(i), pad.l + halfText), W - pad.r - halfText);
+    return `<text class="chart-value${i === latestIndex ? " chart-value-latest" : ""}" data-index="${i}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${text}</text>`;
   }).join("");
   const dots = values.map((v, i) => Number.isFinite(v)
     ? `<circle class="chart-dot${i === latestIndex ? " chart-dot-latest" : ""}" data-index="${i}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${i === latestIndex ? 8 : 6}"/>` : "").join("");
@@ -5557,14 +6038,20 @@ function buildTrendSvg(values, opts, title, width, height, sessions = []) {
     if (!Number.isFinite(v)) return "";
     const when = sessions[i] && sessions[i].date ? `, ${formatSessionDate(sessions[i].date)}` : "";
     const what = sessions[i] && sessions[i].label ? `, ${sessions[i].label}` : "";
-    return `<circle class="chart-hit" data-index="${i}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${compact ? 17 : 20}" tabindex="0" focusable="true" role="button" aria-label="${escapeHtml(`${title}, session ${i + 1} of ${n}: ${fmtAxis(v)}${opts.unit}${when}${what}`)}"/>`;
+    return `<circle class="chart-hit" data-index="${i}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${compact ? 17 : 20}" tabindex="${i === latestIndex ? "0" : "-1"}" focusable="true" role="button" aria-label="${escapeHtml(`${title}, session ${i + 1} of ${n}: ${fmtAxis(v)}${opts.unit}${when}${what}. Use left and right arrow keys to inspect other sessions.`)}"/>`;
   }).join("");
+  const shownSessions = new Set([n - 1]);
+  let lastSessionX = x(n - 1);
+  for (let i = n - 2; i >= 0; i -= 1) {
+    if (lastSessionX - x(i) >= 36) { shownSessions.add(i); lastSessionX = x(i); }
+  }
   const xLabels = values.map((v, i) => {
-    if (n > 12 && i !== 0 && i !== n - 1 && i !== Math.floor((n - 1) / 2)) return "";
-    return `<text class="chart-session" x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="middle">${String(i + 1).padStart(2, "0")}</text>`;
+    if (!shownSessions.has(i)) return "";
+    const lx = Math.min(Math.max(x(i), pad.l + 12), W - pad.r - 12);
+    return `<text class="chart-session" x="${lx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${String(i + 1).padStart(2, "0")}</text>`;
   }).join("");
 
-  return `<svg class="chart-svg${compact ? " chart-compact" : ""}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-plot-w="${plotW}" data-plot-h="${plotH}" data-pad-l="${pad.l}" data-pad-r="${pad.r}" role="img" aria-label="${title} — ${titleForTrend(values)}. Hover, tap or tab to a point to inspect a session.">
+  return `<svg class="chart-svg${compact ? " chart-compact" : ""}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-plot-w="${plotW}" data-plot-h="${plotH}" data-pad-l="${pad.l}" data-pad-r="${pad.r}" role="img" aria-label="${title} — ${titleForTrend(values)}. Hover, tap, or tab in and use arrow keys to inspect a session.">
     ${gridLines}
     <line class="chart-baseline" x1="${pad.l}" y1="${baseY}" x2="${W - pad.r}" y2="${baseY}"/>
     ${areas}
@@ -5580,10 +6067,12 @@ function buildTrendSvg(values, opts, title, width, height, sessions = []) {
 }
 
 function ghostFontSize(text, plotW, plotH) {
-  // Bebas numerals are narrow; shrink as the value gains characters so
-  // 106 / 3.2 sit inside the block instead of bleeding over the axis.
+  // Bebas numerals are narrow (~0.55em each); cap by both plot height and
+  // a share of plot width so even a single-session ghost (huge plot,
+  // one value) stays fully inside the card instead of clipping.
   const chars = Math.max(String(text).length, 1);
-  return Math.round(Math.min(plotH * 0.86, (plotW * 0.42) / (0.52 * chars) * 1.9, plotW * 0.36 * (chars === 1 ? 1 : 1.55 / chars + 0.45)));
+  const byWidth = (plotW * 0.6) / (0.55 * chars);
+  return Math.max(28, Math.round(Math.min(plotH * 0.82, byWidth)));
 }
 
 function formatSessionDate(iso) {
@@ -5690,9 +6179,20 @@ function wireTrendInteractions(plot, card) {
     if (pinnedIndex == null) reset();
   });
 
-  hits.forEach((hit) => {
+  hits.forEach((hit, hitPos) => {
     const index = Number(hit.dataset.index);
-    hit.addEventListener("focus", () => activate(index));
+    hit.addEventListener("focus", () => {
+      hits.forEach((other) => { other.tabIndex = other === hit ? 0 : -1; });
+      activate(index);
+    });
+    hit.addEventListener("keydown", (event) => {
+      if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const nextPos = event.key === "Home" ? 0
+        : event.key === "End" ? hits.length - 1
+          : Math.min(hits.length - 1, Math.max(0, hitPos + (["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : -1)));
+      hits[nextPos]?.focus();
+    });
     hit.addEventListener("blur", () => { if (pinnedIndex == null) reset(); });
     hit.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -5735,8 +6235,9 @@ function downloadBlob(blob, filename) {
 }
 
 function loadReportLogo() {
-  const theme = document.documentElement.getAttribute("data-theme");
-  const logoSrc = theme === "dark" ? "./speakup-logo.svg" : "./speakup-logo-on-light.svg";
+  // Print is always on white paper: always the on-light logo, never the
+  // dark-theme variant (which printed as a black blob).
+  const logoSrc = "./speakup-logo-on-light.svg";
   if (state.reportLogo && state.reportLogoSource === logoSrc) return Promise.resolve(state.reportLogo);
   return new Promise((resolve) => {
     const img = new Image();
@@ -5786,6 +6287,74 @@ async function printReport(result) {
   catch (error) { cleanup(); throw error; }
 }
 
+// Real PNG export: a canvas-drawn report card (no extra dependency).
+// The old "Download report" button only opened the print dialog.
+function downloadReportPng(result) {
+  const W = 1200, H = 800;
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  const ink = "#141b2b", paper = "#fff8e6", yellow = "#ffe600", red = "#e62e50";
+  ctx.fillStyle = paper; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = yellow; ctx.fillRect(0, 0, W, 150);
+  ctx.strokeStyle = ink; ctx.lineWidth = 8; ctx.strokeRect(4, 4, W - 8, H - 8);
+  ctx.beginPath(); ctx.moveTo(0, 150); ctx.lineTo(W, 150); ctx.stroke();
+  ctx.fillStyle = ink;
+  ctx.font = "900 44px system-ui, sans-serif";
+  ctx.fillText("SpeakUp AI — Speech Report", 48, 72);
+  ctx.font = "700 26px system-ui, sans-serif";
+  const title = String(result.interview?.config?.position || result.challenge?.text || "Speech report");
+  const wrap = (text, x, y, maxWidth, lineHeight, maxLines) => {
+    const words = String(text).split(/\s+/); let line = "", lines = 0;
+    for (const word of words) {
+      const test = line ? `${line} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        ctx.fillText(line, x, y); y += lineHeight; lines += 1; line = word;
+        if (lines >= maxLines) return y;
+      } else line = test;
+    }
+    if (line) { ctx.fillText(line, x, y); y += lineHeight; }
+    return y;
+  };
+  wrap(title, 48, 118, W - 96, 32, 1);
+  const hasScore = Number.isFinite(result.overall) && result.overall > 0;
+  ctx.fillStyle = red; ctx.font = "900 150px system-ui, sans-serif";
+  ctx.fillText(hasScore ? result.overall.toFixed(1) : "—", 48, 360);
+  ctx.fillStyle = ink; ctx.font = "800 34px system-ui, sans-serif";
+  ctx.fillText("/ 10 overall", 48, 410);
+  const m = result.metrics || {};
+  ctx.font = "700 28px system-ui, sans-serif";
+  const metricBits = [
+    Number.isFinite(m.words) ? `${m.words} words` : null,
+    Number.isFinite(m.wpm) && m.wpm != null ? `${m.wpm} WPM` : null,
+    Number.isFinite(m.fillerCount) && m.fillerCount != null ? `${m.fillerCount} fillers` : null
+  ].filter(Boolean).join("  ·  ");
+  if (metricBits) ctx.fillText(metricBits, 48, 470);
+  let y = 210;
+  ctx.font = "800 28px system-ui, sans-serif";
+  Object.entries(result.scores || {})
+    .filter(([key, value]) => SCORE_LABELS[key] && Number.isFinite(Number(value)))
+    .slice(0, 6)
+    .forEach(([key, value]) => {
+      ctx.fillStyle = ink;
+      ctx.fillText(labelFor(key), 560, y);
+      ctx.strokeRect(560, y + 12, 420, 22);
+      ctx.fillStyle = yellow;
+      ctx.fillRect(564, y + 16, Math.max(0, Math.min(10, Number(value))) / 10 * 412, 14);
+      ctx.fillStyle = ink;
+      ctx.fillText(Number(value).toFixed(1), 1000, y + 30);
+      y += 64;
+    });
+  ctx.font = "700 26px system-ui, sans-serif";
+  const strength = (result.strengths || [])[0];
+  if (strength) { ctx.fillText("Strength:", 48, 560); wrap(strength, 48, 600, W - 96, 34, 2); }
+  ctx.font = "600 22px system-ui, sans-serif";
+  ctx.fillText(new Date(result.date || Date.now()).toLocaleDateString(), 48, H - 40);
+  canvas.toBlob((blob) => {
+    if (blob) downloadBlob(blob, `speakup-report-${localDayKey(new Date())}.png`);
+  }, "image/png");
+}
+
 function buildPrintMarkup(result) {
   const hasSpeech = hasUsableResultSpeech(result);
   const strengths = hasSpeech && Array.isArray(result.strengths) ? result.strengths.slice(0, 4) : [];
@@ -5800,9 +6369,7 @@ function buildPrintMarkup(result) {
   const transcript = result.transcript
     ? `<section class="print-section"><h3>Transcript</h3><p class="print-transcript">${escapeHtml(result.transcript)}</p></section>`
     : "";
-  const fallbackLogo = document.documentElement.getAttribute("data-theme") === "dark"
-    ? "./speakup-logo.svg"
-    : "./speakup-logo-on-light.svg";
+  const fallbackLogo = "./speakup-logo-on-light.svg";
   const title = result.interview?.config?.position || result.challenge.text;
   const scoreText = hasSpeech && Number.isFinite(result.overall) && result.overall > 0 ? `${result.overall.toFixed(1)}<small>/10</small>` : "Not scored";
   const durationLabel = result.interview
@@ -6441,6 +7008,8 @@ function stopActivePlayback() {
   const current = activePlayback;
   activePlayback = null;
   try { current.audio.pause(); } catch { /* Already stopped. */ }
+  setAudioSessionType("ambient");
+  clearMediaSession();
   if (current.url) URL.revokeObjectURL(current.url);
   current.audio.remove();
   if (current.button) {
@@ -6454,6 +7023,7 @@ async function togglePlayback(key, button, label) {
   if (activePlayback?.key === key) {
     if (activePlayback.audio.paused) {
       try {
+        setAudioSessionType("playback");
         await activePlayback.audio.play();
         button.textContent = "⏸ Pause";
         button.classList.add("is-playing");
@@ -6462,6 +7032,8 @@ async function togglePlayback(key, button, label) {
       }
     } else {
       activePlayback.audio.pause();
+      setAudioSessionType("ambient");
+      clearMediaSession();
       button.textContent = `▶ ${label}`;
       button.classList.remove("is-playing");
     }
@@ -6480,7 +7052,7 @@ async function togglePlayback(key, button, label) {
   const audio = document.createElement("audio");
   audio.src = url;
   audio.className = "playback-audio";
-  audio.preload = "auto";
+  audio.preload = "metadata";
   button.parentElement?.appendChild(audio);
   activePlayback = { key, audio, button, url, label };
   button.disabled = false;
@@ -6489,6 +7061,8 @@ async function togglePlayback(key, button, label) {
   audio.addEventListener("ended", () => { if (activePlayback?.key === key) stopActivePlayback(); });
   audio.addEventListener("error", () => { if (activePlayback?.key === key) stopActivePlayback(); });
   try {
+    // Explicit recording playback may take focus; stop/pause restores ambient.
+    setAudioSessionType("playback");
     await audio.play();
   } catch {
     stopActivePlayback();
@@ -6641,6 +7215,7 @@ function renderHistory() {
       </div>
       <strong class="history-score">${Number.isFinite(item.overall) && item.overall > 0 ? `${item.overall.toFixed(1)}/10` : "Not scored"}</strong>
       <button class="button ghost history-share" type="button" data-history-id="${escapeHtml(item.id)}">Share</button>
+      <button class="button ghost history-delete" type="button" data-history-id="${escapeHtml(item.id)}" aria-label="Delete this attempt">Delete</button>
     </article>
   `;
   }).join("");
@@ -6656,6 +7231,12 @@ function renderHistory() {
     });
   });
 
+  el.historyList.querySelectorAll(".history-delete").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      deleteHistoryItem(button.getAttribute("data-history-id"));
+    });
+  });
   el.historyList.querySelectorAll(".history-item").forEach((element) => {
     const historyId = element.getAttribute("data-history-id");
     const matched = state.history.find((item) => item.id === historyId);
@@ -6665,7 +7246,12 @@ function renderHistory() {
         showPage("results");
       }
     };
-    element.addEventListener("click", open);
+    element.addEventListener("click", (event) => {
+      // Compare checkbox/label and action buttons must not bubble into
+      // opening the result — that made Compare unreachable by mouse/touch.
+      if (event.target.closest("button, input, label, a")) return;
+      open();
+    });
     element.addEventListener("keydown", (event) => {
       if (event.target.closest("button, input, label")) return;
       if (event.key === "Enter" || event.key === " ") {
@@ -6709,7 +7295,9 @@ function updateCoach(result) {
 
 // History export (CSV / JSON). Reuses state.history as-is — the same merged
 // 25-session set the app keeps — and the existing downloadBlob helper.
-const HISTORY_EXPORT_SCORE_KEYS = ["content", "relevance", "coherence", "vocabulary", "fluency", "structure", "argument", "accuracy", "depth", "reasoning", "clarity"];
+// All rubric keys, incl. story (hook/arc/detail/payoff) and presentation
+// (slideFlow/timing/takeaway) — those scores used to vanish from exports.
+const HISTORY_EXPORT_SCORE_KEYS = [...KNOWN_SCORE_KEYS];
 
 const HISTORY_CSV_COLUMNS = [
   "date", "mode", "type", "prompt", "difficulty", "duration_seconds",
@@ -6743,7 +7331,11 @@ function historyExportSession(session) {
 
 function csvCell(value) {
   if (value == null) return "";
-  const text = String(value);
+  let text = String(value);
+  // Formula injection: a prompt/transcript starting with = + - @ (or tab/CR)
+  // would execute as a spreadsheet formula. Neutralize text cells only;
+  // real numbers (scores) stay numeric.
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -6802,8 +7394,39 @@ function exportHistoryAsJson() {
   setHistoryExportStatus(`Exported ${state.history.length} session${state.history.length === 1 ? "" : "s"} as JSON.`);
 }
 
+async function deleteRecordingsFor(item) {
+  const keys = audioKeysFor(item);
+  keys.forEach((key) => recordingIds.delete(key));
+  if (!keys.length) return;
+  try {
+    const db = await openRecordingsDb();
+    const tx = db.transaction(RECORDINGS_STORE, "readwrite");
+    keys.forEach((key) => tx.objectStore(RECORDINGS_STORE).delete(key));
+    await idbTransactionDone(tx);
+  } catch { /* best effort */ }
+}
+function deleteHistoryItem(id) {
+  const item = state.history.find((entry) => entry.id === id);
+  if (!item) return;
+  if (!window.confirm("Delete this attempt? Its transcript, score and local recording will be removed. This cannot be undone.")) return;
+  state.history = state.history.filter((entry) => entry.id !== id);
+  compareSelection.delete(id);
+  if (state.activeResult?.id === id) state.activeResult = null;
+  deleteRecordingsFor(item);
+  persistHistory();
+  window.SpeakUpFirebase?.syncHistory?.(state.history)?.catch?.(() => {});
+  renderProgress();
+  renderHistory();
+  setHistoryExportStatus("Attempt deleted.");
+}
 function clearHistory() {
+  if (!state.history.length && !loadBuiltResume()) {
+    setHistoryExportStatus("Nothing to delete yet.");
+    return;
+  }
+  if (!window.confirm("Delete all history? This also removes your built resume, saved interview draft, presentation deck and local recordings. This cannot be undone.")) return;
   state.history = [];
+  state.activeResult = null;
   compareSelection.clear();
   clearRecordings();
   state.streakAggregates = emptyStreakAggregates();
@@ -6812,11 +7435,24 @@ function clearHistory() {
     localStorage.removeItem(STORAGE_BACKUP_KEY);
     localStorage.removeItem(STREAK_AGGREGATES_KEY);
     localStorage.removeItem(STREAK_AGGREGATES_BACKUP_KEY);
+    localStorage.removeItem(INTERVIEW_DRAFT_KEY);
+    localStorage.removeItem(BUILT_RESUME_KEY);
+    localStorage.removeItem(PRES_DECK_KEY);
+    localStorage.removeItem(PACK_CURSORS_KEY);
   } catch { /* History is already cleared in memory. */ }
+  state.presDeck = null;
+  renderPresNotes();
+  renderBuiltResumeCard();
+  if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = true;
+  if (el.resumeFile) el.resumeFile.value = "";
+  if (el.resumeFileName) el.resumeFileName.textContent = "Click to upload or drag and drop";
+  if (typeof window.SpeakUpFirebase?.clearInterviewDraft === "function") {
+    window.SpeakUpFirebase.clearInterviewDraft()?.catch(() => {});
+  }
   window.SpeakUpFirebase?.clearHistory().catch((error) => {
     if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Cleared on this device. Cloud history clear failed: ${error.message}`;
   });
-  setHistoryExportStatus("");
+  setHistoryExportStatus("History deleted.");
   renderProgress();
   renderHistory();
 }
@@ -6824,6 +7460,7 @@ function clearHistory() {
 async function focusedPrompt(targetResult = state.history[0]) {
   const latest = targetResult;
   clearDrill();
+  if (state.activePackId) setPack(null);
   if (!latest || !Object.keys(latest.scores || {}).length) {
     setMode("topic");
     setDifficulty("Medium");
@@ -6865,15 +7502,19 @@ function getPreferredTheme() {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-function applyTheme(theme) {
+function applyTheme(theme, { persist = false } = {}) {
   const next = theme === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", next);
-  const siteIcon = document.querySelector("#siteIcon");
-  if (siteIcon) siteIcon.href = next === "dark" ? "./speakup-logo.svg" : "./speakup-logo-on-light.svg";
-  try {
-    localStorage.setItem(THEME_KEY, next);
-  } catch {
-    /* ignore */
+  const logoSrc = next === "dark" ? "./speakup-logo.svg" : "./speakup-logo-on-light.svg";
+  document.querySelectorAll("[data-theme-logo]").forEach((img) => {
+    if (img.getAttribute("src") !== logoSrc && img.getAttribute("href") !== logoSrc) {
+      img.setAttribute(img.tagName.toLowerCase() === "image" ? "href" : "src", logoSrc);
+    }
+  });
+  // Only an explicit toggle persists. Boot/OS-derived theme is NOT
+  // written, so later OS light/dark changes keep being followed.
+  if (persist) {
+    try { localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
   }
 
   const switchTo = next === "dark" ? "light" : "dark";
@@ -6885,6 +7526,11 @@ function applyTheme(theme) {
     if (text) text.textContent = label;
     el.themeToggle.setAttribute("aria-label", aria);
   }
+  const settingsTheme = document.getElementById("settingsThemeToggle");
+  if (settingsTheme) {
+    settingsTheme.textContent = `Theme: ${next} — tap for ${switchTo}`;
+    settingsTheme.setAttribute("aria-label", aria);
+  }
   const roomThemeToggle = document.getElementById("roomThemeToggle");
   if (roomThemeToggle) {
     const text = roomThemeToggle.querySelector(".room-theme-label");
@@ -6895,11 +7541,25 @@ function applyTheme(theme) {
 
 function toggleTheme() {
   const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-  applyTheme(current === "dark" ? "light" : "dark");
+  applyTheme(current === "dark" ? "light" : "dark", { persist: true });
 }
 
+// Follow live OS theme changes until the user makes an explicit choice.
+try {
+  const osTheme = window.matchMedia("(prefers-color-scheme: dark)");
+  const onOsThemeChange = (event) => {
+    let saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
+    if (saved !== "dark" && saved !== "light") applyTheme(event.matches ? "dark" : "light");
+  };
+  if (osTheme.addEventListener) osTheme.addEventListener("change", onOsThemeChange);
+  else if (osTheme.addListener) osTheme.addListener(onOsThemeChange);
+} catch { /* matchMedia unavailable: boot theme stands. */ }
+
 function abortFlow() {
+  state.flowGeneration += 1;
   clearInterval(state.prepId);
+  clearTumblerTimers();
   if (state.tumblerFrame) cancelAnimationFrame(state.tumblerFrame);
   clearDrill();
   if (state.isRecording) stopRecording(false);
@@ -6914,30 +7574,34 @@ function showPage(pageName) {
     document.documentElement.dataset.entryMode = pageName;
     if (pageName === "interview") {
       document.documentElement.dataset.side = "interview";
-      setPack(null);
       setMode("interview");
     } else {
       delete document.documentElement.dataset.side;
       if (pageName === "storytelling") {
-        setPack(null);
         setStoryFormat(state.storyFormat);
         setStoryDuration(state.storyDuration);
       } else if (pageName === "presentation") {
-        setPack(null);
         setPresPath(state.presPath);
         setPresFormat(state.presFormat);
         setPresTarget(state.presTarget);
         setPresBoss(state.presBossLevel);
         loadPresDeck();
-      } else {
-        setPack(null);
-        if (!SETUP_MODES.includes(el.mode.value)) setMode("topic");
+      } else if (state.activePackId) {
+        // Returning to Practice restores the pack's mode (persisted
+        // across navigation/reload instead of being wiped here).
+        setPack(state.activePackId);
+      } else if (!SETUP_MODES.includes(el.mode.value)) {
+        setMode(state.modeBeforePack || "topic");
       }
     }
     updateRoundSetupCopy();
   } else if (pageName === "home") {
     delete document.documentElement.dataset.side;
     delete document.documentElement.dataset.entryMode;
+  } else if (!FLOW_PAGES.has(pageName) && pageName !== "setup") {
+    // Interview serif/navy chrome belongs to interview setup + room only;
+    // it must not leak onto growth/profile/history/results (dark or light).
+    delete document.documentElement.dataset.side;
   }
   const aliases = { practice: "setup", interview: "setup", storytelling: "setup", presentation: "setup", login: "auth", signup: "auth" };
   const requested = aliases[pageName] || pageName;
@@ -6966,6 +7630,8 @@ function showPage(pageName) {
   // Growth charts are drawn at their card's measured size, so redraw once
   // the page is actually on screen (the boot render happens while hidden).
   if (safePage === "progress") requestAnimationFrame(renderTrends);
+  if (safePage === "profile" || safePage === "doodles") ensureCoach();
+  if (safePage === "profile") ensureFirebase().catch(() => {});
 
   // A busy START label ("Starting…") never survives a return to Setup.
   if (safePage === "setup" && el.startSession) el.startSession.textContent = "Start";
@@ -6991,14 +7657,49 @@ function showPage(pageName) {
     history.replaceState(null, "", `#${hashPage}`);
   }
 
-  if (safePage === "home" || safePage === "setup" || safePage === "drills" || safePage === "plan" || safePage === "results" || safePage === "history" || safePage === "compare" || safePage === "progress" || safePage === "profile" || safePage === "doodles" || safePage === "auth") {
-    window.scrollTo(0, 0);
-  }
+  // Every navigation starts at the top — retained scroll left headings
+  // hidden under the sticky topbar on hash navigation. The rAF pass
+  // beats the browser's native anchor jump for #results/#profile etc.
+  window.scrollTo(0, 0);
+  requestAnimationFrame(() => window.scrollTo(0, 0));
 
   // A realtime update that arrived mid-session is applied once it is safe.
   if (!FLOW_PAGES.has(safePage)) applyPendingCloudUpdate();
+
+  // Screen-reader page change: announce the new page and, when navigation
+  // came from a link/menu (or nothing is focused), move focus to its
+  // heading instead of leaving it on a now-hidden control.
+  const announcer = document.querySelector("#pageAnnouncer");
+  const activeSection = document.querySelector(`[data-page="${safePage}"]`);
+  const heading = activeSection?.querySelector("h1, h2");
+  const pageLabel = heading?.textContent?.trim().replace(/\s+/g, " ") || safePage;
+  if (announcer && showPage.lastAnnounced !== safePage) {
+    announcer.textContent = `${pageLabel} page`;
+  }
+  const cameFromNav = !document.activeElement || document.activeElement === document.body
+    || document.activeElement.closest?.("[data-page-link], .menu-panel, .top-nav, [data-page]:not(.active)");
+  if (heading && cameFromNav && !FLOW_PAGES.has(safePage) && safePage !== "auth"
+      && showPage.lastAnnounced !== safePage) {
+    heading.setAttribute("tabindex", "-1");
+    heading.focus({ preventScroll: true });
+  }
+  showPage.lastAnnounced = safePage;
 }
 
+const DEEP_LINK_PAGES = ["home", "practice", "interview", "storytelling", "presentation", "drills", "plan", "progress", "history", "profile", "results", "compare", "doodles"];
+function resolveDeepLink(name) {
+  if (!DEEP_LINK_PAGES.includes(name)) return null;
+  if (name === "compare" && compareSelection.size !== 2) return "history";
+  if (name === "results") {
+    if (!state.activeResult && !state.history[0]) return "home";
+    if (!state.activeResult && state.history[0]) renderResult(state.history[0]);
+  }
+  if (name === "compare") {
+    const selected = state.history.filter((item) => compareSelection.has(item.id));
+    if (selected.length === 2) renderCompare(selected[0], selected[1]);
+  }
+  return name;
+}
 function showPageFromHash() {
   const shared = parseShareHash(location.hash);
   if (shared) {
@@ -7008,18 +7709,7 @@ function showPageFromHash() {
   }
   if (shareViewOpen) exitShareView();
   const name = location.hash.replace("#", "") || "home";
-  if (name === "compare" && compareSelection.size !== 2) {
-    showPage("history");
-    return;
-  }
-  if (name === "results" && !state.activeResult && !state.history[0]) {
-    showPage("home");
-    return;
-  }
-  if (name === "results" && !state.activeResult && state.history[0]) {
-    renderResult(state.history[0]);
-  }
-  showPage(name);
+  showPage(resolveDeepLink(name) || "home");
 }
 
 function bindChoiceGroup(selector, onPick) {
@@ -7045,7 +7735,12 @@ bindChoiceGroup("[data-pack]", (button) => setPack(button.dataset.pack));
 bindChoiceGroup("[data-story-format]", (button) => setStoryFormat(button.dataset.storyFormat));
 bindChoiceGroup("[data-story-duration]", (button) => setStoryDuration(button.dataset.storyDuration));
 el.storyEdgyToggle?.addEventListener("click", () => setStoryEdgy(!state.storyEdgy));
-el.startStory?.addEventListener("click", () => beginStorySession());
+el.startStory?.addEventListener("click", () => {
+  // A pending story (retell after mic denial / transcribe failure) is
+  // resumed as-is — Start must not discard it for a fresh random prompt.
+  if (state.storyChallenge) { beginSession(); return; }
+  beginStorySession();
+});
 el.storyStartWithoutMic?.addEventListener("click", beginTypedSession);
 bindChoiceGroup("[data-pres-path]", (button) => setPresPath(button.dataset.presPath));
 bindChoiceGroup("[data-pres-format]", (button) => setPresFormat(button.dataset.presFormat));
@@ -7054,6 +7749,7 @@ bindChoiceGroup("[data-pres-boss]", (button) => setPresBoss(button.dataset.presB
 el.startPres?.addEventListener("click", () => beginPresSession());
 el.presStartWithoutMic?.addEventListener("click", beginTypedSession);
 el.presFile?.addEventListener("change", () => handlePresFiles(el.presFile.files));
+el.presRemoveDeck?.addEventListener("click", removePresDeck);
 ["dragover", "dragleave", "drop"].forEach((name) => el.presDrop?.addEventListener(name, (event) => {
   event.preventDefault();
   el.presDrop.classList.toggle("drag", name === "dragover");
@@ -7069,13 +7765,20 @@ el.presNotesToggle?.addEventListener("click", () => {
   renderPresSlide();
 });
 document.addEventListener("keydown", (event) => {
+  // Slide keys must never fire while the user is editing text
+  // (typed answer, notes, any input) or using a modifier shortcut.
+  const target = event.target;
+  const editing = target && (target.isContentEditable
+    || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+  if (editing || event.metaKey || event.ctrlKey || event.altKey) return;
   if ((event.code === "ArrowRight" || event.code === "ArrowLeft") && state.presRound
     && document.querySelector("#speaking.active")) {
     presGoSlide(event.code === "ArrowRight" ? 1 : -1);
     return;
   }
   if (event.code === "Space" && state.presRound && state.challenge?.mode === "presentation"
-    && document.querySelector("#speaking.active") && !state.typedOnly) {
+    && document.querySelector("#speaking.active") && !state.typedOnly
+    && target?.tagName !== "BUTTON") {
     event.preventDefault();
     presGoSlide(1);
   }
@@ -7092,9 +7795,13 @@ el.presAgain?.addEventListener("click", () => showPage("presentation"));
 document.querySelector("#charBack")?.addEventListener("click", () => showPage("results"));
 document.querySelector("#charFight")?.addEventListener("click", () => startBossFight());
 document.querySelector("#bossAnswerBtn")?.addEventListener("click", bossAnswer);
-document.querySelector("#bossSubmitBtn")?.addEventListener("click", bossStrike);
+document.querySelector("#bossSubmitBtn")?.addEventListener("click", () => bossStrike(false));
+document.querySelector("#bossTypeBtn")?.addEventListener("click", () => {
+  revealBossTyped("Type your defence below, then Strike.");
+  document.querySelector("#bossTyped")?.focus();
+});
 document.querySelector("#bossFlee")?.addEventListener("click", () => {
-  if (state.bossFight) { clearInterval(state.bossFight.timerId); try { state.bossFight.recognition?.stop(); } catch {} }
+  if (state.bossFight) { clearInterval(state.bossFight.timerId); clearTimeout(state.bossFight.typedTimerId); try { state.bossFight.recognition?.stop(); } catch {} }
   showPage("results");
 });
 document.querySelector("#bossEndBtn")?.addEventListener("click", () => showPage("results"));
@@ -7146,7 +7853,15 @@ el.storyRetell?.addEventListener("click", () => {
     edgy: challenge.story.edgy
   });
 });
-el.storyNew?.addEventListener("click", () => showPage("storytelling"));
+el.storyNew?.addEventListener("click", () => {
+  state.storyChallenge = null;
+  state.storyRound = null;
+  setStoryEdgy(false);
+  if (el.storySetupStatus) el.storySetupStatus.textContent = "";
+  if (el.storyStartWithoutMic) el.storyStartWithoutMic.hidden = true;
+  hideStoryLive();
+  showPage("storytelling");
+});
 el.storyTwistDismiss?.addEventListener("click", () => {
   stopStoryTwistPixel();
   if (el.storyTwistCard) el.storyTwistCard.hidden = true;
@@ -7156,12 +7871,31 @@ el.prepSkip?.addEventListener("click", () => {
   playStartChime();
   beginSpeaking();
 });
+function cancelRound() {
+  const mode = state.challenge?.mode;
+  const wasDrill = Boolean(state.drill);
+  abortFlow();
+  releaseMicrophone();
+  state.storyChallenge = null;
+  state.presChallenge = null;
+  state.storyRound = null;
+  state.presRound = null;
+  hideStoryLive();
+  hidePresLive();
+  backgroundMusic.resumeFrom("tumbler");
+  showPage(wasDrill ? "drills" : mode === "story" ? "storytelling" : mode === "presentation" ? "presentation" : "practice");
+}
+el.prepCancel?.addEventListener("click", cancelRound);
+el.tumblerCancel?.addEventListener("click", cancelRound);
 el.cancelProcessing?.addEventListener("click", cancelProcessing);
 el.typeAnswerInstead?.addEventListener("click", typeInterviewAnswerInstead);
 // Typing (or editing) an interview answer must surface Submit/Skip
 // immediately — including after a mic denial, without recording first.
 el.interviewTranscript?.addEventListener("input", () => {
-  if (state.interview && ["asking_question", "error"].includes(state.interview.status)) renderInterviewRoom();
+  if (state.interview && ["asking_question", "error"].includes(state.interview.status)) {
+    renderInterviewRoom();
+    persistInterviewDraft();
+  }
 });
 el.evaluate.addEventListener("click", evaluateCurrentSpeech);
 el.coachChallenge.addEventListener("click", focusedPrompt);
@@ -7178,7 +7912,7 @@ el.googleSignIn?.addEventListener("click", async () => {
   el.googleSignIn.disabled = true;
   markLoginAttempt();
   try {
-    if (!window.SpeakUpFirebase) throw new Error("Firebase did not load. Check your connection and local Firebase config.");
+    await ensureFirebase();
     await window.SpeakUpFirebase.signIn();
     completeExplicitLogin();
   }
@@ -7206,6 +7940,57 @@ function setGuestAccess(value) {
   } catch { /* Keep guest access for this session only. */ }
 }
 let guestAccessGranted = readGuestAccess();
+// --- Lazy heavy bundles ---------------------------------------------------
+// firebase-auth.bundle.js (1.3MB) and coach.bundle.js (388KB) used to load
+// on every visit. Firebase now loads immediately only when it can change
+// the entry decision (new visitor or a possibly signed-in user); returning
+// guests and share-link viewers skip it until they actually ask to sign in.
+// The coach/doodle bundle loads on first Profile/Doodles visit.
+let firebaseLoadPromise = null;
+function ensureFirebase() {
+  if (window.SpeakUpFirebase) return Promise.resolve(window.SpeakUpFirebase);
+  if (!firebaseLoadPromise) {
+    firebaseLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "./firebase-auth.bundle.js?v=firebase-standalone-20261020";
+      script.onload = () => window.SpeakUpFirebase
+        ? resolve(window.SpeakUpFirebase)
+        : reject(new Error("Sign-in couldn’t load. Check your connection and try again."));
+      script.onerror = () => {
+        firebaseLoadPromise = null;
+        const error = new Error("Sign-in couldn’t load. Check your connection and try again.");
+        window.dispatchEvent(new CustomEvent("speakup:firebase-load-error", { detail: { error } }));
+        reject(error);
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return firebaseLoadPromise;
+}
+let coachLoadPromise = null;
+function ensureCoach() {
+  if (window.SpeakUpCoach) return Promise.resolve(window.SpeakUpCoach);
+  if (!coachLoadPromise) {
+    coachLoadPromise = new Promise((resolve) => {
+      const script = document.createElement("script");
+      script.src = "./coach/coach.bundle.js?v=curated-doodles-20261028";
+      script.onload = () => {
+        try { window.SpeakUpCoach?.setConfig(state.profile.mascot); } catch { /* preview only */ }
+        resolve(window.SpeakUpCoach || null);
+      };
+      script.onerror = () => { coachLoadPromise = null; resolve(null); };
+      document.head.appendChild(script);
+    });
+  }
+  return coachLoadPromise;
+}
+(function maybeLoadFirebaseAtBoot() {
+  if (location.hash.startsWith("#share=")) return;
+  let cloudMarker = false;
+  try { cloudMarker = Boolean(localStorage.getItem("speakup-cloud-user-v1")); } catch { cloudMarker = false; }
+  if (!guestAccessGranted || cloudMarker) ensureFirebase().catch(() => { /* gate/guest handled by load-error listener */ });
+  else setTimeout(() => { if (!initialEntryResolved) enterWebsite("home"); }, 0);
+})();
 let entryIntroStarted = false;
 function markLoginAttempt() { explicitLoginPending = true; backgroundMusic.primeFromGesture(); }
 function cancelLoginAttempt() { explicitLoginPending = false; backgroundMusic.cancelPrimer(); }
@@ -7234,13 +8019,14 @@ function playEntryIntro() {
 }
 function enterWebsite(page = "home") {
   const requested = location.hash.replace(/^#/, "");
-  const landingPage = page === "home" && ["practice", "interview", "storytelling", "presentation", "drills", "plan", "progress", "history"].includes(requested)
-    ? requested : page;
+  // Guest/sign-in entry must land on the deep-linked destination
+  // (#profile/#results/#compare included), not dump the user on Home.
+  const landingPage = page === "home" ? (resolveDeepLink(requested) || page) : page;
   initialEntryResolved = true;
   document.body.classList.remove("auth-check", "auth-gate", "splash-active");
   backgroundMusic.enter();
   showPage(landingPage);
-  // The Home screen now introduces the modes; the tour remains available from Profile.
+  maybeShowOnboardingTour();
 }
 function enterAuthGate() {
   initialEntryResolved = true;
@@ -7286,17 +8072,17 @@ function authErrorMessage(error) {
   const messages = {
     "auth/email-already-in-use": "An account already uses this email. Try logging in instead.",
     "auth/invalid-credential": "That email or password didn’t match. Check them and try again.",
-    "auth/user-not-found": "No account was found with that email. Sign up to get started.",
+    "auth/user-not-found": "That email or password didn’t match. Check them and try again, or sign up.",
     "auth/invalid-email": "That email address doesn’t look valid. Check it and try again.",
     "auth/weak-password": "Choose a stronger password with at least 8 characters.",
-    "auth/operation-not-allowed": "This sign-in method isn’t enabled in Firebase yet."
+    "auth/operation-not-allowed": "This sign-in method isn’t available right now. Continue as a guest or try Google."
   };
   return messages[error.code] || error.message || "We couldn’t complete that request. Try again.";
 }
 el.authForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!el.authFeedback || !el.authEmail || !el.authPassword) return;
-  if (!window.SpeakUpFirebase) { el.authFeedback.textContent = "Firebase didn’t load. Check your connection and local Firebase config."; return; }
+  try { await ensureFirebase(); } catch { el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
   const email = el.authEmail.value.trim();
   const password = el.authPassword.value;
   if (!el.authEmail.checkValidity() || !password || (authMode === "signup" && (!el.authName.value.trim() || password.length < 8))) {
@@ -7323,7 +8109,7 @@ el.authForm?.addEventListener("submit", async (event) => {
   }
 });
 el.authGoogleSignIn?.addEventListener("click", async () => {
-  if (!window.SpeakUpFirebase) { if (el.authFeedback) el.authFeedback.textContent = "Firebase didn’t load. Check your connection and local Firebase config."; return; }
+  try { await ensureFirebase(); } catch { if (el.authFeedback) el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
   el.authGoogleSignIn.disabled = true;
   if (el.authFeedback) el.authFeedback.textContent = "Opening Google sign-in…";
   markLoginAttempt();
@@ -7335,7 +8121,7 @@ el.authGoogleSignIn?.addEventListener("click", async () => {
   finally { el.authGoogleSignIn.disabled = false; }
 });
 el.authForgotPassword?.addEventListener("click", async () => {
-  if (!window.SpeakUpFirebase) { if (el.authFeedback) el.authFeedback.textContent = "Firebase didn’t load. Check your connection and local Firebase config."; return; }
+  try { await ensureFirebase(); } catch { if (el.authFeedback) el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest."; return; }
   const email = el.authEmail?.value.trim();
   if (!email || !el.authEmail.checkValidity()) { if (el.authFeedback) el.authFeedback.textContent = "Enter your email above and we’ll send a reset link."; el.authEmail?.focus(); return; }
   try { await window.SpeakUpFirebase.resetPassword(email); if (el.authFeedback) el.authFeedback.textContent = "Password reset email sent. Check your inbox."; }
@@ -7483,7 +8269,8 @@ window.addEventListener("speakup:auth-state", (event) => {
     setGuestAccess(false);
   }
   if (!initialEntryResolved || document.body.classList.contains("auth-check")) {
-    if (explicitLogin) {
+    if (user) {
+      // Explicit login AND a restored signed-in session both enter.
       const requested = location.hash.replace(/^#/, "");
       const initialPage = ["auth", "login", "signup"].includes(requested) ? "home" : undefined;
       enterWebsite(initialPage || undefined);
@@ -7494,7 +8281,7 @@ window.addEventListener("speakup:auth-state", (event) => {
     }
   } else if (!user && !guestAccessGranted) {
     enterAuthGate();
-  } else if (explicitLogin && document.body.classList.contains("auth-gate")) {
+  } else if (user && document.body.classList.contains("auth-gate")) {
     enterWebsite("home");
   }
   if (explicitLogin) playEntryIntro();
@@ -7565,13 +8352,18 @@ window.addEventListener("speakup:cloud-sync-status", (event) => {
   else if (status === "failed") el.profileSaveStatus.textContent = `Cloud sync failed — will retry automatically. (${pendingCount} change${pendingCount === 1 ? "" : "s"} pending)`;
   else if (status === "synced") el.profileSaveStatus.textContent = "Cloud sync is up to date.";
 });
-window.addEventListener("speakup:firebase-load-error", (event) => {
+window.addEventListener("speakup:firebase-load-error", () => {
   if (shareViewOpen) return;
-  const error = event.detail?.error;
+  // Guests and anyone already inside stay inside: cloud sync is optional,
+  // local practice/history must keep working when Firebase fails to load.
+  if (guestAccessGranted) {
+    if (!initialEntryResolved) enterWebsite("home");
+    return;
+  }
+  if (initialEntryResolved && !document.body.classList.contains("auth-gate")) return;
   enterAuthGate();
   if (el.authFeedback) {
-    const reason = error?.code || error?.message || "Unknown module-loading error";
-    el.authFeedback.textContent = `Firebase initialization failed: ${reason}`;
+    el.authFeedback.textContent = "Sign-in couldn’t load. Check your connection, or continue as a guest — your practice still saves on this device.";
   }
 });
 window.addEventListener("speakup:coach-change", (event) => {
@@ -7582,18 +8374,48 @@ window.addEventListener("speakup:coach-change", (event) => {
 });
 el.profileForm?.addEventListener("submit", (event) => {
   event.preventDefault();
-  state.profile.name = el.profileName.value.trim().slice(0, 32);
-  state.profile.handle = el.profileHandleInput.value.trim().replace(/^@/, "").replace(/[^a-z0-9_]/gi, "").slice(0, 20).toLowerCase();
+  const name = el.profileName.value.trim().replace(/\s+/g, " ").slice(0, 32);
+  const handle = el.profileHandleInput.value.trim().replace(/^@/, "").toLowerCase();
+  const error = document.querySelector("#profileFormError");
+  const fail = (message, field) => {
+    if (error) { error.textContent = message; error.hidden = false; }
+    field?.setAttribute("aria-invalid", "true");
+    field?.focus();
+  };
+  [el.profileName, el.profileHandleInput].forEach((field) => field?.removeAttribute("aria-invalid"));
+  if (error) error.hidden = true;
+  if (!name) return fail("Enter a display name — spaces alone do not count.", el.profileName);
+  if (handle && !/^[a-z0-9_]{3,20}$/.test(handle)) {
+    return fail("Username must be 3–20 letters, numbers or underscores (no spaces or symbols).", el.profileHandleInput);
+  }
+  state.profile.name = name;
+  state.profile.handle = handle;
   state.profile.weeklyGoal = Math.min(7, Math.max(1, Number(el.weeklyGoal.value) || 3));
   const saved = saveProfile();
-  if (saved && el.profileSaveStatus) el.profileSaveStatus.textContent = "Saved on this device. Your next session counts toward your goal.";
+  if (saved && el.profileSaveStatus) el.profileSaveStatus.textContent = "Saved on this device. Your weekly goal is now updated.";
   renderProfile();
 });
+el.weeklyGoal?.addEventListener("change", () => {
+  if (el.profileSaveStatus) el.profileSaveStatus.textContent = "Weekly goal changed — press Save my profile to apply it.";
+});
+document.querySelector("#settingsThemeToggle")?.addEventListener("click", toggleTheme);
+document.querySelector("#settingsMusicToggle")?.addEventListener("click", () => backgroundMusic.toggle());
+document.querySelector("#settingsTrackButton")?.addEventListener("click", () => backgroundMusic.openMenu());
+document.querySelectorAll("[data-settings-link]").forEach((link) => link.addEventListener("click", () => {
+  window.setTimeout(() => {
+    const settings = document.querySelector("#settings");
+    settings?.scrollIntoView({ block: "start" });
+    settings?.querySelector("h2")?.focus({ preventScroll: true });
+  }, 60);
+}));
 el.streakNudgePractice?.addEventListener("click", () => showPage("setup"));
 el.streakNudgeDismiss?.addEventListener("click", dismissStreakNudge);
 el.themeToggle.addEventListener("click", toggleTheme);
 el.exportPdf.addEventListener("click", () => {
   if (state.activeResult) printReport(state.activeResult);
+});
+el.exportPng?.addEventListener("click", () => {
+  if (state.activeResult) downloadReportPng(state.activeResult);
 });
 el.copyShareLink?.addEventListener("click", () => copyShareLinkFor(state.activeResult, el.shareStatus));
 el.copySummary?.addEventListener("click", async () => {
@@ -7606,6 +8428,10 @@ el.copySummary?.addEventListener("click", async () => {
 el.copyReplyText?.addEventListener("click", () => copyPeerReply(false));
 el.copyReplyLink?.addEventListener("click", () => copyPeerReply(true));
 el.openSpeakUp?.addEventListener("click", () => {
+  // Decision: a share link alone grants nothing. Clicking "Practice
+  // yourself" is the recipient explicitly choosing guest access.
+  guestAccessGranted = true;
+  setGuestAccess(true);
   exitShareView();
   history.replaceState(null, "", "#setup");
   showPage("setup");
@@ -7632,7 +8458,7 @@ setTimeout(() => {
     } else {
       enterAuthGate();
       if (!window.SpeakUpFirebase && el.authFeedback) {
-        el.authFeedback.textContent = "Firebase didn’t load. You can continue as a guest or check your connection and local Firebase config.";
+        el.authFeedback.textContent = "Sign-in is taking a while. You can continue as a guest — your practice saves on this device.";
       }
     }
   }
@@ -7648,7 +8474,8 @@ renderDailyPlan();
 // local recording index has loaded and the play buttons can be shown.
 refreshRecordingIndex().then(() => renderHistory());
 try {
-  if (localStorage.getItem(INTERVIEW_DRAFT_KEY)) el.resumeInterviewDraft.hidden = false;
+  const savedDraft = JSON.parse(localStorage.getItem(INTERVIEW_DRAFT_KEY) || "null");
+  if (savedDraft) updateResumeDraftButton(savedDraft);
 } catch { /* ignore unavailable storage */ }
 
 function initSplashScreen() {
@@ -7917,30 +8744,62 @@ function initSplashScreen() {
 })();
 
 // Resume selection feedback for the interview setup screen.
+function resumeDropDefaultText() {
+  return window.matchMedia?.("(pointer: coarse)").matches
+    ? "Tap to upload your resume"
+    : "Click to upload or drag and drop";
+}
+function clearInterviewFormError() {
+  if (el.interviewFormError) { el.interviewFormError.hidden = true; el.interviewFormError.textContent = ""; }
+}
+function showInterviewFormError(message) {
+  if (!el.interviewFormError) return;
+  el.interviewFormError.textContent = message;
+  el.interviewFormError.hidden = false;
+  el.interviewFormError.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+function resetResumeUpload() {
+  if (el.resumeFile) el.resumeFile.value = "";
+  if (el.resumeFileName) el.resumeFileName.textContent = resumeDropDefaultText();
+  if (el.resumeFileMeta) el.resumeFileMeta.textContent = "PDF, DOCX (Max 3 MB)";
+  if (el.removeResumeFile) el.removeResumeFile.hidden = true;
+}
+async function resumeFileLooksValid(file) {
+  try {
+    const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    if (/\.pdf$/i.test(file.name)) return String.fromCharCode(...head) === "%PDF";
+    if (/\.docx$/i.test(file.name)) return head[0] === 0x50 && head[1] === 0x4b;
+  } catch { return false; }
+  return false;
+}
 (function initInterviewResumeUpload() {
   const input = document.getElementById("resumeFile");
   const name = document.getElementById("resumeFileName");
   const drop = document.querySelector(".resume-drop");
   if (!input || !name || !drop) return;
+  name.textContent = resumeDropDefaultText();
 
-  function showFile(file) {
+  async function showFile(file) {
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) {
-      window.alert("Please choose a resume no larger than 3 MB so it can be uploaded reliably.");
-      input.value = "";
+    const reject = (message) => { resetResumeUpload(); showInterviewFormError(message); };
+    if (file.size > 3 * 1024 * 1024) return reject("Please choose a resume no larger than 3 MB so it can be uploaded reliably.");
+    if (!/\.(pdf|docx)$/i.test(file.name)) return reject("Please choose a PDF or DOCX resume.");
+    if (!(await resumeFileLooksValid(file))) return reject(`"${file.name}" doesn't look like a real ${/\.pdf$/i.test(file.name) ? "PDF" : "DOCX"} file. Choose the original resume file and try again.`);
+    if (loadBuiltResume() && !window.confirm("Use this uploaded resume instead of your built resume? The built resume will be cleared.")) {
+      resetResumeUpload();
       return;
     }
-    if (!/\.(pdf|docx)$/i.test(file.name)) {
-      window.alert("Please choose a PDF or DOCX resume.");
-      input.value = "";
-      return;
-    }
-    // An uploaded resume replaces a built one as the active resume.
     clearBuiltResume();
+    clearInterviewFormError();
     name.textContent = file.name;
+    if (el.resumeFileMeta) el.resumeFileMeta.textContent = `${(file.size / 1024).toFixed(0)} KB · ready — tap the box to replace it`;
+    if (el.removeResumeFile) el.removeResumeFile.hidden = false;
   }
 
   input.addEventListener("change", () => showFile(input.files?.[0]));
+  el.removeResumeFile?.addEventListener("click", () => { resetResumeUpload(); clearInterviewFormError(); });
+  el.interviewPosition?.addEventListener("input", clearInterviewFormError);
+  el.interviewTargetCompany?.addEventListener("input", clearInterviewFormError);
   ["dragenter", "dragover"].forEach((type) => drop.addEventListener(type, (event) => {
     event.preventDefault();
     drop.classList.add("is-dragging");
@@ -7955,7 +8814,6 @@ function initSplashScreen() {
     try { input.files = event.dataTransfer.files; } catch (error) { /* name feedback still works */ }
     showFile(file);
   });
-
   el.startInterview?.addEventListener("click", startInterviewSession);
   document.getElementById("startAnswer")?.addEventListener("click", beginInterviewAnswer);
   el.probeChipDismiss?.addEventListener("click", () => { cancelProbeSpeech(); hideProbeChip(); });
@@ -7967,7 +8825,15 @@ function initSplashScreen() {
   document.getElementById("endInterview")?.addEventListener("click", endInterviewWithConfirm);
   document.getElementById("resumeInterviewDraft")?.addEventListener("click", resumeInterviewDraft);
   document.getElementById("roomThemeToggle")?.addEventListener("click", toggleTheme);
-  document.getElementById("returnToInterviewSetup")?.addEventListener("click", () => showPage("setup"));
+  document.getElementById("returnToInterviewSetup")?.addEventListener("click", () => showPage("interview"));
+  document.getElementById("cancelInterviewAnalyzing")?.addEventListener("click", () => {
+    const interview = state.interview;
+    interview?.requestController?.abort();
+    state.interview = null;
+    backgroundMusic.resumeFrom("interview");
+    showPage("interview");
+    showInterviewFormError("Interview setup cancelled. Your resume and picks are still here — start again when ready.");
+  });
   document.getElementById("roomBrand")?.addEventListener("click", (event) => {
     event.preventDefault();
     endInterviewWithConfirm();
@@ -7995,7 +8861,11 @@ function loadBuiltResume() {
     const parsed = JSON.parse(localStorage.getItem(BUILT_RESUME_KEY) || "null");
     if (!parsed || parsed.source !== "built" || typeof parsed.summary !== "string") return null;
     return parsed;
-  } catch { return null; }
+  } catch {
+    try { localStorage.removeItem(BUILT_RESUME_KEY); } catch { /* ignore */ }
+    showStorageNotice("Your saved built resume was unreadable and has been cleaned. You can build it again in Interview setup.");
+    return null;
+  }
 }
 
 function saveBuiltResume(built) {
@@ -8016,6 +8886,10 @@ function readBuilderForm() {
   return {
     source: "built",
     name: (el.builderName?.value || "").trim(),
+    email: (el.builderEmail?.value || "").trim(),
+    phone: (el.builderPhone?.value || "").trim(),
+    location: (el.builderLocation?.value || "").trim(),
+    link: (el.builderLink?.value || "").trim(),
     targetRole: (el.builderTargetRole?.value || "").trim(),
     experience: BUILDER_EXPERIENCE_LABELS[el.builderExperience?.value] ? el.builderExperience.value : "2-5",
     currentRole: (el.builderCurrentRole?.value || "").trim(),
@@ -8032,7 +8906,8 @@ function readBuilderForm() {
 }
 
 function buildResumeSummary(data) {
-  const lines = [data.name, `Target role: ${data.targetRole}`, `Experience: ${BUILDER_EXPERIENCE_LABELS[data.experience] || data.experience}`];
+  const contact = [data.email, data.phone, data.location, data.link].filter(Boolean).join(" | ");
+  const lines = [data.name, ...(contact ? [contact] : []), `Target role: ${data.targetRole}`, `Experience: ${BUILDER_EXPERIENCE_LABELS[data.experience] || data.experience}`];
   if (data.currentRole || data.company) lines.push(`Current role: ${[data.currentRole, data.company].filter(Boolean).join(" at ")}`);
   lines.push(`Skills: ${data.skills.join(", ")}`);
   if (data.projects.length) {
@@ -8047,6 +8922,10 @@ function buildResumeSummary(data) {
 function fillBuilderForm(built) {
   if (!built) return;
   if (el.builderName) el.builderName.value = built.name || "";
+  if (el.builderEmail) el.builderEmail.value = built.email || "";
+  if (el.builderPhone) el.builderPhone.value = built.phone || "";
+  if (el.builderLocation) el.builderLocation.value = built.location || "";
+  if (el.builderLink) el.builderLink.value = built.link || "";
   if (el.builderTargetRole) el.builderTargetRole.value = built.targetRole || "";
   if (el.builderExperience) el.builderExperience.value = built.experience || "2-5";
   if (el.builderCurrentRole) el.builderCurrentRole.value = built.currentRole || "";
@@ -8086,6 +8965,7 @@ function renderBuiltResumeCard() {
 }
 
 function openResumeBuilder() {
+  clearInterviewFormError();
   fillBuilderForm(loadBuiltResume());
   if (el.builderFormError) el.builderFormError.hidden = true;
   if (el.resumeBuilderPanel) el.resumeBuilderPanel.hidden = false;
@@ -8108,12 +8988,13 @@ function useBuiltResume() {
   if (el.builderFormError) el.builderFormError.hidden = true;
   if (!data.name) return fail("Enter your full name.");
   if (!data.targetRole) return fail("Enter the role you’re interviewing for.");
+  if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return fail("That email does not look complete — check it, or leave it blank.");
   if (!data.skills.length) return fail("Add at least one key skill, separated by commas.");
+  if (el.resumeFile?.files?.[0] && !window.confirm("Use this built resume instead of the uploaded file? The upload will be removed.")) return;
   data.summary = buildResumeSummary(data);
   saveBuiltResume(data);
-  // A built resume replaces an uploaded file as the active resume.
-  if (el.resumeFile) el.resumeFile.value = "";
-  if (el.resumeFileName) el.resumeFileName.textContent = "Click to upload or drag and drop";
+  resetResumeUpload();
+  clearInterviewFormError();
   // Carry the builder's role and level into the interview setup.
   if (el.interviewPosition && !el.interviewPosition.value.trim()) el.interviewPosition.value = data.targetRole;
   if (el.interviewExperience) el.interviewExperience.value = BUILDER_EXPERIENCE_TO_INTERVIEW[data.experience] || "mid";
@@ -8126,6 +9007,8 @@ function buildAtsResumeMarkup(built) {
   const sections = [];
   sections.push(`<h1>${escapeHtml(built.name)}</h1>`);
   sections.push(`<p class="ats-role">${escapeHtml(built.targetRole)}</p>`);
+  const contact = [built.email, built.phone, built.location, built.link].filter(Boolean);
+  if (contact.length) sections.push(`<p class="ats-contact">${contact.map((part) => escapeHtml(part)).join(" | ")}</p>`);
   sections.push(`<section class="ats-section"><h2>Summary</h2><p>${escapeHtml(`${built.name} is applying for a ${built.targetRole} role with ${BUILDER_EXPERIENCE_LABELS[built.experience] || built.experience}.`)}${built.currentRole ? ` ${escapeHtml(`Most recent role: ${[built.currentRole, built.company].filter(Boolean).join(" at ")}.`)}` : ""}</p></section>`);
   if (built.currentRole || built.company) {
     sections.push(`<section class="ats-section"><h2>Experience</h2><p>${escapeHtml([built.currentRole, built.company].filter(Boolean).join(" — "))}</p></section>`);
@@ -8164,8 +9047,8 @@ function printAtsResume() {
   el.editBuiltResume?.addEventListener("click", openResumeBuilder);
   el.clearBuiltResume?.addEventListener("click", () => {
     clearBuiltResume();
-    if (el.resumeFile) el.resumeFile.value = "";
-    if (el.resumeFileName) el.resumeFileName.textContent = "Click to upload or drag and drop";
+    resetResumeUpload();
+    clearInterviewFormError();
   });
   el.downloadAtsPdf?.addEventListener("click", printAtsResume);
   renderBuiltResumeCard();
@@ -8495,11 +9378,8 @@ async function startInterviewSession() {
   const file = el.resumeFile?.files?.[0];
   const built = file ? null : loadBuiltResume();
   const position = el.interviewPosition?.value.trim();
-  const fail = (message) => {
-    el.interviewFormError.textContent = message;
-    el.interviewFormError.hidden = false;
-  };
-  el.interviewFormError.hidden = true;
+  const fail = (message) => showInterviewFormError(message);
+  clearInterviewFormError();
   if (!file && !built) return fail("Upload a PDF or DOCX resume, or build one, to personalize your interview.");
   if (file) {
     if (file.size > 3 * 1024 * 1024) return fail("Your resume must be 3 MB or smaller so it fits the interview upload limit.");
@@ -8510,6 +9390,10 @@ async function startInterviewSession() {
   el.startInterview.disabled = true;
   el.startInterview.setAttribute("aria-busy", "true");
   backgroundMusic.pauseFor("interview");
+  if (el.interviewAnalysisTitle) el.interviewAnalysisTitle.textContent = built ? "Preparing your interview" : "Analyzing your resume";
+  if (el.interviewAnalysisCopy) el.interviewAnalysisCopy.textContent = built
+    ? "Using your built resume to tailor your first interview question."
+    : "We’re reviewing your experience and tailoring your first interview question.";
   showPage("interviewAnalyzing");
   let interviewCreated = false;
   try {
@@ -8524,6 +9408,7 @@ async function startInterviewSession() {
       status: "ready",
       config: {
         position,
+        targetCompany: (el.interviewTargetCompany?.value || "").trim().slice(0, 120),
         type: el.interviewType.value,
         experience: el.interviewExperience.value,
         difficulty: el.interviewDifficulty.value,
@@ -8675,6 +9560,13 @@ function startInterviewElapsedTimer() {
   }, 1000);
 }
 
+function updateResumeDraftButton(draft) {
+  if (!el.resumeInterviewDraft) return;
+  if (!draft) { el.resumeInterviewDraft.hidden = true; return; }
+  const when = draft.savedAt ? new Date(draft.savedAt).toLocaleString() : "";
+  el.resumeInterviewDraft.textContent = `RESUME SAVED INTERVIEW — Q${draft.questionNumber || 1} · ${draft.config?.position || "Interview"}${when ? ` · saved ${when}` : ""}`;
+  el.resumeInterviewDraft.hidden = false;
+}
 function persistInterviewDraft() {
   const interview = state.interview;
   if (!interview || !interview.currentQuestion || interview.status === "interview_complete") return;
@@ -8689,11 +9581,13 @@ function persistInterviewDraft() {
     questionNumber: interview.questionNumber,
     topics: interview.topics,
     elapsedSeconds: Math.floor((Date.now() - interview.startedAt) / 1000),
-    provider: interview.provider
+    provider: interview.provider,
+    pendingTranscript: el.interviewTranscript?.value || "",
+    savedAt: new Date().toISOString()
   };
   try {
     localStorage.setItem(INTERVIEW_DRAFT_KEY, JSON.stringify(draft));
-    if (el.resumeInterviewDraft) el.resumeInterviewDraft.hidden = false;
+    updateResumeDraftButton(draft);
   } catch { /* In-memory session remains available if storage is unavailable. */ }
   // Signed in: the same draft is saved to Firestore so the interview can
   // be resumed on another device. A failure is queued for retry there.
@@ -8740,11 +9634,18 @@ function resumeInterviewDraft() {
     saveBuiltResume(draft.builtResume);
     renderBuiltResumeCard();
   }
+  // Restore setup fields so position/experience never silently reset.
+  if (el.interviewPosition) el.interviewPosition.value = draft.config.position || "";
+  if (el.interviewTargetCompany) el.interviewTargetCompany.value = draft.config.targetCompany || "";
+  if (el.interviewType && draft.config.type) el.interviewType.value = draft.config.type;
+  if (el.interviewExperience && draft.config.experience) el.interviewExperience.value = draft.config.experience;
+  if (el.interviewDifficulty && draft.config.difficulty) el.interviewDifficulty.value = draft.config.difficulty;
+  if (el.interviewDuration && draft.config.durationMinutes) el.interviewDuration.value = String(draft.config.durationMinutes);
   transitionInterview("generating_question");
   startInterviewElapsedTimer();
   transitionInterview("asking_question");
-  el.interviewTranscript.value = "";
-  el.transcriptState.textContent = "Waiting for your answer";
+  el.interviewTranscript.value = draft.pendingTranscript || "";
+  el.transcriptState.textContent = draft.pendingTranscript ? "Draft answer restored — review and submit" : "Waiting for your answer";
   showPage("interviewRoom");
   renderInterviewRoom();
 }
@@ -8950,6 +9851,7 @@ function showRoomError(message) {
   if (!el.roomError) return;
   el.roomError.textContent = message;
   el.roomError.hidden = false;
+  el.roomError.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 // Mic denied (or no transcript): typing is a first-class way to answer.
@@ -9016,9 +9918,27 @@ function renderInterviewRoom() {
   if (el.typeAnswerInstead) el.typeAnswerInstead.hidden = !micError;
   el.retryInterviewRequest.hidden = status !== "error" || interview.retryAction === "record";
   el.retryInterviewRequest.textContent = interview.retryAction === "start" ? "Retry question" : "Retry evaluation";
-  el.roomRecordingLabel.textContent = recording ? "RECORDING" : reviewReady ? "ANSWER READY TO SUBMIT" : "YOUR TURN TO ANSWER";
-  if (status === "asking_question" && !reviewReady) el.roomRecordingHint.textContent = `Up to ${formatTime(interview.answerLimit)} for this answer. Your microphone starts only when you choose.`;
+  el.roomRecordingLabel.textContent = recording ? "RECORDING" : reviewReady ? "ANSWER READY TO SUBMIT" : status === "transcribing" ? "TRANSCRIBING" : status === "evaluating" || status === "preparing_follow_up" ? "EVALUATING" : "YOUR TURN TO ANSWER";
+  if (!recording && question && status !== "transcribing") {
+    interview.answerLimit = interviewAnswerLimit(question);
+    if (el.interviewAnswerTimer) el.interviewAnswerTimer.textContent = formatTime(interview.answerLimit);
+  }
+  if (recording) el.roomRecordingHint.textContent = "Recording — speak now. Press End answer when you finish.";
+  else if (status === "transcribing") el.roomRecordingHint.textContent = "Transcribing your answer…";
+  else if (status === "evaluating" || status === "preparing_follow_up") el.roomRecordingHint.textContent = "Evaluating your answer and preparing what comes next…";
+  else if (reviewReady) el.roomRecordingHint.textContent = "Review your transcript, edit if needed, then submit.";
+  else if (status === "asking_question") el.roomRecordingHint.textContent = `Up to ${formatTime(interview.answerLimit)} for this answer. Your microphone starts only when you choose.`;
   if (complete) el.roomRecordingHint.textContent = "Your interview summary is ready.";
+  // API-error trap: no real question yet — say so and offer setup return
+  // instead of a fake placeholder question with dead controls.
+  const noQuestion = !question && status === "error";
+  if (noQuestion) {
+    el.roomQuestion.textContent = "We couldn't prepare your first question.";
+    el.roomInstruction.textContent = "Retry, or return to setup to check your resume and picks.";
+    el.startAnswer.hidden = true;
+    el.skipQuestion.hidden = true;
+    el.returnToInterviewSetup.hidden = false;
+  }
   if (el.roomError.hidden) el.roomError.textContent = "";
 }
 
@@ -9160,6 +10080,7 @@ function averageScores(scores) {
 
 window.addEventListener("beforeunload", (event) => {
   if (state.interview && !["interview_complete", "ready"].includes(state.interview.status)) {
+    persistInterviewDraft();
     if (state.isRecording) stopRecording(false);
     releaseMicrophone();
     event.preventDefault();
@@ -9171,7 +10092,7 @@ window.addEventListener("beforeunload", (event) => {
 // The original button sample plays in both themes on every screen.
 // ==========================================
 (function initHomeScreenButtonClickSound() {
-  prepareButtonClickPlayers();
+  // No preloading on page load; the sample decodes on the first click.
   document.addEventListener(
     "click",
     (event) => {
@@ -9361,6 +10282,32 @@ window.addEventListener("beforeunload", (event) => {
   window.addEventListener("load", function () {
     navigator.serviceWorker
       .register("./sw.js", { scope: "./" })
+      .then(function (registration) {
+        var banner = document.getElementById("swUpdate");
+        var reloadButton = document.getElementById("swUpdateReload");
+        function offerUpdate(worker) {
+          if (!banner || !worker) return;
+          banner.hidden = false;
+          if (reloadButton) reloadButton.onclick = function () {
+            worker.postMessage({ type: "SKIP_WAITING" });
+          };
+        }
+        if (registration.waiting && navigator.serviceWorker.controller) offerUpdate(registration.waiting);
+        registration.addEventListener("updatefound", function () {
+          var worker = registration.installing;
+          if (!worker) return;
+          worker.addEventListener("statechange", function () {
+            if (worker.state === "installed" && navigator.serviceWorker.controller) offerUpdate(worker);
+          });
+        });
+        var reloading = false;
+        var hadController = Boolean(navigator.serviceWorker.controller);
+        navigator.serviceWorker.addEventListener("controllerchange", function () {
+          if (reloading || !hadController) return; // first install claim: no reload
+          reloading = true;
+          window.location.reload();
+        });
+      })
       .catch(function () {
         /* Offline support is best-effort; a failed registration must never
            break the app, so the error is swallowed silently. */

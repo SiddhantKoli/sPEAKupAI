@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://speakup-ai-theta.vercel.app/sitemap.xml

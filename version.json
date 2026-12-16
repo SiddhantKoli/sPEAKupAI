@@ -1,1 +1,7 @@
-{"branch":"main","buildDate":"2026-12-09","commit":"375da5ea0fd2899f7b843d566b03a8bd05f69ade","note":"Update this file on every release (or generate it in the build step) so the stamp keeps matching the deployed code.","version":"375da5e"}
+{
+  "branch": "speakup-audit-fixes",
+  "buildDate": "2026-12-16",
+  "commit": "e3357d6",
+  "note": "Update this file on every release (or generate it in the build step) so the stamp keeps matching the deployed code.",
+  "version": "audit-20261216"
+}

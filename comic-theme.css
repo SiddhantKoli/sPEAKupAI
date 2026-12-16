@@ -369,6 +369,7 @@ html[data-side="interview"] .report .report-meta li { border-radius: 0; border: 
 }
 .goal-card { background: var(--ink); color: var(--paper); }
 .streak-card { background: var(--blue); color: #fff; }
+.streak-nudge { background: #ffe600; color: #141b2b; }
 .auth-layout { border: 4px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); }
 .auth-comic-panel { background: var(--blue); }
 .auth-form-panel { background: var(--paper); }
@@ -436,11 +437,37 @@ html[data-theme="dark"] .interview-preferences label { color: #f7f3e9; }
 html[data-theme="dark"] .resume-drop,
 html[data-theme="dark"] .position-input,
 html[data-theme="dark"] .interview-preferences select { background: #202127; color: #f7f3e9; border-color: #f7f3e9; }
-html[data-theme="dark"] .report .report-header { background: #09090a; }
+html[data-theme="dark"] .report .report-header { background: #09090a; color: #f7f3e9; }
+html[data-theme="dark"] .report .report-header h1 { color: #f7f3e9; }
 html[data-theme="dark"] .report .score-card { background: var(--soft-2); color: #111; }
 html[data-theme="dark"] .report .score-card .kicker,
 html[data-theme="dark"] .report .score-card strong { color: #111; }
 html[data-theme="dark"] .profile-identity { background: #3b3627; color: #f7f3e9; }
+html[data-theme="dark"] .profile-summary .kicker,
+html[data-theme="dark"] .profile-summary > p:last-child,
+html[data-theme="dark"] .profile-form label,
+html[data-theme="dark"] .profile-form label span,
+html[data-theme="dark"] .profile-save-status,
+html[data-theme="dark"] .profile-identity .version-stamp { color: #e8e2d2; }
+/* Goal/streak cards keep their dark navy ground in dark mode instead of
+   flipping to cream via --ink, which buried the yellow count/message. */
+html[data-theme="dark"] .goal-card { background: #141b2b; color: #fff; }
+html[data-theme="dark"] .streak-card { background: #173d73; color: #fff; }
+html[data-theme="dark"] .goal-day i { color: #d1d8e2; }
+html[data-theme="dark"] .goal-day.is-active i { color: #141b2b; }
+/* Dark blue surfaces keep the deeper brand blue so white text passes;
+   auth links switch from navy-blue (2.43:1 on dark paper) to a light blue. */
+html[data-theme="dark"] .primary,
+html[data-theme="dark"] .auth-submit,
+html[data-theme="dark"] .setup-inner .start-btn,
+html[data-theme="dark"] .interview-start,
+html[data-theme="dark"] .report .report-meta li:nth-child(2) { background: #465cf4; color: #fff; }
+html[data-theme="dark"] .auth-comic-panel { background: #3349df; }
+html[data-theme="dark"] .auth-text-button,
+html[data-theme="dark"] .auth-form-heading .kicker { color: #8fb8ff; }
+html[data-theme="dark"] .auth-guest-link { color: #111; }
+html[data-theme="dark"] .auth-feedback { color: #ff9aa7; }
+html[data-theme="dark"] .danger { color: #111; }
 html[data-theme="dark"] .room-waveform { background: #252a3a !important; border-color: #f7f3e9 !important; }
 html[data-theme="dark"] .room-transcript textarea,
 html[data-theme="dark"] .profile-form input,
@@ -679,11 +706,14 @@ html[data-side="interview"] .interview-fields > .position-label { grid-column: 2
 html[data-side="interview"] .interview-fields > .resume-drop { grid-column: 1; grid-row: 2; min-height: 58px; }
 html[data-side="interview"] .interview-fields > .position-input { grid-column: 2; grid-row: 2; min-height: 58px; }
 html[data-side="interview"] .interview-fields > .resume-builder-toggle { grid-column: 1; grid-row: 3; align-self: start; margin-top: 0; }
-html[data-side="interview"] .interview-fields > .interview-preferences { grid-column: 2; grid-row: 3; margin-top: 0; }
-html[data-side="interview"] .interview-fields > .interview-start { grid-column: 2; grid-row: 4; margin-top: 0; }
-html[data-side="interview"] .interview-fields > .interview-resume { grid-column: 1; grid-row: 4; align-self: start; }
-html[data-side="interview"] .interview-fields > :is(.resume-builder-panel, .built-resume-card) { grid-column: 1 / -1; grid-row: 5; }
-html[data-side="interview"] .interview-fields > .interview-form-error { grid-column: 1 / -1; grid-row: 6; }
+html[data-side="interview"] .interview-fields > .company-label { grid-column: 2; grid-row: 3; margin-top: 0; }
+html[data-side="interview"] .interview-fields > .company-input { grid-column: 2; grid-row: 4; min-height: 44px; }
+html[data-side="interview"] .interview-fields > .interview-preferences { grid-column: 2; grid-row: 5; }
+html[data-side="interview"] .interview-fields > .resume-remove { grid-column: 1; grid-row: 4; align-self: start; }
+html[data-side="interview"] .interview-fields > :is(.resume-builder-panel, .built-resume-card) { grid-column: 1 / -1; grid-row: 6; }
+html[data-side="interview"] .interview-fields > .interview-start { grid-column: 2; grid-row: 7; margin-top: 0; }
+html[data-side="interview"] .interview-fields > .interview-resume { grid-column: 1; grid-row: 7; align-self: start; }
+html[data-side="interview"] .interview-fields > .interview-form-error { grid-column: 1 / -1; grid-row: 8; }
 html[data-side="interview"] .interview-preferences select { min-height: 38px; }
 @media (max-width: 700px) {
   html[data-side="interview"] .interview-fields { display: block; padding: 16px; }
@@ -967,7 +997,7 @@ html[data-entry-mode="storytelling"] .story-setup {
   transform: translate(3px, 3px);
   box-shadow: 2px 2px 0 var(--ink);
 }
-.story-format-tile[aria-checked="true"] .story-format-number { background: var(--paper); }
+.story-format-tile[aria-checked="true"] .story-format-number { background: #fffdf7; color: #111; }
 .story-format-tile:hover { transform: translate(1px, 1px); box-shadow: 4px 4px 0 var(--ink); }
 .story-format-tile[aria-checked="true"]:hover { transform: translate(3px, 3px); box-shadow: 2px 2px 0 var(--ink); }
 .story-format-tile:focus-visible { outline: 3px solid var(--blue); outline-offset: 4px; }
@@ -1079,7 +1109,7 @@ html[data-entry-mode="storytelling"] .story-setup {
   color: #111;
   transform: translate(2px, 2px);
   box-shadow: 2px 2px 0 var(--ink);
-  text-decoration: line-through;
+  text-decoration: none;
 }
 .story-word-chip:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
 
@@ -1170,6 +1200,8 @@ html[data-entry-mode="storytelling"] .story-setup {
   inset: 0;
   margin: auto;
   height: fit-content;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   transform: rotate(-2deg);
 }
 @keyframes story-twist-slam {
@@ -1305,8 +1337,7 @@ html[data-entry-mode="storytelling"] .setup-inner > .story-setup { display: grid
   .story-twist-pixel.is-glitching { transform: none; }
 }
 
-/* ================= Growth page ("Your growth") =================
-   Full-bleed poster layout in the home-card language: flat colour blocks,
+/* ================= Growth page ("Your growth") ==========   Full-bleed poster layout in the home-card language: flat colour blocks,
    thick ink, hard shadows, Bebas headlines. Desktop fits one screen —
    header row, stat strip, chart grid and a slim coach strip share the
    viewport height instead of scrolling. Scoped to #progress throughout,
@@ -1462,7 +1493,7 @@ html[data-side="interview"] #progress :is(h1, h2, h3) { font-family: "Bebas Neue
 }
 .trend-chip strong { font-size: 1.05rem; letter-spacing: .02em; line-height: 1; }
 .trend-chip-latest { background: #111; color: #fffdf7; }
-.trend-plot { position: relative; flex: 1; min-height: 0; }
+.trend-plot { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .trend-plot svg { display: block; width: 100%; height: 100%; }
 #progress .trend-summary {
   position: relative;
@@ -1690,7 +1721,7 @@ html[data-entry-mode="presentation"] .pres-home {
   gap: 10px; flex: 1; min-height: 0; width: min(1180px,100%); margin: 0 auto;
 }
 .pres-hero {
-  position: relative; overflow: hidden; border: 4px solid #111; background: #ffd23f;
+  position: relative; overflow: hidden; border: 4px solid #111; background: #ffd23f; color: #111;
   box-shadow: 10px 10px 0 #111; display: flex; align-items: center; justify-content: space-between;
   padding: clamp(10px,2.5vh,28px) clamp(16px,4vw,48px); transform-style: preserve-3d; will-change: transform;
 }
@@ -1714,24 +1745,24 @@ html[data-entry-mode="presentation"] .pres-home {
 .pres-boss-eyes { display:block; font-size:1.5rem; color:#ff3b57; letter-spacing:.4em; }
 .pres-boss-line { display:block; font-style:italic; font-size:.9rem; color:#fffdf7; }
 .pres-paths { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-.pres-path, .pres-topic { border:4px solid #111; background:#fffdf7; box-shadow:6px 6px 0 #111; padding:12px 16px;
+.pres-path, .pres-topic { border:4px solid #111; background:#fffdf7; color:#111; box-shadow:6px 6px 0 #111; padding:12px 16px;
   text-align:left; cursor:pointer; font:inherit; transition:transform .12s, background .12s, color .12s; }
 .pres-path strong, .pres-topic strong { display:block; font-family:"Bebas Neue",Impact,sans-serif; font-size:1.7rem; letter-spacing:.04em; }
 .pres-path span, .pres-topic span { font-weight:600; font-size:.9rem; }
 .pres-path:hover, .pres-topic:hover { transform:translate(-2px,-2px) rotate(-.5deg); background:#111; color:#ffd23f; }
 .pres-path[aria-checked="true"], .pres-topic[aria-checked="true"] { background:#2f6bff; color:#fff; }
 .pres-upload, .pres-topics { min-height:0; display:flex; flex-direction:column; gap:8px; }
-.pres-drop { border:4px dashed #111; background:#fffdf7; padding:14px; text-align:center; cursor:pointer; display:block; }
+.pres-drop { border:4px dashed #111; background:#fffdf7; color:#111; padding:14px; text-align:center; cursor:pointer; display:block; }
 .pres-drop.drag { background:#ffd23f; transform:scale(1.01); }
 .pres-drop strong { display:block; font-size:1.15rem; }
 .pres-drop span { font-weight:600; font-size:.85rem; opacity:.75; }
-.pres-notes { min-height:0; display:flex; flex-direction:column; border:4px solid #111; background:#fffdf7; box-shadow:6px 6px 0 #111; }
+.pres-notes { min-height:0; display:flex; flex-direction:column; border:4px solid #111; background:#fffdf7; color:#111; box-shadow:6px 6px 0 #111; }
 .pres-notes-head { display:flex; justify-content:space-between; gap:10px; padding:8px 12px; border-bottom:3px solid #111; background:#ffd23f; font-size:.9rem; }
 .pres-notes-list { overflow-y:auto; min-height:0; padding:8px; display:grid; gap:8px; }
 .pres-note-row { display:grid; grid-template-columns:110px 1fr; gap:10px; align-items:stretch; }
 .pres-note-slide { border:3px solid #111; background:#f4ecd8; padding:8px; font-size:.8rem; font-weight:600; overflow:hidden; max-height:96px; }
 .pres-note-slide img { width:100%; height:64px; object-fit:cover; display:block; }
-.pres-note-row textarea { border:3px solid #111; font:inherit; padding:8px; resize:vertical; min-height:56px; background:#fff; }
+.pres-note-row textarea { border:3px solid #111; font:inherit; padding:8px; resize:vertical; min-height:56px; background:#fff; color:#111; }
 .pres-topic-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
 .pres-controls { display:grid; grid-template-columns:auto auto 1fr; gap:14px; align-items:end; }
 .pres-controls fieldset { border:0; margin:0; padding:0; }
@@ -1741,16 +1772,17 @@ html[data-entry-mode="presentation"] .pres-home {
 /* Presenting stage */
 .speaking-screen:has(.pres-stage:not([hidden])) { overflow:hidden; height:calc(100dvh - 70px); }
 .pres-stage { width:min(1080px,100%); margin:0 auto; display:grid; gap:8px; min-height:0; }
-.pres-slide { position:relative; border:4px solid #111; background:#fffdf7; box-shadow:10px 10px 0 #111;
+.pres-stage[hidden] { display:none !important; }
+.pres-slide { position:relative; border:4px solid #111; background:#fffdf7; color:#111; box-shadow:10px 10px 0 #111;
   height:min(46dvh,520px); display:grid; place-items:center; overflow:hidden; }
 .pres-slide img { width:100%; height:100%; object-fit:contain; background:#111; }
 .pres-slide-text { padding:24px; font-size:clamp(1.1rem,3.2vh,1.9rem); font-weight:700; white-space:pre-wrap; overflow:hidden; text-align:left; width:100%; }
 .pres-slide-count { position:absolute; right:10px; bottom:8px; background:#111; color:#ffd23f; font-weight:800; padding:2px 10px; }
 .pres-slide-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:center; }
-.pres-pace { font-weight:900; padding:6px 12px; border:3px solid #111; background:#2fbf71; }
+.pres-pace { font-weight:900; padding:6px 12px; border:3px solid #111; background:#2fbf71; color:#111; }
 .pres-pace.behind { background:#ff3b57; color:#fff; } .pres-pace.ahead { background:#ffd23f; }
 .pres-slide-time { font-weight:800; }
-.pres-live-notes { margin:0; border:3px solid #111; background:#fff3b0; padding:8px 12px; font-weight:600; max-height:64px; overflow:hidden; }
+.pres-live-notes { margin:0; border:3px solid #111; background:#fff3b0; color:#111; padding:8px 12px; font-weight:600; max-height:64px; overflow:hidden; }
 .pres-phase-labels li.is-active { background:#ff3b57; color:#fff; }
 
 /* Boss arena — no scroll */
@@ -1787,10 +1819,10 @@ html[data-entry-mode="presentation"] .pres-home {
 .boss-transcript { margin:0; font-weight:600; text-align:center; max-height:56px; overflow:hidden; }
 #bossTyped { width:min(640px,100%); font:inherit; border:3px solid #ffd23f; padding:10px; }
 .boss-actions { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
-.boss-end { position:absolute; inset:0; display:grid; place-content:center; gap:12px; text-align:center; background:rgba(23,19,14,.94); padding:20px; }
+.boss-end { position:absolute; inset:0; z-index:20; display:grid; place-content:center; gap:12px; text-align:center; background:rgba(23,19,14,.94); padding:20px; }
 .boss-end strong { font-family:"Bebas Neue",Impact,sans-serif; font-size:clamp(3rem,10vh,6rem); color:#ffd23f; text-shadow:5px 5px 0 #ff3b57; }
 .pres-slide-report { display:grid; gap:6px; }
-.pres-slide-report article { border:3px solid #111; padding:8px 12px; background:#fffdf7; font-weight:600; }
+.pres-slide-report article { border:3px solid #111; padding:8px 12px; background:#fffdf7; color:#111; font-weight:600; }
 .pres-slide-report article.warn { background:#ffd9de; }
 
 @media (max-width:700px) {
@@ -2120,4 +2152,259 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
 .char-card:focus-visible { outline:4px solid #7dd3fc; outline-offset:-4px; }
 @media (prefers-reduced-motion: reduce) {
   .char-card img.char-sprite-img, .char-card { transition:none; }
+}
+
+/* Presentation home fit: the middle row (upload+notes / topics) owns the
+   leftover height and scrolls internally instead of painting over the
+   Target/Boss/Start controls (audit P0-6, P0-7). */
+.pres-upload, .pres-topics { min-height: 0; }
+.pres-notes { flex: 1; min-height: 0; }
+.pres-notes-list { flex: 1; min-height: 0; }
+.pres-upload:has(.pres-notes:not([hidden])) .pres-drop { padding: 8px 12px; }
+.pres-upload:has(.pres-notes:not([hidden])) .pres-drop strong { font-size: 1rem; }
+.pres-upload:has(.pres-notes:not([hidden])) .setup-status { margin: 0; min-height: 0; }
+.pres-topic-grid { flex: 1; min-height: 0; }
+.pres-topic { min-height: 0; }
+@media (max-width: 700px) {
+  html[data-entry-mode="presentation"] .pres-home { gap: 8px; }
+  .pres-path, .pres-topic { padding: 10px 12px; box-shadow: 4px 4px 0 #111; }
+  .pres-path strong, .pres-topic strong { font-size: 1.35rem; }
+  .pres-path span, .pres-topic span { font-size: .82rem; }
+  .pres-drop { padding: 10px; }
+  .pres-notes-head { padding: 6px 10px; font-size: .82rem; }
+  .pres-notes-head span { display: none; }
+  .pres-note-row { grid-template-columns: 64px 1fr; }
+  .pres-note-row textarea { min-height: 48px; }
+  .pres-controls { gap: 8px; }
+  .pres-controls legend { margin-bottom: 4px; }
+  .pres-controls .card-row { gap: 6px; justify-content: flex-start; }
+  .setup-inner .pres-controls .choice-card {
+    min-width: 0; min-height: 44px; flex: 1 1 auto;
+    padding: 6px 8px; font-size: .85rem; box-shadow: 3px 3px 0 var(--ink);
+  }
+  .setup-inner .pres-start .start-btn { min-height: 56px; font-size: 1.3rem; }
+}
+
+/* Mobile presenting: shrink the stack so slide, controls, notes,
+   waveform and Stop all fit without painting over each other
+   (audit P0-14). Typed presenting scrolls instead of overlapping. */
+.pres-live-notes:empty { display: none; }
+@media (max-width: 700px) {
+  .speaking-screen:has(.pres-stage:not([hidden])) {
+    height: calc(100dvh - 70px); gap: 8px; padding: 10px 12px;
+    justify-content: flex-start;
+  }
+  .speaking-screen:has(.pres-stage:not([hidden])) .on-air { min-height: 32px; padding: 4px 10px; }
+  .speaking-screen:has(.pres-stage:not([hidden])) .topic-reminder { font-size: 1.4rem; }
+  .speaking-screen:has(.pres-stage:not([hidden])) .timer { font-size: 2.6rem; }
+  .pres-stage { width: 100%; gap: 6px; }
+  .pres-slide { height: 29dvh; box-shadow: 6px 6px 0 #111; }
+  .pres-slide-text { padding: 14px; font-size: 1.05rem; }
+  .pres-slide-bar { gap: 6px; }
+  .pres-slide-bar .button { min-height: 44px; padding: 8px 10px; font-size: .85rem; }
+  .pres-pace { padding: 6px 8px; font-size: .85rem; }
+  .pres-slide-time { font-size: .85rem; }
+  .pres-live-notes { max-height: 48px; padding: 6px 10px; font-size: .9rem; }
+  .speaking-screen:has(.pres-stage:not([hidden])) .waveform { height: 36px; margin: 0 auto; }
+  .speaking-screen:has(.pres-stage:not([hidden])) #stopRecording { min-height: 44px; padding: 8px 14px; }
+  body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) {
+    height: auto; min-height: calc(100dvh - 70px); overflow: visible;
+  }
+  body.typed-mode .pres-slide { height: 24dvh; }
+  body.typed-mode .typed-answer { margin-top: 4px; }
+  body.typed-mode .typed-answer textarea { min-height: 110px; }
+}
+
+/* Mobile boss arena + character select: fighters shrink to the edges so
+   question, source, timer, transcript and nameplates stop colliding;
+   char cards snap-scroll with a peek of the next card (audit P0-14,
+   mobile char-select P1). */
+@media (max-width: 700px) {
+  .boss-question { width: 92%; margin-top: 5dvh; padding: 8px 10px; font-size: 1rem; }
+  .boss-source { width: fit-content; max-width: 92%; margin: 4px auto 0; padding: 2px 8px;
+    background: rgba(20,16,12,.82); color: #fffdf7; opacity: 1; }
+  .boss-vs { top: 9%; font-size: 2rem; text-shadow: 3px 3px 0 #ff3b57; }
+  .player-figure { left: -3%; bottom: 15%; }
+  .boss-figure { right: -3%; bottom: 15%; }
+  .player-figure img.boss-sprite-img { height: 23dvh; }
+  .boss-figure img.boss-sprite-img { height: 25dvh; }
+  .player-figure figcaption, .boss-figure strong { font-size: .95rem; padding: 2px 6px; }
+  .boss-answer { width: 92%; gap: 4px; }
+  .boss-wave { height: 40px; }
+  .boss-timer { font-size: 1.6rem; line-height: 1; }
+  .boss-transcript { width: 64%; margin: 0 auto; padding: 4px 8px; font-size: .9rem;
+    background: rgba(20,16,12,.82); }
+  .boss-actions .button { min-height: 44px; padding: 8px 12px; }
+  .char-head h2 { font-size: 2rem; }
+  .char-grid { grid-template-columns: repeat(6, minmax(132px, 42vw));
+    overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 2px 10px; }
+  .char-card { scroll-snap-align: start; }
+  .char-actions { gap: 8px; }
+  .char-actions .button { min-height: 44px; padding: 8px 10px; font-size: .85rem; flex: 1 1 auto; }
+  .sprite-credits { width: calc(100vw - 24px); max-height: 86dvh; overflow-y: auto; padding: 14px; }
+  .sprite-credits .button { min-height: 44px; }
+}
+
+/* Mobile notes need real height: when a deck is loaded, hero/path/drop
+   chrome compacts so at least one full note row is editable. */
+@media (max-width: 700px) {
+  .pres-boss-shadow.is-assistant { height: 40px; }
+  .pres-boss-shadow.is-professor { height: 52px; }
+  .pres-boss-shadow.is-external { height: 64px; }
+  .pres-path span, .pres-topic span { line-height: 1.3; }
+  .pres-controls { align-items: start; }
+  .pres-home:has(.pres-notes:not([hidden])) .pres-hero { padding: 8px 12px; }
+  .pres-home:has(.pres-notes:not([hidden])) .pres-title { font-size: 1.8rem; }
+  .pres-home:has(.pres-notes:not([hidden])) .pres-boss-shadows { display: none; }
+  .pres-home:has(.pres-notes:not([hidden])) .pres-path span { display: none; }
+  .pres-home:has(.pres-notes:not([hidden])) .pres-drop span { display: none; }
+}
+@media (max-width: 700px) {
+  .boss-vs { top: 3%; font-size: 1.8rem; }
+  .boss-transcript { width: 54%; font-size: .85rem; }
+  .char-head h2 { line-height: 1; }
+  .char-head { margin-bottom: 2px; }
+}
+@media (max-width: 700px) and (max-height: 780px) {
+  .pres-topic span { display: none; }
+  .pres-topic { padding: 8px 12px; }
+}
+/* Flow/state audit: start hint + flow cancel */
+.start-hint { margin: 8px 0 0; font-weight: 700; }
+.start-hint[hidden] { display: none; }
+.flow-cancel { margin-top: 12px; }
+
+.resume-remove[hidden] { display: none; }
+
+/* Interview room waveform: visible bars, not tiny dots */
+.room-waveform { height: 64px; }
+.room-waveform span { flex-basis: 10px; width: 10px; height: 42px; }
+/* Typed presenting: the slide bar must stay reachable. The mic stage
+   is fixed-height/no-scroll, but with a typed textarea the content is
+   taller than the viewport — let it scroll in flow instead of the
+   textarea painting over Prev/Next/Notes. */
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) {
+  overflow-y: auto; height: auto; min-height: calc(100dvh - 70px);
+  justify-content: flex-start;
+}
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .pres-slide {
+  height: min(30dvh, 340px);
+}
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .pres-slide-bar {
+  position: relative; z-index: 5;
+}
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .typed-answer {
+  position: relative; z-index: 1; margin-top: 4px;
+}
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .typed-answer textarea {
+  min-height: 110px;
+}
+@media (max-width: 700px) {
+  body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .pres-slide {
+    height: min(26dvh, 260px);
+  }
+  body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .typed-answer textarea {
+    min-height: 96px;
+  }
+}
+
+/* Waveform: bars tall enough to read as live, boss wave animates
+   while answering (it has no analyser of its own). */
+.waveform span { height: 34px; transition: transform .08s linear; }
+.speaking-screen:has(.pres-stage:not([hidden])) .waveform span { height: 18px; width: 12px; }
+.boss-wave { align-items: center; }
+.boss-wave span { height: 22px; transform: scaleY(.45); transform-origin: center; }
+.boss-wave.is-live span { animation: boss-wave-live .7s ease-in-out infinite alternate; }
+.boss-wave.is-live span:nth-child(2n) { animation-delay: .12s; animation-duration: .55s; }
+.boss-wave.is-live span:nth-child(3n) { animation-delay: .24s; animation-duration: .85s; }
+.boss-wave.is-live span:nth-child(4n) { animation-delay: .06s; }
+@keyframes boss-wave-live {
+  from { transform: scaleY(.35); }
+  to { transform: scaleY(1.9); }
+}
+.pres-pace[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .boss-wave.is-live span { animation: none; transform: scaleY(.8); }
+  .waveform span { transition: none; }
+}
+
+/* Rubric meters colour by VALUE, not by position: a low score is red
+   wherever it sits, a high score green. */
+.rubric-item.score-low .meter div, .report .rubric-item.score-low .meter div { background: #ff3b57; }
+.rubric-item.score-mid .meter div, .report .rubric-item.score-mid .meter div { background: #ffb020; }
+.rubric-item.score-high .meter div, .report .rubric-item.score-high .meter div { background: #2fbf71; }
+
+/* Assistant Professor has his own sprite now — no sepia Professor. */
+.boss-figure img.boss-sprite-img.is-assistant {
+  object-fit: contain; background: #241b10; padding: 6px;
+  filter: drop-shadow(-3px 0 0 #ffe9ec) drop-shadow(3px 0 0 #ffb03b)
+    drop-shadow(0 0 42px rgba(255,170,59,.8)) drop-shadow(-12px 14px 0 rgba(0,0,0,.75));
+}
+.sprite-credits form { position: sticky; bottom: 0; background: #fffdf7; padding-top: 10px; }
+
+/* Hidden report sections stay hidden (generic rubric must not show
+   above the story/presentation rubric). */
+.report-rubric[hidden], .story-result[hidden], .pres-result[hidden] { display: none !important; }
+/* Growth/profile/a11y audit fixes. Kept in comic-theme.css (loaded
+   last): styles.css has a known unclosed rule near its end that would
+   swallow appended rules. */
+.music-tracks-button { position: fixed; right: clamp(14px, 2vw, 24px); bottom: calc(clamp(14px, 2vw, 24px) + 58px); z-index: 55; min-height: 38px; padding: 0 13px; color: var(--ink); background: var(--paper); border: 2px solid var(--ink); border-radius: 999px; box-shadow: 3px 3px 0 var(--ink); font: 900 .72rem Inter, sans-serif; text-transform: uppercase; letter-spacing: .06em; cursor: pointer; }
+.music-tracks-button[hidden], body.auth-check .music-tracks-button, body.auth-gate .music-tracks-button { display: none !important; }
+.music-track-menu { bottom: calc(clamp(14px, 2vw, 24px) + 104px); }
+.settings-card h2 { margin: 0 0 8px; }
+.settings-copy { margin: 0 0 14px; line-height: 1.55; }
+.settings-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+@media print { .music-tracks-button { display: none !important; } }
+
+/* Disabled must look disabled even for .secondary (export buttons):
+   .secondary is declared after .button:disabled and used to win. */
+.button.secondary:disabled, .button.primary:disabled, .button.ghost:disabled {
+  cursor: not-allowed; opacity: .55; filter: grayscale(.7);
+  color: var(--disabled-ink); background: var(--disabled-bg);
+  border-style: dashed; box-shadow: none; transform: none;
+}
+.profile-field-hint { margin: -4px 0 0; font-size: .75rem; font-weight: 650; opacity: .85; }
+.profile-form-error { margin: 0; padding: 10px 12px; border: 2px solid var(--ink); background: #fff0f2; color: #7b1a29; font-size: .85rem; font-weight: 750; }
+.profile-form-error[hidden] { display: none; }
+.profile-form input[aria-invalid="true"] { outline: 3px solid #c52b40; outline-offset: 1px; }
+
+@media print {
+  html, body { background: #fff !important; color: #141b2b !important; }
+  body.print-ats-resume, body.print-report { background: #fff !important; }
+  body.print-ats-resume #atsPrintSheet { background: #fff !important; color: #111 !important; }
+  .print-logo { background: transparent !important; padding: 0 !important; object-fit: contain; }
+  .print-metrics > div > span, .print-overall > span { display: block; margin-bottom: 4px; font-family: "Courier New", monospace; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
+  .print-metrics > div > strong { display: block; font-size: 26px; line-height: 1.1; }
+}
+
+.skip-link { position: fixed; left: 12px; top: -80px; z-index: 200; padding: 12px 16px; background: var(--soft-2); color: #111; border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); font-weight: 900; text-transform: uppercase; }
+.skip-link:focus-visible { top: 12px; outline: 3px solid var(--blue); outline-offset: 2px; }
+main:focus { outline: none; }
+h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
+@media print { .skip-link { display: none !important; } }
+
+.storage-notice { position: fixed; left: 14px; bottom: 14px; z-index: 90; display: flex; gap: 12px; align-items: flex-start; max-width: min(440px, calc(100vw - 28px)); padding: 13px 14px; background: #fff0f2; color: #7b1a29; border: 3px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); font-size: .88rem; font-weight: 700; line-height: 1.45; }
+.storage-notice[hidden] { display: none; }
+.storage-notice-dismiss { flex: none; min-width: 36px; min-height: 36px; background: #fff; color: #7b1a29; border: 2px solid var(--ink); font-weight: 900; cursor: pointer; }
+@media print { .storage-notice { display: none !important; } }
+
+/* Integration: growth stream's TRACKS pill stacks above the music FAB;
+   on the no-scroll presentation setup it would sit on the boss chips,
+   and the wider music pill overlaps Start. Hide TRACKS there and give
+   Start clearance for the pill. Mobile note rows cap at one editable
+   row inside the notes box instead of clipping under the controls. */
+@media (max-width: 1100px) {
+  html[data-entry-mode="presentation"] .music-tracks-button { display: none !important; }
+  html[data-entry-mode="presentation"] .pres-start { padding-right: 122px; }
+}
+@media (max-width: 700px) {
+  .pres-notes-list { padding: 6px; }
+  .pres-note-row textarea { height: 54px; min-height: 54px; }
+  .pres-note-slide { max-height: 54px; overflow: hidden; }
+}
+@media (max-width: 700px) {
+  .pres-notes-head { align-items: center; padding: 4px 10px; }
+  .pres-notes-head .button { min-height: 36px; padding: 4px 10px; font-size: .78rem; }
+  .pres-note-row textarea { height: 48px; min-height: 48px; }
+  .pres-note-slide { max-height: 48px; }
 }
