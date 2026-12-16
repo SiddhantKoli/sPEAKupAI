@@ -2184,3 +2184,7 @@ body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .typed-answer te
     drop-shadow(0 0 42px rgba(255,170,59,.8)) drop-shadow(-12px 14px 0 rgba(0,0,0,.75));
 }
 .sprite-credits form { position: sticky; bottom: 0; background: #fffdf7; padding-top: 10px; }
+
+/* Hidden report sections stay hidden (generic rubric must not show
+   above the story/presentation rubric). */
+.report-rubric[hidden], .story-result[hidden], .pres-result[hidden] { display: none !important; }

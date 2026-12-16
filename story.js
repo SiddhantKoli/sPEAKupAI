@@ -927,12 +927,16 @@
     const densities = { beginning: density(map.beginning), turn: density(map.turn), ending: density(map.ending) };
     const weakest = Object.entries(densities).sort((a, b) => a[1] - b[1])[0][0];
 
+    // Length cap: a six-word "story" cannot earn mid-range shape
+    // scores no matter how marker-dense it is.
+    const cap = words.length < 15 ? 4 : words.length < 30 ? 5.5 : words.length < 60 ? 7.5 : 10;
+    const capped = (value) => clampScore(Math.min(value, cap));
     return {
       scores: {
-        hook: clampScore(hook),
-        arc: clampScore(arc),
-        detail: clampScore(detail),
-        payoff: clampScore(payoff)
+        hook: capped(hook),
+        arc: capped(arc),
+        detail: capped(detail),
+        payoff: capped(payoff)
       },
       map: { ...map, weakest, fix: WEAKEST_FIXES[weakest] }
     };

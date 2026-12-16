@@ -74,3 +74,10 @@ test("pixel scenes are 16x16 frames in the theme palette", () => {
     assert.ok(new Set(frames.map((f) => f.join(""))).size > 1, name);
   }
 });
+
+test("tiny story cannot earn mid-range local scores", () => {
+  const tiny = story.scoreStoryLocally("Suddenly the red door slammed shut!");
+  for (const key of ["hook", "arc", "detail", "payoff"]) {
+    assert.ok(tiny.scores[key] <= 4, `${key}=${tiny.scores[key]}`);
+  }
+});
