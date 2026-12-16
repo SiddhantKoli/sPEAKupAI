@@ -2366,6 +2366,7 @@ function updateRoundSetupCopy() {
 // prompt draw, prep beats, phase bar, twist/words, and rubric differ.
 // ==========================================
 function setStoryFormat(format) {
+  if (el.storySetupStatus) el.storySetupStatus.textContent = "";
   state.storyFormat = window.SpeakUpStory?.getFormat(format).id || "personal";
   selectChoice("[data-story-format]", "data-story-format", state.storyFormat);
   if (el.storyEdgyRow) el.storyEdgyRow.hidden = state.storyFormat !== "twist";
@@ -2379,6 +2380,7 @@ function setStoryEdgy(on) {
 }
 
 function setStoryDuration(duration) {
+  if (el.storySetupStatus) el.storySetupStatus.textContent = "";
   const value = Number(duration);
   state.storyDuration = [60, 120, 180].includes(value) ? value : 120;
   selectChoice("[data-story-duration]", "data-story-duration", String(state.storyDuration));
@@ -2445,22 +2447,31 @@ function beginStorySession(fixed) {
 // ==========================================
 const PRES_DECK_KEY = "speakup-pres-deck-v1";
 
+// A setup error (no deck, mic blocked) describes the last attempt;
+// once the user changes anything it is stale and must not linger.
+function clearPresSetupStatus() {
+  if (el.presSetupStatus) el.presSetupStatus.textContent = "";
+}
 function setPresPath(path) {
+  clearPresSetupStatus();
   state.presPath = path === "topics" ? "topics" : "slides";
   selectChoice("[data-pres-path]", "data-pres-path", state.presPath);
   if (el.presUpload) el.presUpload.hidden = state.presPath !== "slides";
   if (el.presTopics) el.presTopics.hidden = state.presPath !== "topics";
 }
 function setPresFormat(format) {
+  clearPresSetupStatus();
   state.presFormat = window.SpeakUpPresentation?.getFormat(format).id || "pitch";
   selectChoice("[data-pres-format]", "data-pres-format", state.presFormat);
 }
 function setPresTarget(target) {
+  clearPresSetupStatus();
   const value = Number(target);
   state.presTarget = [180, 300, 600].includes(value) ? value : 180;
   selectChoice("[data-pres-target]", "data-pres-target", String(state.presTarget));
 }
 function setPresBoss(level) {
+  clearPresSetupStatus();
   state.presBossLevel = window.SpeakUpPresentation?.getBossLevel(level).id || "professor";
   selectChoice("[data-pres-boss]", "data-pres-boss", state.presBossLevel);
 }
