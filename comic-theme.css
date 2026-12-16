@@ -2242,3 +2242,18 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   .sprite-credits { width: calc(100vw - 24px); max-height: 86dvh; overflow-y: auto; padding: 14px; }
   .sprite-credits .button { min-height: 44px; }
 }
+
+/* Mobile notes need real height: when a deck is loaded, hero/path/drop
+   chrome compacts so at least one full note row is editable. */
+@media (max-width: 700px) {
+  .pres-boss-shadow.is-assistant { height: 40px; }
+  .pres-boss-shadow.is-professor { height: 52px; }
+  .pres-boss-shadow.is-external { height: 64px; }
+  .pres-path span, .pres-topic span { line-height: 1.3; }
+  .pres-controls { align-items: start; }
+  .pres-home:has(.pres-notes:not([hidden])) .pres-hero { padding: 8px 12px; }
+  .pres-home:has(.pres-notes:not([hidden])) .pres-title { font-size: 1.8rem; }
+  .pres-home:has(.pres-notes:not([hidden])) .pres-boss-shadows { display: none; }
+  .pres-home:has(.pres-notes:not([hidden])) .pres-path span { display: none; }
+  .pres-home:has(.pres-notes:not([hidden])) .pres-drop span { display: none; }
+}
