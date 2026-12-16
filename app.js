@@ -4798,22 +4798,47 @@ function saveAttempt(result) {
 // crafted payload must be repaired or dropped item-by-item, never crash
 // rendering. Corrupt JSON is backed up raw before resetting.
 
+// Visible storage notice (corrupt data cleaned, quota full): a banner the
+// user can actually see on whatever page they are on, not just a console
+// warning or a status line buried on the profile page.
+function showStorageNotice(message) {
+  try {
+    let banner = document.querySelector("#storageNotice");
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "storageNotice";
+      banner.className = "storage-notice";
+      banner.setAttribute("role", "alert");
+      banner.innerHTML = `<span class="storage-notice-text"></span><button type="button" class="storage-notice-dismiss" aria-label="Dismiss storage notice">✕</button>`;
+      banner.querySelector(".storage-notice-dismiss").addEventListener("click", () => { banner.hidden = true; });
+      document.body.appendChild(banner);
+    }
+    banner.querySelector(".storage-notice-text").textContent = message;
+    banner.hidden = false;
+  } catch { /* DOM not ready; console warning still stands. */ }
+}
+
 function backupCorruptStorage(key, backupKey, raw) {
   try {
     if (raw != null && localStorage.getItem(backupKey) !== raw) {
       localStorage.setItem(backupKey, raw);
     }
+    // Clean the corrupt value out so it is not re-read (and re-failed)
+    // on every load; the raw copy stays in the backup key.
+    localStorage.removeItem(key);
   } catch { /* Backup is best-effort; the reset below still proceeds. */ }
   console.warn(`SpeakUp: stored value for ${key} was unreadable and has been backed up to ${backupKey} before resetting.`);
+  showStorageNotice("Some saved SpeakUp data on this device was unreadable, so it was backed up and cleaned. Your other data is untouched.");
 }
 
 function notifyStorageError(error) {
   console.warn("SpeakUp: could not save to local storage.", error);
+  showStorageNotice("Could not save on this device — browser storage may be full. Your latest result is still shown, but may not survive a reload. Export your history, then delete old sessions to free space.");
   try {
     if (el.profileSaveStatus) {
       el.profileSaveStatus.textContent = "Couldn't save on this device — browser storage may be full. Your latest result is still shown, but may not survive a reload.";
     }
-  } catch { /* UI not ready yet (early load); console warning above stands. */ }
+  } catch { /* UI not ready yet (early load); banner above stands. */ }
 }
 
 function persistHistory() {
@@ -5097,7 +5122,14 @@ function loadHistory() {
       backupCorruptStorage(STORAGE_KEY, STORAGE_BACKUP_KEY, raw);
       return [];
     }
-    return normalizeHistory(parsed);
+    const normalized = normalizeHistory(parsed);
+    // Persist the cleaned/capped (25) history back, so dropped or
+    // repaired items do not linger in storage load after load.
+    try {
+      const cleaned = JSON.stringify(normalized);
+      if (cleaned !== raw) localStorage.setItem(STORAGE_KEY, cleaned);
+    } catch { /* Quota: in-memory history still works this session. */ }
+    return normalized;
   } catch {
     if (raw != null) backupCorruptStorage(STORAGE_KEY, STORAGE_BACKUP_KEY, raw);
     return [];
@@ -5109,9 +5141,22 @@ function loadProfile() {
   try {
     raw = localStorage.getItem(PROFILE_STORAGE_KEY);
     const saved = JSON.parse(raw || "null");
-    return saved && typeof saved === "object"
-      ? { ...PROFILE_DEFAULTS, ...saved, mascot: { ...MASCOT_DEFAULTS, ...(saved.mascot || {}) } }
-      : { ...PROFILE_DEFAULTS, mascot: { ...MASCOT_DEFAULTS } };
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
+      if (raw != null) backupCorruptStorage(PROFILE_STORAGE_KEY, PROFILE_BACKUP_KEY, raw);
+      return { ...PROFILE_DEFAULTS, mascot: { ...MASCOT_DEFAULTS } };
+    }
+    const profile = {
+      ...PROFILE_DEFAULTS,
+      name: typeof saved.name === "string" ? saved.name.trim().slice(0, 32) : "",
+      handle: typeof saved.handle === "string" ? saved.handle.trim().replace(/^@/, "").toLowerCase().slice(0, 20) : "",
+      weeklyGoal: Math.min(7, Math.max(1, Number(saved.weeklyGoal) || 3)),
+      mascot: { ...MASCOT_DEFAULTS, ...(saved.mascot && typeof saved.mascot === "object" ? saved.mascot : {}) }
+    };
+    try {
+      const cleaned = JSON.stringify(profile);
+      if (cleaned !== raw) localStorage.setItem(PROFILE_STORAGE_KEY, cleaned);
+    } catch { /* In-memory profile still works this session. */ }
+    return profile;
   } catch {
     if (raw != null) backupCorruptStorage(PROFILE_STORAGE_KEY, PROFILE_BACKUP_KEY, raw);
     return { ...PROFILE_DEFAULTS, mascot: { ...MASCOT_DEFAULTS } };
@@ -5125,7 +5170,8 @@ function saveProfile() {
       if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Saved on this device. Cloud save failed: ${error.message}`;
     });
     return true;
-  } catch {
+  } catch (error) {
+    notifyStorageError(error);
     if (el.profileSaveStatus) el.profileSaveStatus.textContent = "Couldn’t save here. Check this browser’s storage settings.";
     return false;
   }
@@ -8234,7 +8280,11 @@ function loadBuiltResume() {
     const parsed = JSON.parse(localStorage.getItem(BUILT_RESUME_KEY) || "null");
     if (!parsed || parsed.source !== "built" || typeof parsed.summary !== "string") return null;
     return parsed;
-  } catch { return null; }
+  } catch {
+    try { localStorage.removeItem(BUILT_RESUME_KEY); } catch { /* ignore */ }
+    showStorageNotice("Your saved built resume was unreadable and has been cleaned. You can build it again in Interview setup.");
+    return null;
+  }
 }
 
 function saveBuiltResume(built) {

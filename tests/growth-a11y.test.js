@@ -93,3 +93,16 @@ test("a11y: page announce/focus, week dots, progressbar valuetext", () => {
   assert.match(app, /aria-valuetext", `\$\{todayCount\} of 1 session today`/);
   assert.match(html, /id="streakNudge"[^>]*aria-live="polite"/);
 });
+
+test("corrupt storage is backed up, cleaned and announced visibly", () => {
+  assert.match(app, /function showStorageNotice/);
+  assert.match(app, /localStorage\.removeItem\(key\)/);
+  assert.match(app, /was unreadable, so it was backed up and cleaned/);
+  assert.match(styles, /\.storage-notice \{/);
+});
+
+test("quota failure shows a visible banner; history cap persists on load", () => {
+  assert.match(app, /browser storage may be full\. Your latest result is still shown/);
+  assert.match(app, /Persist the cleaned\/capped \(25\) history back/);
+  assert.match(app, /if \(cleaned !== raw\) localStorage\.setItem\(STORAGE_KEY, cleaned\)/);
+});
