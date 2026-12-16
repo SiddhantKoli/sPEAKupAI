@@ -2085,13 +2085,8 @@ function bossStrike() {
   $("#bossAnswerBtn").hidden = false;
   $("#bossSubmitBtn").hidden = true;
   const pres = window.SpeakUpPresentation;
-  let outcome = pres.bossDamage(answer, fight.level.id, fight.character.id);
-  // Specials: Storyteller-style hook bonus is baked into roster
-  // archetypes — Quiet Killer first-strike, Topper notes power via
-  // coverage, Vampire Lord time-stop heal.
-  if (fight.character.id === "quiet-killer" && fight.round === 0) outcome.damage = Math.round(outcome.damage * 1.3);
-  const coverage = state.activeResult?.presentation?.coverage?.percent;
-  if (fight.character.id === "string-fighter" && coverage >= 70) outcome.damage = Math.round(outcome.damage * 1.15);
+  // Equal stats: one shared strike path, no per-fighter bonuses.
+  const outcome = pres.bossStrikeOutcome(answer, fight.level.id, fight.character.id);
   fight.bossHp -= outcome.damage;
   if (outcome.heal) fight.playerHp = Math.min(fight.playerMax, fight.playerHp + outcome.heal);
   const damageEl = $("#bossDamage");

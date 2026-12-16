@@ -234,6 +234,14 @@
       heal: strong && character.heal ? character.heal : 0 };
   }
 
+  // One boss strike. This is the ONLY path app.js uses to turn an
+  // answer into damage, and it deliberately takes no round/coverage
+  // inputs: every fighter hits exactly as hard (equal stats promise).
+  // Ability text is flavour; there are no hidden character bonuses.
+  function bossStrikeOutcome(answer, levelId, characterId, rng) {
+    return bossDamage(answer, levelId, characterId, rng);
+  }
+
   // Deterministic fallback boss questions from slide/content text.
   // Labelled in UI when AI questions are unavailable.
   function fallbackBossQuestions(slides, topic, levelId) {
@@ -358,7 +366,7 @@
   const api = { BOSS_SPRITE, BOSS_PALETTE,
     FORMATS, PROMPTS, PHASES, TARGETS, BOSS_LEVELS,
     getFormat, getBossLevel, CHARACTERS, getCharacter, characterSprite, notesCoverage, readingScore, paceState,
-    scorePresentationLocally, bossDamage, fallbackBossQuestions,
+    scorePresentationLocally, bossDamage, bossStrikeOutcome, fallbackBossQuestions,
     parseZipEntries, xmlText, parsePptx
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

@@ -96,3 +96,22 @@ test("character roster six archetypes, equal fair stats", () => {
   const counters = P.CHARACTERS.map((c) => P.bossDamage(weak, "professor", c.id, () => 0.99).counter);
   counters.forEach((n) => assert.equal(n, counters[0]));
 });
+
+test("bossStrikeOutcome: no hidden character bonuses in any round/coverage context", () => {
+  const fs = require("node:fs");
+  const strong = "because we tested with forty students and measured the result specifically for example data shows it clearly again and in our second trial we found the same measured pattern";
+  const weak = "um like maybe i guess";
+  for (const answer of [strong, weak, ""]) {
+    const outcomes = P.CHARACTERS.map((c) => P.bossStrikeOutcome(answer, "professor", c.id, () => 0.99));
+    outcomes.forEach((o) => assert.deepEqual(o, outcomes[0]));
+    const crits = P.CHARACTERS.map((c) => P.bossStrikeOutcome(answer, "external", c.id, () => 0));
+    crits.forEach((o) => assert.deepEqual(o, crits[0]));
+  }
+  // The strike path in app.js must not reintroduce per-character
+  // multipliers (Quiet Killer round-1 x1.3 / String Fighter coverage
+  // x1.15 were the audit findings).
+  const app = fs.readFileSync(require("node:path").join(__dirname, "..", "app.js"), "utf8");
+  const strike = app.slice(app.indexOf("function bossStrike"), app.indexOf("function renderStoryResult"));
+  assert.match(strike, /bossStrikeOutcome/);
+  assert.doesNotMatch(strike, /quiet-killer|string-fighter|1\.3|1\.15|coverage/);
+});
