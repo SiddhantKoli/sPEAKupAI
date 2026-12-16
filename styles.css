@@ -243,16 +243,21 @@ html[data-theme="dark"] .logo-on-dark {
   right: clamp(14px, 2vw, 24px);
   bottom: clamp(14px, 2vw, 24px);
   z-index: 55;
-  display: grid;
-  width: 50px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 50px;
   height: 50px;
-  padding: 0;
+  padding: 0 14px;
   place-items: center;
   color: var(--ink);
   background: var(--paper);
   border: 2px solid var(--ink);
-  border-radius: 50%;
+  border-radius: 999px;
   box-shadow: 3px 3px 0 var(--ink);
+  font: 900 .78rem Inter, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .06em;
   transition: transform .16s ease, box-shadow .16s ease, background-color .16s ease;
 }
 
@@ -266,7 +271,7 @@ body.auth-gate .music-toggle { display: none !important; }
 .music-icon-off { display: none; }
 .music-toggle[aria-pressed="false"] .music-icon-on { display: none; }
 .music-toggle[aria-pressed="false"] .music-icon-off { display: block; }
-@media (max-width: 520px) { .music-toggle { width: 46px; height: 46px; } }
+@media (max-width: 520px) { .music-toggle { height: 46px; padding: 0 11px; } .music-toggle-label { font-size: .7rem; } }
 
 .music-track-menu {
   position: fixed;
@@ -2506,8 +2511,9 @@ main {
 }
 
 /* ATS-friendly resume: plain single-column text, no graphics or tables. */
-.ats-resume { font-family: Arial, Helvetica, sans-serif; color: #111; line-height: 1.5; }
+.ats-resume, .ats-resume h1, .ats-resume h2 { font-family: Arial, Helvetica, sans-serif; color: #111; line-height: 1.5; }
 .ats-resume h1 { margin: 0 0 2px; font-size: 26px; }
+.ats-contact { margin: -10px 0 16px; font-size: 13px; color: #333; }
 .ats-role { margin: 0 0 16px; font-size: 15px; color: #333; }
 .ats-section { margin: 0 0 16px; break-inside: avoid; }
 .ats-section h2 { margin: 0 0 4px; padding-bottom: 2px; border-bottom: 1px solid #111; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }

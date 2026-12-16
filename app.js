@@ -513,6 +513,10 @@ const el = {
   buildResumeBtn: document.querySelector("#buildResumeBtn"),
   resumeBuilderPanel: document.querySelector("#resumeBuilderPanel"),
   builderName: document.querySelector("#builderName"),
+  builderEmail: document.querySelector("#builderEmail"),
+  builderPhone: document.querySelector("#builderPhone"),
+  builderLocation: document.querySelector("#builderLocation"),
+  builderLink: document.querySelector("#builderLink"),
   builderTargetRole: document.querySelector("#builderTargetRole"),
   builderExperience: document.querySelector("#builderExperience"),
   builderCurrentRole: document.querySelector("#builderCurrentRole"),
@@ -838,6 +842,11 @@ function createBackgroundMusicController() {
   }
 
   function syncButton() {
+    const settingsMusic = document.querySelector("#settingsMusicToggle");
+    if (settingsMusic) {
+      settingsMusic.textContent = enabled ? "Music: on — tap to mute" : "Music: off — tap to turn on";
+      settingsMusic.setAttribute("aria-pressed", String(enabled));
+    }
     buttons.forEach((button) => {
       const label = enabled ? "Mute background music" : "Turn on background music";
       button.setAttribute("aria-pressed", String(enabled));
@@ -854,8 +863,13 @@ function createBackgroundMusicController() {
     });
   }
 
+  // Music control (and playback, when the user turned it on) is available
+  // on every browsing page — home, growth, profile, history included —
+  // not just practice setup. Flow/speaking/auth pages stay silent.
+  const MUSIC_PAGES = new Set(["home", "setup", "drills", "plan", "results", "progress", "history", "compare", "profile", "doodles"]);
+  function musicAllowedHere() { return websiteActive && MUSIC_PAGES.has(activePage); }
   function shouldPlay() {
-    return websiteActive && activePage === "setup" && enabled && blockers.size === 0
+    return musicAllowedHere() && enabled && blockers.size === 0
       && document.visibilityState !== "hidden";
   }
 
@@ -938,7 +952,7 @@ function createBackgroundMusicController() {
   }
 
   function openTrackMenu() {
-    if (!trackMenu || !websiteActive || activePage !== "setup") return;
+    if (!trackMenu || !musicAllowedHere()) return;
     trackMenu.hidden = false;
     toggleButton?.setAttribute("aria-expanded", "true");
     syncTrackOptions();
@@ -962,6 +976,10 @@ function createBackgroundMusicController() {
       : event.key === "End" ? trackOptions.length - 1
         : (currentIndex + (event.key === "ArrowDown" ? 1 : -1) + trackOptions.length) % trackOptions.length;
     trackOptions[nextIndex]?.focus();
+  });
+  document.querySelector("#musicTracksButton")?.addEventListener("click", () => {
+    if (trackMenu && !trackMenu.hidden) closeTrackMenu(true);
+    else openTrackMenu();
   });
   toggleButton?.addEventListener("contextmenu", (event) => {
     event.preventDefault();
@@ -996,7 +1014,7 @@ function createBackgroundMusicController() {
 
   buttons.forEach((button) => button.addEventListener("click", () => {
     // If autoplay was denied during login, use this explicit gesture to retry it.
-    const retryBlockedPlayback = enabled && websiteActive && activePage === "setup" && blockers.size === 0 && audio.paused;
+    const retryBlockedPlayback = enabled && musicAllowedHere() && blockers.size === 0 && audio.paused;
     if (!retryBlockedPlayback) enabled = !enabled;
     try { localStorage.setItem(MUSIC_ENABLED_KEY, String(enabled)); } catch { /* Keep the preference for this page session. */ }
     reconcile();
@@ -1020,15 +1038,23 @@ function createBackgroundMusicController() {
       websiteActive = false;
       primerActive = false;
       buttons.forEach((button) => { button.hidden = true; });
+      const tracksButton = document.querySelector("#musicTracksButton");
+      if (tracksButton) tracksButton.hidden = true;
       closeTrackMenu();
       reconcile();
     },
     setPage(page) {
       activePage = page;
-      buttons.forEach((button) => { button.hidden = !websiteActive || page !== "setup"; });
-      if (page !== "setup") closeTrackMenu();
+      const show = musicAllowedHere();
+      buttons.forEach((button) => { button.hidden = !show; });
+      const tracksButton = document.querySelector("#musicTracksButton");
+      if (tracksButton) tracksButton.hidden = !show;
+      if (!show) closeTrackMenu();
       reconcile();
     },
+    toggle() { toggleButton?.click(); },
+    openMenu() { openTrackMenu(); },
+    isEnabled() { return enabled; },
     primeFromGesture() {
       // Never run the track silently to bank autoplay permission: a running
       // media element claims audio focus and shows lock-screen controls.
@@ -3019,7 +3045,7 @@ function maybeShowOnboardingTour() {
 // if the fetch fails the static fallback text in the HTML stays.
 async function loadVersionStamp() {
   try {
-    const response = await fetch("/version.json");
+    const response = await fetch("./version.json", { cache: "no-store" });
     if (!response.ok) return;
     const info = await response.json().catch(() => null);
     if (!info?.version || !info?.buildDate) return;
@@ -4274,6 +4300,7 @@ function startTranscribeProgress() {
   el.transcribeProgressLabel.textContent = labels[0];
   el.transcribeMeterFill.style.width = `${progress}%`;
   el.transcribeMeter.setAttribute("aria-valuenow", String(progress));
+  el.transcribeMeter.setAttribute("aria-valuetext", `${Math.round(progress)} percent`);
   if (el.evaluate) el.evaluate.disabled = true;
 
   state.transcribeProgressId = setInterval(() => {
@@ -4282,6 +4309,7 @@ function startTranscribeProgress() {
     if (progress > 92) progress = 92;
     el.transcribeMeterFill.style.width = `${progress}%`;
     el.transcribeMeter.setAttribute("aria-valuenow", String(Math.round(progress)));
+    el.transcribeMeter.setAttribute("aria-valuetext", `${Math.round(progress)} percent`);
 
     if (progress < 30) el.transcribeProgressLabel.textContent = labels[0];
     else if (progress < 55) el.transcribeProgressLabel.textContent = labels[1];
@@ -4300,17 +4328,20 @@ function stopTranscribeProgress(complete) {
   if (complete) {
     el.transcribeMeterFill.style.width = "100%";
     el.transcribeMeter.setAttribute("aria-valuenow", "100");
+    el.transcribeMeter.setAttribute("aria-valuetext", "100 percent");
     el.transcribeProgressLabel.textContent = "Done";
     window.setTimeout(() => {
       el.transcribeProgress.setAttribute("aria-busy", "false");
       el.transcribeMeterFill.style.width = "0%";
       el.transcribeMeter.setAttribute("aria-valuenow", "0");
+    el.transcribeMeter.setAttribute("aria-valuetext", "0 percent");
       if (el.evaluate) el.evaluate.disabled = false;
     }, 320);
   } else {
     el.transcribeProgress.setAttribute("aria-busy", "false");
     el.transcribeMeterFill.style.width = "0%";
     el.transcribeMeter.setAttribute("aria-valuenow", "0");
+    el.transcribeMeter.setAttribute("aria-valuetext", "0 percent");
     if (el.evaluate) el.evaluate.disabled = false;
   }
 }
@@ -5043,22 +5074,47 @@ function saveAttempt(result) {
 // crafted payload must be repaired or dropped item-by-item, never crash
 // rendering. Corrupt JSON is backed up raw before resetting.
 
+// Visible storage notice (corrupt data cleaned, quota full): a banner the
+// user can actually see on whatever page they are on, not just a console
+// warning or a status line buried on the profile page.
+function showStorageNotice(message) {
+  try {
+    let banner = document.querySelector("#storageNotice");
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "storageNotice";
+      banner.className = "storage-notice";
+      banner.setAttribute("role", "alert");
+      banner.innerHTML = `<span class="storage-notice-text"></span><button type="button" class="storage-notice-dismiss" aria-label="Dismiss storage notice">✕</button>`;
+      banner.querySelector(".storage-notice-dismiss").addEventListener("click", () => { banner.hidden = true; });
+      document.body.appendChild(banner);
+    }
+    banner.querySelector(".storage-notice-text").textContent = message;
+    banner.hidden = false;
+  } catch { /* DOM not ready; console warning still stands. */ }
+}
+
 function backupCorruptStorage(key, backupKey, raw) {
   try {
     if (raw != null && localStorage.getItem(backupKey) !== raw) {
       localStorage.setItem(backupKey, raw);
     }
+    // Clean the corrupt value out so it is not re-read (and re-failed)
+    // on every load; the raw copy stays in the backup key.
+    localStorage.removeItem(key);
   } catch { /* Backup is best-effort; the reset below still proceeds. */ }
   console.warn(`SpeakUp: stored value for ${key} was unreadable and has been backed up to ${backupKey} before resetting.`);
+  showStorageNotice("Some saved SpeakUp data on this device was unreadable, so it was backed up and cleaned. Your other data is untouched.");
 }
 
 function notifyStorageError(error) {
   console.warn("SpeakUp: could not save to local storage.", error);
+  showStorageNotice("Could not save on this device — browser storage may be full. Your latest result is still shown, but may not survive a reload. Export your history, then delete old sessions to free space.");
   try {
     if (el.profileSaveStatus) {
       el.profileSaveStatus.textContent = "Couldn't save on this device — browser storage may be full. Your latest result is still shown, but may not survive a reload.";
     }
-  } catch { /* UI not ready yet (early load); console warning above stands. */ }
+  } catch { /* UI not ready yet (early load); banner above stands. */ }
 }
 
 function persistHistory() {
@@ -5342,7 +5398,14 @@ function loadHistory() {
       backupCorruptStorage(STORAGE_KEY, STORAGE_BACKUP_KEY, raw);
       return [];
     }
-    return normalizeHistory(parsed);
+    const normalized = normalizeHistory(parsed);
+    // Persist the cleaned/capped (25) history back, so dropped or
+    // repaired items do not linger in storage load after load.
+    try {
+      const cleaned = JSON.stringify(normalized);
+      if (cleaned !== raw) localStorage.setItem(STORAGE_KEY, cleaned);
+    } catch { /* Quota: in-memory history still works this session. */ }
+    return normalized;
   } catch {
     if (raw != null) backupCorruptStorage(STORAGE_KEY, STORAGE_BACKUP_KEY, raw);
     return [];
@@ -5354,9 +5417,22 @@ function loadProfile() {
   try {
     raw = localStorage.getItem(PROFILE_STORAGE_KEY);
     const saved = JSON.parse(raw || "null");
-    return saved && typeof saved === "object"
-      ? { ...PROFILE_DEFAULTS, ...saved, mascot: { ...MASCOT_DEFAULTS, ...(saved.mascot || {}) } }
-      : { ...PROFILE_DEFAULTS, mascot: { ...MASCOT_DEFAULTS } };
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
+      if (raw != null) backupCorruptStorage(PROFILE_STORAGE_KEY, PROFILE_BACKUP_KEY, raw);
+      return { ...PROFILE_DEFAULTS, mascot: { ...MASCOT_DEFAULTS } };
+    }
+    const profile = {
+      ...PROFILE_DEFAULTS,
+      name: typeof saved.name === "string" ? saved.name.trim().slice(0, 32) : "",
+      handle: typeof saved.handle === "string" ? saved.handle.trim().replace(/^@/, "").toLowerCase().slice(0, 20) : "",
+      weeklyGoal: Math.min(7, Math.max(1, Number(saved.weeklyGoal) || 3)),
+      mascot: { ...MASCOT_DEFAULTS, ...(saved.mascot && typeof saved.mascot === "object" ? saved.mascot : {}) }
+    };
+    try {
+      const cleaned = JSON.stringify(profile);
+      if (cleaned !== raw) localStorage.setItem(PROFILE_STORAGE_KEY, cleaned);
+    } catch { /* In-memory profile still works this session. */ }
+    return profile;
   } catch {
     if (raw != null) backupCorruptStorage(PROFILE_STORAGE_KEY, PROFILE_BACKUP_KEY, raw);
     return { ...PROFILE_DEFAULTS, mascot: { ...MASCOT_DEFAULTS } };
@@ -5370,7 +5446,8 @@ function saveProfile() {
       if (el.profileSaveStatus) el.profileSaveStatus.textContent = `Saved on this device. Cloud save failed: ${error.message}`;
     });
     return true;
-  } catch {
+  } catch (error) {
+    notifyStorageError(error);
     if (el.profileSaveStatus) el.profileSaveStatus.textContent = "Couldn’t save here. Check this browser’s storage settings.";
     return false;
   }
@@ -5401,17 +5478,30 @@ function isValidDayKey(key) {
 
 function emptyStreakAggregates() {
   return {
-    v: 1, dayKeys: [], dayCounts: {}, totalSessions: 0,
+    v: 2, dayKeys: [], dayCounts: {}, totalSessions: 0,
     totalScoredSessions: 0, totalSeconds: 0, bestStreak: 0, recentSessionIds: []
   };
+}
+
+// One rule everywhere (streak, weekly goal, growth totals): only scored
+// sessions on or before today count. Unscored attempts (no usable speech)
+// and future-dated sessions never complete a goal or extend a streak.
+function isScoredSession(item) {
+  return Number.isFinite(item?.overall) && item.overall > 0;
+}
+function isFutureSession(item) {
+  const date = new Date(item?.date);
+  return Number.isFinite(date.getTime()) && localDayKey(date) > localDayKey(new Date());
+}
+function countsTowardProgress(item) {
+  return isScoredSession(item) && !isFutureSession(item);
 }
 
 function historyDayCounts(history) {
   const counts = {};
   (Array.isArray(history) ? history : []).forEach((item) => {
-    const date = new Date(item?.date);
-    if (!Number.isFinite(date.getTime())) return;
-    const key = localDayKey(date);
+    if (!countsTowardProgress(item)) return;
+    const key = localDayKey(new Date(item.date));
     counts[key] = (counts[key] || 0) + 1;
   });
   return counts;
@@ -5419,16 +5509,17 @@ function historyDayCounts(history) {
 
 function finalizeStreakAggregates(aggregates) {
   const dayCounts = {};
+  const todayKey = localDayKey(new Date());
   Object.entries(aggregates.dayCounts || {}).forEach(([key, count]) => {
-    if (isValidDayKey(key)) dayCounts[key] = Math.max(1, Math.min(10000, Math.round(Number(count) || 1)));
+    if (isValidDayKey(key) && key <= todayKey) dayCounts[key] = Math.max(1, Math.min(10000, Math.round(Number(count) || 1)));
   });
   (aggregates.dayKeys || []).forEach((key) => {
-    if (isValidDayKey(key) && !dayCounts[key]) dayCounts[key] = 1;
+    if (isValidDayKey(key) && key <= todayKey && !dayCounts[key]) dayCounts[key] = 1;
   });
   const dayKeys = Object.keys(dayCounts).sort();
   const computedBest = streakStats(dayKeys).best;
   return {
-    v: 1,
+    v: 2,
     dayKeys,
     dayCounts,
     totalSessions: Math.max(0, Math.round(Number(aggregates.totalSessions) || 0)),
@@ -5442,10 +5533,10 @@ function finalizeStreakAggregates(aggregates) {
 
 function seedStreakAggregates(history) {
   const items = Array.isArray(history) ? history : [];
-  const scored = items.filter((item) => Number.isFinite(item.overall) && item.overall > 0);
+  const scored = items.filter(countsTowardProgress);
   return finalizeStreakAggregates({
     dayCounts: historyDayCounts(items),
-    totalSessions: items.length,
+    totalSessions: scored.length,
     totalScoredSessions: scored.length,
     totalSeconds: scored.reduce((sum, item) => sum + (Number(item.metrics?.duration) || 0), 0),
     recentSessionIds: items.map((item) => String(item.id || "")).filter(Boolean)
@@ -5465,11 +5556,10 @@ function mergeHistoryIntoAggregates(aggregates, history) {
     const id = String(item?.id || "");
     if (!id || next.recentSessionIds.includes(id)) return;
     next.recentSessionIds.push(id);
+    if (!countsTowardProgress(item)) return;
     next.totalSessions += 1;
-    if (Number.isFinite(item.overall) && item.overall > 0) {
-      next.totalScoredSessions += 1;
-      next.totalSeconds += Number(item.metrics?.duration) || 0;
-    }
+    next.totalScoredSessions += 1;
+    next.totalSeconds += Number(item.metrics?.duration) || 0;
   });
   return finalizeStreakAggregates(next);
 }
@@ -5525,7 +5615,24 @@ function loadStreakAggregates(history) {
       persistStreakAggregates();
       return seeded;
     }
-    const merged = mergeHistoryIntoAggregates(finalizeStreakAggregates(parsed), history);
+    let base = parsed;
+    if (Number(parsed.v) < 2) {
+      // v1 counted unscored/future sessions toward streaks. Subtract the
+      // ones still visible in history; older aggregate days stay intact.
+      const dayCounts = { ...(parsed.dayCounts || {}) };
+      let totalSessions = Math.round(Number(parsed.totalSessions) || 0);
+      (Array.isArray(history) ? history : []).forEach((item) => {
+        if (countsTowardProgress(item)) return;
+        const date = new Date(item?.date);
+        if (!Number.isFinite(date.getTime())) return;
+        const key = localDayKey(date);
+        if (dayCounts[key] > 1) dayCounts[key] -= 1;
+        else delete dayCounts[key];
+        totalSessions = Math.max(0, totalSessions - 1);
+      });
+      base = { ...parsed, dayCounts, totalSessions };
+    }
+    const merged = mergeHistoryIntoAggregates(finalizeStreakAggregates(base), history);
     state.streakAggregates = merged;
     persistStreakAggregates();
     return merged;
@@ -5554,7 +5661,8 @@ function attemptDayKeys() {
 }
 
 function streakStats(dayKeys, storedBest = 0) {
-  const uniqueDays = [...new Set(dayKeys)].sort();
+  const todayKey = localDayKey(new Date());
+  const uniqueDays = [...new Set(dayKeys)].filter((day) => day <= todayKey).sort();
   const days = new Set(uniqueDays);
   const today = localDayKey(new Date());
   const start = days.has(today) ? today : days.has(shiftDayKey(today, -1)) ? shiftDayKey(today, -1) : null;
@@ -5613,6 +5721,7 @@ function renderProfile() {
   if (el.weeklyGoalProgress) {
     el.weeklyGoalProgress.setAttribute("aria-valuemax", String(goal));
     el.weeklyGoalProgress.setAttribute("aria-valuenow", String(Math.min(goal, weekCount)));
+    el.weeklyGoalProgress.setAttribute("aria-valuetext", `${weekCount} of ${goal} sessions this week`);
   }
   if (el.weeklyGoalFill) el.weeklyGoalFill.style.width = `${progress}%`;
   if (el.weeklyGoalMessage) {
@@ -5626,7 +5735,8 @@ function renderProfile() {
       const count = dayKeys.filter((key) => key === day).length;
       const date = new Date(`${day}T12:00:00`);
       const label = new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date);
-      return `<span class="goal-day${count ? " is-active" : ""}${day === today ? " is-today" : ""}" title="${label}: ${count} session${count === 1 ? "" : "s"}"><small>${["M", "T", "W", "T", "F", "S", "S"][index]}</small><i>${count ? "✓" : ""}</i></span>`;
+      const dayName = new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(date);
+      return `<span class="goal-day${count ? " is-active" : ""}${day === today ? " is-today" : ""}" role="img" aria-label="${dayName}${day === today ? " (today)" : ""}: ${count} session${count === 1 ? "" : "s"}" title="${label}: ${count} session${count === 1 ? "" : "s"}"><small aria-hidden="true">${["M", "T", "W", "T", "F", "S", "S"][index]}</small><i aria-hidden="true">${count ? "✓" : ""}</i></span>`;
     }).join("");
   }
   if (el.currentStreak) el.currentStreak.textContent = String(streak.current);
@@ -5676,7 +5786,10 @@ function renderStreakNudge(streak, dayKeys) {
       ? "One session today keeps your streak alive — miss today and it resets to zero."
       : `One session today keeps your ${streak.current}-day streak alive — miss today and it resets to zero.`;
   }
-  if (el.streakNudgeProgress) el.streakNudgeProgress.setAttribute("aria-valuenow", String(Math.min(1, todayCount)));
+  if (el.streakNudgeProgress) {
+    el.streakNudgeProgress.setAttribute("aria-valuenow", String(Math.min(1, todayCount)));
+    el.streakNudgeProgress.setAttribute("aria-valuetext", `${todayCount} of 1 session today`);
+  }
   if (el.streakNudgeFill) el.streakNudgeFill.style.width = `${Math.min(100, todayCount * 100)}%`;
   if (el.streakNudgeToday) el.streakNudgeToday.textContent = `${todayCount} of 1 session today`;
   nudge.hidden = false;
@@ -5685,7 +5798,7 @@ function renderStreakNudge(streak, dayKeys) {
 function renderProgress() {
   renderTrends();
   renderProfile();
-  const attempts = state.history.filter((item) => Number.isFinite(item.overall) && item.overall > 0);
+  const attempts = state.history.filter(countsTowardProgress);
   const aggregates = state.streakAggregates || emptyStreakAggregates();
   if (!attempts.length) {
     if (el.totalSpeeches) el.totalSpeeches.textContent = String(aggregates.totalScoredSessions || 0);
@@ -5713,7 +5826,7 @@ function renderTrends() {
   const container = el.trends;
   if (!container) return;
 
-  const attempts = state.history.filter((item) => Number.isFinite(item.overall) && item.overall > 0).reverse();
+  const attempts = state.history.filter(countsTowardProgress).reverse();
   if (!attempts.length) {
     container.innerHTML = `
       <div class="growth-empty">
@@ -5897,15 +6010,26 @@ function buildTrendSvg(values, opts, title, width, height, sessions = []) {
   // Poster ghost numeral: huge and faint behind the line. It rests on the
   // latest value and follows whichever session the user scrubs to, so the
   // big number is live data, not decoration.
-  const ghost = `<text class="chart-ghost" x="${W - pad.r - 4}" y="${baseY - 2}" text-anchor="end" font-size="${ghostFontSize(fmtAxis(values[latestIndex]), plotW, plotH)}">${fmtAxis(values[latestIndex])}</text>`;
+  const ghost = `<text class="chart-ghost" x="${W - pad.r - 4}" y="${baseY - 6}" text-anchor="end" font-size="${ghostFontSize(fmtAxis(values[latestIndex]), plotW, plotH)}">${fmtAxis(values[latestIndex])}</text>`;
   const crosshair = `<line class="chart-crosshair" x1="0" y1="${pad.t}" x2="0" y2="${baseY}" hidden/>`;
-  const showValue = (i) => n <= 12 || i === latestIndex || i === finiteIndexes[0];
+  // Thin value labels by real pixel spacing so neighbouring sessions
+  // never collide on mobile (or merge at the right edge on desktop):
+  // latest always shows, then walk left keeping a minimum gap.
+  const labelGap = compact ? 50 : 68;
+  const shownValues = new Set([latestIndex]);
+  let lastShownX = x(latestIndex);
+  for (let k = finiteIndexes.length - 2; k >= 0; k -= 1) {
+    const i = finiteIndexes[k];
+    if (lastShownX - x(i) >= labelGap) { shownValues.add(i); lastShownX = x(i); }
+  }
   const valueLabels = values.map((v, i) => {
-    if (!Number.isFinite(v) || !showValue(i)) return "";
-    const above = y(v) > pad.t + 12;
-    const ly = above ? y(v) - 14 : y(v) + 26;
-    const lx = Math.min(Math.max(x(i), pad.l + 26), W - pad.r - 22);
-    return `<text class="chart-value${i === latestIndex ? " chart-value-latest" : ""}" data-index="${i}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${fmtAxis(v)}</text>`;
+    if (!Number.isFinite(v) || !shownValues.has(i)) return "";
+    const text = fmtAxis(v);
+    const halfText = Math.max(14, text.length * (compact ? 6 : 8));
+    const above = y(v) > pad.t + 16;
+    const ly = Math.min(baseY - 4, Math.max(pad.t + 12, above ? y(v) - 14 : y(v) + 28));
+    const lx = Math.min(Math.max(x(i), pad.l + halfText), W - pad.r - halfText);
+    return `<text class="chart-value${i === latestIndex ? " chart-value-latest" : ""}" data-index="${i}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${text}</text>`;
   }).join("");
   const dots = values.map((v, i) => Number.isFinite(v)
     ? `<circle class="chart-dot${i === latestIndex ? " chart-dot-latest" : ""}" data-index="${i}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${i === latestIndex ? 8 : 6}"/>` : "").join("");
@@ -5914,14 +6038,20 @@ function buildTrendSvg(values, opts, title, width, height, sessions = []) {
     if (!Number.isFinite(v)) return "";
     const when = sessions[i] && sessions[i].date ? `, ${formatSessionDate(sessions[i].date)}` : "";
     const what = sessions[i] && sessions[i].label ? `, ${sessions[i].label}` : "";
-    return `<circle class="chart-hit" data-index="${i}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${compact ? 17 : 20}" tabindex="0" focusable="true" role="button" aria-label="${escapeHtml(`${title}, session ${i + 1} of ${n}: ${fmtAxis(v)}${opts.unit}${when}${what}`)}"/>`;
+    return `<circle class="chart-hit" data-index="${i}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${compact ? 17 : 20}" tabindex="${i === latestIndex ? "0" : "-1"}" focusable="true" role="button" aria-label="${escapeHtml(`${title}, session ${i + 1} of ${n}: ${fmtAxis(v)}${opts.unit}${when}${what}. Use left and right arrow keys to inspect other sessions.`)}"/>`;
   }).join("");
+  const shownSessions = new Set([n - 1]);
+  let lastSessionX = x(n - 1);
+  for (let i = n - 2; i >= 0; i -= 1) {
+    if (lastSessionX - x(i) >= 36) { shownSessions.add(i); lastSessionX = x(i); }
+  }
   const xLabels = values.map((v, i) => {
-    if (n > 12 && i !== 0 && i !== n - 1 && i !== Math.floor((n - 1) / 2)) return "";
-    return `<text class="chart-session" x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="middle">${String(i + 1).padStart(2, "0")}</text>`;
+    if (!shownSessions.has(i)) return "";
+    const lx = Math.min(Math.max(x(i), pad.l + 12), W - pad.r - 12);
+    return `<text class="chart-session" x="${lx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${String(i + 1).padStart(2, "0")}</text>`;
   }).join("");
 
-  return `<svg class="chart-svg${compact ? " chart-compact" : ""}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-plot-w="${plotW}" data-plot-h="${plotH}" data-pad-l="${pad.l}" data-pad-r="${pad.r}" role="img" aria-label="${title} — ${titleForTrend(values)}. Hover, tap or tab to a point to inspect a session.">
+  return `<svg class="chart-svg${compact ? " chart-compact" : ""}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-plot-w="${plotW}" data-plot-h="${plotH}" data-pad-l="${pad.l}" data-pad-r="${pad.r}" role="img" aria-label="${title} — ${titleForTrend(values)}. Hover, tap, or tab in and use arrow keys to inspect a session.">
     ${gridLines}
     <line class="chart-baseline" x1="${pad.l}" y1="${baseY}" x2="${W - pad.r}" y2="${baseY}"/>
     ${areas}
@@ -5937,10 +6067,12 @@ function buildTrendSvg(values, opts, title, width, height, sessions = []) {
 }
 
 function ghostFontSize(text, plotW, plotH) {
-  // Bebas numerals are narrow; shrink as the value gains characters so
-  // 106 / 3.2 sit inside the block instead of bleeding over the axis.
+  // Bebas numerals are narrow (~0.55em each); cap by both plot height and
+  // a share of plot width so even a single-session ghost (huge plot,
+  // one value) stays fully inside the card instead of clipping.
   const chars = Math.max(String(text).length, 1);
-  return Math.round(Math.min(plotH * 0.86, (plotW * 0.42) / (0.52 * chars) * 1.9, plotW * 0.36 * (chars === 1 ? 1 : 1.55 / chars + 0.45)));
+  const byWidth = (plotW * 0.6) / (0.55 * chars);
+  return Math.max(28, Math.round(Math.min(plotH * 0.82, byWidth)));
 }
 
 function formatSessionDate(iso) {
@@ -6047,9 +6179,20 @@ function wireTrendInteractions(plot, card) {
     if (pinnedIndex == null) reset();
   });
 
-  hits.forEach((hit) => {
+  hits.forEach((hit, hitPos) => {
     const index = Number(hit.dataset.index);
-    hit.addEventListener("focus", () => activate(index));
+    hit.addEventListener("focus", () => {
+      hits.forEach((other) => { other.tabIndex = other === hit ? 0 : -1; });
+      activate(index);
+    });
+    hit.addEventListener("keydown", (event) => {
+      if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const nextPos = event.key === "Home" ? 0
+        : event.key === "End" ? hits.length - 1
+          : Math.min(hits.length - 1, Math.max(0, hitPos + (["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : -1)));
+      hits[nextPos]?.focus();
+    });
     hit.addEventListener("blur", () => { if (pinnedIndex == null) reset(); });
     hit.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -6092,8 +6235,9 @@ function downloadBlob(blob, filename) {
 }
 
 function loadReportLogo() {
-  const theme = document.documentElement.getAttribute("data-theme");
-  const logoSrc = theme === "dark" ? "./speakup-logo.svg" : "./speakup-logo-on-light.svg";
+  // Print is always on white paper: always the on-light logo, never the
+  // dark-theme variant (which printed as a black blob).
+  const logoSrc = "./speakup-logo-on-light.svg";
   if (state.reportLogo && state.reportLogoSource === logoSrc) return Promise.resolve(state.reportLogo);
   return new Promise((resolve) => {
     const img = new Image();
@@ -6225,9 +6369,7 @@ function buildPrintMarkup(result) {
   const transcript = result.transcript
     ? `<section class="print-section"><h3>Transcript</h3><p class="print-transcript">${escapeHtml(result.transcript)}</p></section>`
     : "";
-  const fallbackLogo = document.documentElement.getAttribute("data-theme") === "dark"
-    ? "./speakup-logo.svg"
-    : "./speakup-logo-on-light.svg";
+  const fallbackLogo = "./speakup-logo-on-light.svg";
   const title = result.interview?.config?.position || result.challenge.text;
   const scoreText = hasSpeech && Number.isFinite(result.overall) && result.overall > 0 ? `${result.overall.toFixed(1)}<small>/10</small>` : "Not scored";
   const durationLabel = result.interview
@@ -7360,7 +7502,7 @@ function getPreferredTheme() {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-function applyTheme(theme) {
+function applyTheme(theme, { persist = false } = {}) {
   const next = theme === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", next);
   const logoSrc = next === "dark" ? "./speakup-logo.svg" : "./speakup-logo-on-light.svg";
@@ -7369,10 +7511,10 @@ function applyTheme(theme) {
       img.setAttribute(img.tagName.toLowerCase() === "image" ? "href" : "src", logoSrc);
     }
   });
-  try {
-    localStorage.setItem(THEME_KEY, next);
-  } catch {
-    /* ignore */
+  // Only an explicit toggle persists. Boot/OS-derived theme is NOT
+  // written, so later OS light/dark changes keep being followed.
+  if (persist) {
+    try { localStorage.setItem(THEME_KEY, next); } catch { /* ignore */ }
   }
 
   const switchTo = next === "dark" ? "light" : "dark";
@@ -7384,6 +7526,11 @@ function applyTheme(theme) {
     if (text) text.textContent = label;
     el.themeToggle.setAttribute("aria-label", aria);
   }
+  const settingsTheme = document.getElementById("settingsThemeToggle");
+  if (settingsTheme) {
+    settingsTheme.textContent = `Theme: ${next} — tap for ${switchTo}`;
+    settingsTheme.setAttribute("aria-label", aria);
+  }
   const roomThemeToggle = document.getElementById("roomThemeToggle");
   if (roomThemeToggle) {
     const text = roomThemeToggle.querySelector(".room-theme-label");
@@ -7394,8 +7541,20 @@ function applyTheme(theme) {
 
 function toggleTheme() {
   const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-  applyTheme(current === "dark" ? "light" : "dark");
+  applyTheme(current === "dark" ? "light" : "dark", { persist: true });
 }
+
+// Follow live OS theme changes until the user makes an explicit choice.
+try {
+  const osTheme = window.matchMedia("(prefers-color-scheme: dark)");
+  const onOsThemeChange = (event) => {
+    let saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
+    if (saved !== "dark" && saved !== "light") applyTheme(event.matches ? "dark" : "light");
+  };
+  if (osTheme.addEventListener) osTheme.addEventListener("change", onOsThemeChange);
+  else if (osTheme.addListener) osTheme.addListener(onOsThemeChange);
+} catch { /* matchMedia unavailable: boot theme stands. */ }
 
 function abortFlow() {
   state.flowGeneration += 1;
@@ -7439,6 +7598,10 @@ function showPage(pageName) {
   } else if (pageName === "home") {
     delete document.documentElement.dataset.side;
     delete document.documentElement.dataset.entryMode;
+  } else if (!FLOW_PAGES.has(pageName) && pageName !== "setup") {
+    // Interview serif/navy chrome belongs to interview setup + room only;
+    // it must not leak onto growth/profile/history/results (dark or light).
+    delete document.documentElement.dataset.side;
   }
   const aliases = { practice: "setup", interview: "setup", storytelling: "setup", presentation: "setup", login: "auth", signup: "auth" };
   const requested = aliases[pageName] || pageName;
@@ -7502,6 +7665,25 @@ function showPage(pageName) {
 
   // A realtime update that arrived mid-session is applied once it is safe.
   if (!FLOW_PAGES.has(safePage)) applyPendingCloudUpdate();
+
+  // Screen-reader page change: announce the new page and, when navigation
+  // came from a link/menu (or nothing is focused), move focus to its
+  // heading instead of leaving it on a now-hidden control.
+  const announcer = document.querySelector("#pageAnnouncer");
+  const activeSection = document.querySelector(`[data-page="${safePage}"]`);
+  const heading = activeSection?.querySelector("h1, h2");
+  const pageLabel = heading?.textContent?.trim().replace(/\s+/g, " ") || safePage;
+  if (announcer && showPage.lastAnnounced !== safePage) {
+    announcer.textContent = `${pageLabel} page`;
+  }
+  const cameFromNav = !document.activeElement || document.activeElement === document.body
+    || document.activeElement.closest?.("[data-page-link], .menu-panel, .top-nav, [data-page]:not(.active)");
+  if (heading && cameFromNav && !FLOW_PAGES.has(safePage) && safePage !== "auth"
+      && showPage.lastAnnounced !== safePage) {
+    heading.setAttribute("tabindex", "-1");
+    heading.focus({ preventScroll: true });
+  }
+  showPage.lastAnnounced = safePage;
 }
 
 const DEEP_LINK_PAGES = ["home", "practice", "interview", "storytelling", "presentation", "drills", "plan", "progress", "history", "profile", "results", "compare", "doodles"];
@@ -8192,13 +8374,40 @@ window.addEventListener("speakup:coach-change", (event) => {
 });
 el.profileForm?.addEventListener("submit", (event) => {
   event.preventDefault();
-  state.profile.name = el.profileName.value.trim().slice(0, 32);
-  state.profile.handle = el.profileHandleInput.value.trim().replace(/^@/, "").replace(/[^a-z0-9_]/gi, "").slice(0, 20).toLowerCase();
+  const name = el.profileName.value.trim().replace(/\s+/g, " ").slice(0, 32);
+  const handle = el.profileHandleInput.value.trim().replace(/^@/, "").toLowerCase();
+  const error = document.querySelector("#profileFormError");
+  const fail = (message, field) => {
+    if (error) { error.textContent = message; error.hidden = false; }
+    field?.setAttribute("aria-invalid", "true");
+    field?.focus();
+  };
+  [el.profileName, el.profileHandleInput].forEach((field) => field?.removeAttribute("aria-invalid"));
+  if (error) error.hidden = true;
+  if (!name) return fail("Enter a display name — spaces alone do not count.", el.profileName);
+  if (handle && !/^[a-z0-9_]{3,20}$/.test(handle)) {
+    return fail("Username must be 3–20 letters, numbers or underscores (no spaces or symbols).", el.profileHandleInput);
+  }
+  state.profile.name = name;
+  state.profile.handle = handle;
   state.profile.weeklyGoal = Math.min(7, Math.max(1, Number(el.weeklyGoal.value) || 3));
   const saved = saveProfile();
-  if (saved && el.profileSaveStatus) el.profileSaveStatus.textContent = "Saved on this device. Your next session counts toward your goal.";
+  if (saved && el.profileSaveStatus) el.profileSaveStatus.textContent = "Saved on this device. Your weekly goal is now updated.";
   renderProfile();
 });
+el.weeklyGoal?.addEventListener("change", () => {
+  if (el.profileSaveStatus) el.profileSaveStatus.textContent = "Weekly goal changed — press Save my profile to apply it.";
+});
+document.querySelector("#settingsThemeToggle")?.addEventListener("click", toggleTheme);
+document.querySelector("#settingsMusicToggle")?.addEventListener("click", () => backgroundMusic.toggle());
+document.querySelector("#settingsTrackButton")?.addEventListener("click", () => backgroundMusic.openMenu());
+document.querySelectorAll("[data-settings-link]").forEach((link) => link.addEventListener("click", () => {
+  window.setTimeout(() => {
+    const settings = document.querySelector("#settings");
+    settings?.scrollIntoView({ block: "start" });
+    settings?.querySelector("h2")?.focus({ preventScroll: true });
+  }, 60);
+}));
 el.streakNudgePractice?.addEventListener("click", () => showPage("setup"));
 el.streakNudgeDismiss?.addEventListener("click", dismissStreakNudge);
 el.themeToggle.addEventListener("click", toggleTheme);
@@ -8652,7 +8861,11 @@ function loadBuiltResume() {
     const parsed = JSON.parse(localStorage.getItem(BUILT_RESUME_KEY) || "null");
     if (!parsed || parsed.source !== "built" || typeof parsed.summary !== "string") return null;
     return parsed;
-  } catch { return null; }
+  } catch {
+    try { localStorage.removeItem(BUILT_RESUME_KEY); } catch { /* ignore */ }
+    showStorageNotice("Your saved built resume was unreadable and has been cleaned. You can build it again in Interview setup.");
+    return null;
+  }
 }
 
 function saveBuiltResume(built) {
@@ -8673,6 +8886,10 @@ function readBuilderForm() {
   return {
     source: "built",
     name: (el.builderName?.value || "").trim(),
+    email: (el.builderEmail?.value || "").trim(),
+    phone: (el.builderPhone?.value || "").trim(),
+    location: (el.builderLocation?.value || "").trim(),
+    link: (el.builderLink?.value || "").trim(),
     targetRole: (el.builderTargetRole?.value || "").trim(),
     experience: BUILDER_EXPERIENCE_LABELS[el.builderExperience?.value] ? el.builderExperience.value : "2-5",
     currentRole: (el.builderCurrentRole?.value || "").trim(),
@@ -8689,7 +8906,8 @@ function readBuilderForm() {
 }
 
 function buildResumeSummary(data) {
-  const lines = [data.name, `Target role: ${data.targetRole}`, `Experience: ${BUILDER_EXPERIENCE_LABELS[data.experience] || data.experience}`];
+  const contact = [data.email, data.phone, data.location, data.link].filter(Boolean).join(" | ");
+  const lines = [data.name, ...(contact ? [contact] : []), `Target role: ${data.targetRole}`, `Experience: ${BUILDER_EXPERIENCE_LABELS[data.experience] || data.experience}`];
   if (data.currentRole || data.company) lines.push(`Current role: ${[data.currentRole, data.company].filter(Boolean).join(" at ")}`);
   lines.push(`Skills: ${data.skills.join(", ")}`);
   if (data.projects.length) {
@@ -8704,6 +8922,10 @@ function buildResumeSummary(data) {
 function fillBuilderForm(built) {
   if (!built) return;
   if (el.builderName) el.builderName.value = built.name || "";
+  if (el.builderEmail) el.builderEmail.value = built.email || "";
+  if (el.builderPhone) el.builderPhone.value = built.phone || "";
+  if (el.builderLocation) el.builderLocation.value = built.location || "";
+  if (el.builderLink) el.builderLink.value = built.link || "";
   if (el.builderTargetRole) el.builderTargetRole.value = built.targetRole || "";
   if (el.builderExperience) el.builderExperience.value = built.experience || "2-5";
   if (el.builderCurrentRole) el.builderCurrentRole.value = built.currentRole || "";
@@ -8766,6 +8988,7 @@ function useBuiltResume() {
   if (el.builderFormError) el.builderFormError.hidden = true;
   if (!data.name) return fail("Enter your full name.");
   if (!data.targetRole) return fail("Enter the role you’re interviewing for.");
+  if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return fail("That email does not look complete — check it, or leave it blank.");
   if (!data.skills.length) return fail("Add at least one key skill, separated by commas.");
   if (el.resumeFile?.files?.[0] && !window.confirm("Use this built resume instead of the uploaded file? The upload will be removed.")) return;
   data.summary = buildResumeSummary(data);
@@ -8784,6 +9007,8 @@ function buildAtsResumeMarkup(built) {
   const sections = [];
   sections.push(`<h1>${escapeHtml(built.name)}</h1>`);
   sections.push(`<p class="ats-role">${escapeHtml(built.targetRole)}</p>`);
+  const contact = [built.email, built.phone, built.location, built.link].filter(Boolean);
+  if (contact.length) sections.push(`<p class="ats-contact">${contact.map((part) => escapeHtml(part)).join(" | ")}</p>`);
   sections.push(`<section class="ats-section"><h2>Summary</h2><p>${escapeHtml(`${built.name} is applying for a ${built.targetRole} role with ${BUILDER_EXPERIENCE_LABELS[built.experience] || built.experience}.`)}${built.currentRole ? ` ${escapeHtml(`Most recent role: ${[built.currentRole, built.company].filter(Boolean).join(" at ")}.`)}` : ""}</p></section>`);
   if (built.currentRole || built.company) {
     sections.push(`<section class="ats-section"><h2>Experience</h2><p>${escapeHtml([built.currentRole, built.company].filter(Boolean).join(" — "))}</p></section>`);
