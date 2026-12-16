@@ -2151,3 +2151,34 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
 @media (prefers-reduced-motion: reduce) {
   .char-card img.char-sprite-img, .char-card { transition:none; }
 }
+
+/* Presentation home fit: the middle row (upload+notes / topics) owns the
+   leftover height and scrolls internally instead of painting over the
+   Target/Boss/Start controls (audit P0-6, P0-7). */
+.pres-upload, .pres-topics { min-height: 0; }
+.pres-notes { flex: 1; min-height: 0; }
+.pres-notes-list { flex: 1; min-height: 0; }
+.pres-upload:has(.pres-notes:not([hidden])) .pres-drop { padding: 8px 12px; }
+.pres-upload:has(.pres-notes:not([hidden])) .pres-drop strong { font-size: 1rem; }
+.pres-upload:has(.pres-notes:not([hidden])) .setup-status { margin: 0; min-height: 0; }
+.pres-topic-grid { flex: 1; min-height: 0; }
+.pres-topic { min-height: 0; }
+@media (max-width: 700px) {
+  html[data-entry-mode="presentation"] .pres-home { gap: 8px; }
+  .pres-path, .pres-topic { padding: 10px 12px; box-shadow: 4px 4px 0 #111; }
+  .pres-path strong, .pres-topic strong { font-size: 1.35rem; }
+  .pres-path span, .pres-topic span { font-size: .82rem; }
+  .pres-drop { padding: 10px; }
+  .pres-notes-head { padding: 6px 10px; font-size: .82rem; }
+  .pres-notes-head span { display: none; }
+  .pres-note-row { grid-template-columns: 64px 1fr; }
+  .pres-note-row textarea { min-height: 48px; }
+  .pres-controls { gap: 8px; }
+  .pres-controls legend { margin-bottom: 4px; }
+  .pres-controls .card-row { gap: 6px; justify-content: flex-start; }
+  .setup-inner .pres-controls .choice-card {
+    min-width: 0; min-height: 44px; flex: 1 1 auto;
+    padding: 6px 8px; font-size: .85rem; box-shadow: 3px 3px 0 var(--ink);
+  }
+  .setup-inner .pres-start .start-btn { min-height: 56px; font-size: 1.3rem; }
+}
