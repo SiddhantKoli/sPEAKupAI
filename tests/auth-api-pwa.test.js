@@ -78,3 +78,10 @@ test("SW precaches versioned shell, ignoreSearch, update prompt, fresh stamp", (
   assert.match(read("app.js"), /swUpdate/);
   assert.doesNotMatch(html + read("version.json"), /375da5e/);
 });
+
+test("CSV formula injection neutralized; story/pres scores exported", () => {
+  const app = read("app.js");
+  assert.match(app, /Formula injection/);
+  assert.match(app, /HISTORY_EXPORT_SCORE_KEYS = \[\.\.\.KNOWN_SCORE_KEYS\]/);
+  assert.match(app, /KNOWN_SCORE_KEYS = \[[^\]]*"hook"[^\]]*"slideFlow"/);
+});

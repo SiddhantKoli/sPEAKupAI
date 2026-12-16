@@ -6795,7 +6795,9 @@ function updateCoach(result) {
 
 // History export (CSV / JSON). Reuses state.history as-is — the same merged
 // 25-session set the app keeps — and the existing downloadBlob helper.
-const HISTORY_EXPORT_SCORE_KEYS = ["content", "relevance", "coherence", "vocabulary", "fluency", "structure", "argument", "accuracy", "depth", "reasoning", "clarity"];
+// All rubric keys, incl. story (hook/arc/detail/payoff) and presentation
+// (slideFlow/timing/takeaway) — those scores used to vanish from exports.
+const HISTORY_EXPORT_SCORE_KEYS = [...KNOWN_SCORE_KEYS];
 
 const HISTORY_CSV_COLUMNS = [
   "date", "mode", "type", "prompt", "difficulty", "duration_seconds",
@@ -6829,7 +6831,11 @@ function historyExportSession(session) {
 
 function csvCell(value) {
   if (value == null) return "";
-  const text = String(value);
+  let text = String(value);
+  // Formula injection: a prompt/transcript starting with = + - @ (or tab/CR)
+  // would execute as a spreadsheet formula. Neutralize text cells only;
+  // real numbers (scores) stay numeric.
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
