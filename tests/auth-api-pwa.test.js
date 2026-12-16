@@ -92,3 +92,17 @@ test("PNG export is real; print button labelled honestly", () => {
   assert.match(read("index.html"), /Print \/ PDF report/);
   assert.match(read("index.html"), /id="exportPng"/);
 });
+
+test("manifest, favicon, robots, cache headers", () => {
+  const manifest = JSON.parse(read("manifest.json"));
+  assert.equal(manifest.id, "/");
+  assert.ok(manifest.icons.some((i) => i.purpose === "maskable" && i.src.includes("maskable")));
+  assert.equal(manifest.orientation, undefined);
+  for (const f of ["favicon.ico", "robots.txt", "sitemap.xml", "icons/icon-maskable-512.png"]) {
+    assert.ok(fs.existsSync(path.join(root, f)), f);
+  }
+  const vercel = read("vercel.json");
+  assert.match(vercel, /Cache-Control/);
+  assert.match(vercel, /stale-while-revalidate/);
+  assert.match(read("server.js"), /stale-while-revalidate/);
+});

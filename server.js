@@ -18,7 +18,9 @@ const types = {
   ".mp3": "audio/mpeg",
   ".webp": "image/webp",
   ".txt": "text/plain; charset=utf-8",
-  ".woff2": "font/woff2"
+  ".woff2": "font/woff2",
+  ".ico": "image/x-icon",
+  ".xml": "application/xml; charset=utf-8"
 };
 
 // Explicit static-file allowlist, mirroring the @vercel/static builds in
@@ -47,6 +49,10 @@ const servableFiles = new Set([
   "speakup-logo-on-light.svg",
   "icons/icon-192.png",
   "icons/icon-512.png",
+  "icons/icon-maskable-512.png",
+  "robots.txt",
+  "sitemap.xml",
+  "favicon.ico",
   "ksjsbwuil-digital-click-3-513897.mp3",
   "assets/audio/mahoujin-guru-guru-2.mp3",
   "assets/audio/soul-edge-yellow-sands.mp3",
@@ -261,7 +267,11 @@ function handleRequest(request, response) {
     }
     response.writeHead(200, {
       "content-type": types[extension],
-      "cache-control": "no-store",
+      "cache-control": ["index.html", "sw.js", "manifest.json", "version.json"].includes(requestPath)
+        ? "no-cache"
+        : /\.(js|mjs|css)$/.test(requestPath)
+          ? "public, max-age=3600, stale-while-revalidate=86400"
+          : "public, max-age=604800, stale-while-revalidate=86400",
       "x-content-type-options": "nosniff",
       "referrer-policy": "strict-origin-when-cross-origin",
       "x-frame-options": "DENY",
