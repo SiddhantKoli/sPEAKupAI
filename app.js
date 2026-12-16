@@ -383,6 +383,9 @@ const state = {
   // a daily-plan prompt the user tapped to start (consumed by the next
   // generateChallenge call, so the round uses that exact prompt).
   activePackId: null,
+  // Section picked before a pack took over the mode, restored when the
+  // pack is cleared so "No pack" never strands a hidden interview mode.
+  modeBeforePack: null,
   entryMode: "practice",
   // Storytelling picks (format + length) and the live story round
   // (words to weave in, twist card, what has fired). storyChallenge is
@@ -2242,6 +2245,7 @@ function setDifficulty(value) {
   selectChoice("[data-difficulty]", "data-difficulty", value);
   syncStartButton();
   saveSetupPicks();
+  updatePackHint();
   // The daily plan draws from the pool for the picked difficulty.
   renderDailyPlan();
 }
@@ -2267,38 +2271,64 @@ function getActivePack() {
   return state.activePackId ? window.SpeakUpPacks?.getPack(state.activePackId) || null : null;
 }
 
+const PACK_CURSORS_KEY = "speakup-pack-cursors-v1";
+function loadPackCursors() {
+  try { const v = JSON.parse(localStorage.getItem(PACK_CURSORS_KEY) || "{}"); return v && typeof v === "object" ? v : {}; }
+  catch { return {}; }
+}
+function packCursor(packId, difficulty) {
+  return Number(loadPackCursors()[`${packId}:${difficulty}`]) || 0;
+}
+function advancePackCursor(challenge) {
+  if (!challenge?.packId || !challenge.packText) return;
+  const pack = window.SpeakUpPacks?.getPack(challenge.packId);
+  if (!pack) return;
+  const key = `${challenge.packId}:${challenge.difficulty}`;
+  const cursors = loadPackCursors();
+  const current = window.SpeakUpPacks.packPromptAt(pack, challenge.difficulty, cursors[key]);
+  // Only advance past the prompt that was actually completed, so a
+  // mic-fail retry or typed fallback redraws the same prompt.
+  if (current?.text !== challenge.packText) return;
+  cursors[key] = (Number(cursors[key]) || 0) + 1;
+  try { localStorage.setItem(PACK_CURSORS_KEY, JSON.stringify(cursors)); } catch { /* session only */ }
+}
+function updatePackHint() {
+  if (!el.packHint) return;
+  const pack = getActivePack();
+  if (!pack) { el.packHint.textContent = "Choose fixed questions, or stay random."; return; }
+  const difficulty = el.difficulty.value || "Medium";
+  const draw = window.SpeakUpPacks.packPromptAt(pack, difficulty, packCursor(pack.id, difficulty));
+  el.packHint.textContent = `${pack.name}: ${pack.blurb} ${difficulty} draws ${draw ? draw.total : pack.prompts.length} questions in order — next is ${draw ? draw.index + 1 : 1} of ${draw ? draw.total : pack.prompts.length}.`;
+}
+
 function setPack(id) {
-  // If packs.js failed to load (e.g. the file was not deployed), say so
-  // instead of silently dropping the pick: with no pack module there is no
-  // pack to draw from, and the user should know why.
   if (id && !window.SpeakUpPacks) {
     state.activePackId = null;
     selectChoice("[data-pack]", "data-pack", "");
     if (el.packHint) el.packHint.textContent = "Question packs couldn't load — reload the page and try again.";
+    if (!SETUP_MODES.includes(el.mode.value)) setMode(state.modeBeforePack || "topic");
     return;
   }
   const pack = id ? window.SpeakUpPacks?.getPack(id) || null : null;
+  if (pack && SETUP_MODES.includes(el.mode.value)) state.modeBeforePack = el.mode.value;
   state.activePackId = pack ? pack.id : null;
   selectChoice("[data-pack]", "data-pack", state.activePackId || "");
-  if (el.packHint) {
-    el.packHint.textContent = pack
-      ? `${pack.name}: ${pack.blurb} ${pack.prompts.length} questions, in order of the draw.`
-      : "Choose fixed questions, or stay random.";
-  }
   if (pack) {
-    // The pack sets the round's mode. Interview is not one of the section
-    // chips, so set the hidden select directly in that case.
     if (SETUP_MODES.includes(pack.mode)) setMode(pack.mode);
     else {
       el.mode.value = pack.mode;
       selectChoice("[data-mode]", "data-mode", pack.mode);
       syncStartButton();
     }
+  } else if (!SETUP_MODES.includes(el.mode.value)) {
+    // Clearing a pack (e.g. Interview Ready) must restore a real,
+    // visible section — never leave the hidden interview mode selected.
+    setMode(state.modeBeforePack && SETUP_MODES.includes(state.modeBeforePack) ? state.modeBeforePack : "topic");
   }
+  updatePackHint();
   saveSetupPicks();
   updateRoundSetupCopy();
 }
-
 function updateRoundSetupCopy() {
   const title = document.querySelector("#roundSetupTitle");
   const lead = document.querySelector("#roundSetupLead");
@@ -2634,7 +2664,10 @@ const SETUP_DIFFICULTIES = ["Easy", "Medium", "Hard", "Expert"];
 const SETUP_DURATIONS = ["30", "60", "120"];
 
 function saveSetupPicks() {
+  // Interview mode entered via the interview side is not a practice pick;
+  // don't let it overwrite the saved practice section/pack.
   if (!SETUP_MODES.includes(el.mode.value) && !state.activePackId) return;
+  if (document.documentElement.dataset.side === "interview" && !state.activePackId) return;
   try {
     localStorage.setItem(SETUP_PICKS_KEY, JSON.stringify({
       mode: el.mode.value,
@@ -2649,10 +2682,11 @@ function restoreSetupPicks() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(SETUP_PICKS_KEY) || "null"); } catch { saved = null; }
   if (!saved || typeof saved !== "object") return;
-  if (SETUP_MODES.includes(saved.mode)) setMode(saved.mode);
   if (SETUP_DIFFICULTIES.includes(saved.difficulty)) setDifficulty(saved.difficulty);
   if (SETUP_DURATIONS.includes(String(saved.duration))) setDuration(saved.duration);
+  if (SETUP_MODES.includes(saved.mode)) { state.modeBeforePack = saved.mode; setMode(saved.mode); }
   if (typeof saved.pack === "string" && saved.pack) setPack(saved.pack);
+  else if (saved.pack) setPack(null);
 }
 
 function generateChallenge(forceMode, forceDifficulty) {
@@ -2707,16 +2741,19 @@ function generateChallenge(forceMode, forceDifficulty) {
   }
   // A picked question pack draws from the pack's fixed list, not the pool.
   const pack = getActivePack();
-  if (pack) {
+  if (pack && !forceMode) {
     const duration = effectiveDuration();
-    const text = pick(pack.prompts);
+    const difficulty = forceDifficulty || el.difficulty.value;
+    const draw = window.SpeakUpPacks.packPromptAt(pack, difficulty, packCursor(pack.id, difficulty));
+    const text = draw?.text || pack.prompts[0];
     state.challenge = {
       mode: pack.mode,
-      difficulty: forceDifficulty || el.difficulty.value,
+      difficulty,
       duration,
       text,
       label: pack.label,
-      packId: pack.id
+      packId: pack.id,
+      packText: text
     };
     state.remaining = duration;
     el.timer.textContent = formatTime(duration);
@@ -4740,6 +4777,7 @@ function hasUsableResultSpeech(result) {
 }
 
 function saveAttempt(result) {
+  advancePackCursor(result?.challenge);
   state.history.unshift(result);
   state.history = state.history.slice(0, 25);
   recordPracticeSession(result);
@@ -6912,6 +6950,7 @@ function clearHistory() {
 async function focusedPrompt(targetResult = state.history[0]) {
   const latest = targetResult;
   clearDrill();
+  if (state.activePackId) setPack(null);
   if (!latest || !Object.keys(latest.scores || {}).length) {
     setMode("topic");
     setDifficulty("Medium");
@@ -7002,24 +7041,24 @@ function showPage(pageName) {
     document.documentElement.dataset.entryMode = pageName;
     if (pageName === "interview") {
       document.documentElement.dataset.side = "interview";
-      setPack(null);
       setMode("interview");
     } else {
       delete document.documentElement.dataset.side;
       if (pageName === "storytelling") {
-        setPack(null);
         setStoryFormat(state.storyFormat);
         setStoryDuration(state.storyDuration);
       } else if (pageName === "presentation") {
-        setPack(null);
         setPresPath(state.presPath);
         setPresFormat(state.presFormat);
         setPresTarget(state.presTarget);
         setPresBoss(state.presBossLevel);
         loadPresDeck();
-      } else {
-        setPack(null);
-        if (!SETUP_MODES.includes(el.mode.value)) setMode("topic");
+      } else if (state.activePackId) {
+        // Returning to Practice restores the pack's mode (persisted
+        // across navigation/reload instead of being wiped here).
+        setPack(state.activePackId);
+      } else if (!SETUP_MODES.includes(el.mode.value)) {
+        setMode(state.modeBeforePack || "topic");
       }
     }
     updateRoundSetupCopy();

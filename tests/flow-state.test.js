@@ -1,0 +1,32 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const packs = require("../packs.js");
+const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+const app = read("app.js");
+const html = read("index.html");
+
+test("packs: every pack is reachable from setup chips", () => {
+  for (const pack of packs.QUESTION_PACKS) {
+    assert.ok(html.includes(`data-pack="${pack.id}"`), pack.id);
+  }
+});
+
+test("packs: difficulty changes window and draw is in order without repeats", () => {
+  const pack = packs.getPack("interview-ready");
+  const easy = packs.packWindow(pack, "Easy");
+  const hard = packs.packWindow(pack, "Hard");
+  assert.ok(easy.length < pack.prompts.length);
+  assert.ok(hard.length < pack.prompts.length);
+  assert.notDeepEqual(easy, hard);
+  const drawn = [0, 1, 2, 3, 4].map((c) => packs.packPromptAt(pack, "Medium", c).text);
+  assert.equal(new Set(drawn).size, drawn.length);
+  assert.equal(packs.packPromptAt(pack, "Medium", pack.prompts.length).text, pack.prompts[0]);
+});
+
+test("packs: clearing restores a visible section and navigation keeps pack", () => {
+  assert.match(app, /modeBeforePack/);
+  assert.match(app, /Returning to Practice restores the pack/);
+  assert.doesNotMatch(app, /pageName === "interview"\) \{\s+document\.documentElement\.dataset\.side = "interview";\s+setPack\(null\)/);
+});
