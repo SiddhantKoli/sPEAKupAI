@@ -28,3 +28,13 @@ test("share link grants guest access only on explicit click; guest button above 
   assert.ok(html.indexOf('id="authGuestEntry"') < html.indexOf('id="authForm"'));
   assert.match(html, /id="authLoading"/);
 });
+
+test("API rate limit, 405s, JSON errors and user-facing copy", () => {
+  const server = read("server.js");
+  assert.match(server, /RATE_LIMIT_MAX/);
+  assert.match(server, /429/);
+  assert.match(server, /API_METHODS/);
+  assert.match(server, /throw httpError\(400, "Request data is invalid\."\)/);
+  assert.doesNotMatch(server, /JSON\.parse\(bodyBuffer/);
+  assert.doesNotMatch(server, /Add GEMINI_API_KEY|to \.env, then/);
+});
