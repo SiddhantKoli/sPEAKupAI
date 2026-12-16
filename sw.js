@@ -11,7 +11,7 @@
  */
 "use strict";
 
-const CACHE_VERSION = "speakup-v30";
+const CACHE_VERSION = "speakup-v31";
 const CACHE_NAME = "speakup-" + CACHE_VERSION;
 
 // App shell: the minimum needed to open the app offline. The small button
@@ -26,15 +26,15 @@ const PRECACHE_URLS = [
   "/index.html",
   "/manifest.json",
   "/theme-init.js",
-  "/styles.css?v=center-start-live-coach-20261213",
+  "/styles.css?v=audit-fixes-20261216",
   "/coach/coach.css?v=big-doodle-gallery-20261028",
-  "/comic-theme.css?v=ghost-hover-20261214",
+  "/comic-theme.css?v=audit-fixes-20261216",
   "/auth-pwa.css?v=auth-pwa-20261216",
   "/mode-shift.js?v=comic-impact-20261121",
-  "/packs.js?v=four-modes-20261213",
-  "/story.js?v=pixel-twist-20261214",
-  "/presentation.js?v=pres-boss-20261215",
-  "/app.js?v=ghost-hover-20261214",
+  "/packs.js?v=audit-fixes-20261216",
+  "/story.js?v=audit-fixes-20261216",
+  "/presentation.js?v=audit-fixes-20261216",
+  "/app.js?v=audit-fixes-20261216",
   "/ksjsbwuil-digital-click-3-513897.mp3",
   "/speakup-logo-on-light.svg",
   "/icons/icon-192.png",
