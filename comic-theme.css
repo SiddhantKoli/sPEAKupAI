@@ -369,6 +369,7 @@ html[data-side="interview"] .report .report-meta li { border-radius: 0; border: 
 }
 .goal-card { background: var(--ink); color: var(--paper); }
 .streak-card { background: var(--blue); color: #fff; }
+.streak-nudge { background: #ffe600; color: #141b2b; }
 .auth-layout { border: 4px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); }
 .auth-comic-panel { background: var(--blue); }
 .auth-form-panel { background: var(--paper); }
@@ -441,6 +442,18 @@ html[data-theme="dark"] .report .score-card { background: var(--soft-2); color: 
 html[data-theme="dark"] .report .score-card .kicker,
 html[data-theme="dark"] .report .score-card strong { color: #111; }
 html[data-theme="dark"] .profile-identity { background: #3b3627; color: #f7f3e9; }
+html[data-theme="dark"] .profile-summary .kicker,
+html[data-theme="dark"] .profile-summary > p:last-child,
+html[data-theme="dark"] .profile-form label,
+html[data-theme="dark"] .profile-form label span,
+html[data-theme="dark"] .profile-save-status,
+html[data-theme="dark"] .profile-identity .version-stamp { color: #e8e2d2; }
+/* Goal/streak cards keep their dark navy ground in dark mode instead of
+   flipping to cream via --ink, which buried the yellow count/message. */
+html[data-theme="dark"] .goal-card { background: #141b2b; color: #fff; }
+html[data-theme="dark"] .streak-card { background: #173d73; color: #fff; }
+html[data-theme="dark"] .goal-day i { color: #d1d8e2; }
+html[data-theme="dark"] .goal-day.is-active i { color: #141b2b; }
 html[data-theme="dark"] .room-waveform { background: #252a3a !important; border-color: #f7f3e9 !important; }
 html[data-theme="dark"] .room-transcript textarea,
 html[data-theme="dark"] .profile-form input,
