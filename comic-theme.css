@@ -994,7 +994,7 @@ html[data-entry-mode="storytelling"] .story-setup {
   transform: translate(3px, 3px);
   box-shadow: 2px 2px 0 var(--ink);
 }
-.story-format-tile[aria-checked="true"] .story-format-number { background: var(--paper); }
+.story-format-tile[aria-checked="true"] .story-format-number { background: #fffdf7; color: #111; }
 .story-format-tile:hover { transform: translate(1px, 1px); box-shadow: 4px 4px 0 var(--ink); }
 .story-format-tile[aria-checked="true"]:hover { transform: translate(3px, 3px); box-shadow: 2px 2px 0 var(--ink); }
 .story-format-tile:focus-visible { outline: 3px solid var(--blue); outline-offset: 4px; }
