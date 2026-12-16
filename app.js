@@ -367,6 +367,10 @@ const state = {
   timerId: null,
   prepId: null,
   tumblerFrame: null,
+  tumblerTimers: [],
+  // Bumped whenever a flow is abandoned; stale tumbler/prep timeouts
+  // captured with an older generation must never yank the user back.
+  flowGeneration: 0,
   transcribeProgressId: null,
   // AbortController for the in-flight Processing request (transcribe or
   // scoring) plus a flag so Cancel is not mistaken for a timeout.
@@ -436,6 +440,10 @@ const el = {
   storyStartWithoutMic: document.querySelector("#storyStartWithoutMic"),
   storyBeats: document.querySelector("#storyBeats"),
   prepSkip: document.querySelector("#prepSkip"),
+  prepCancel: document.querySelector("#prepCancel"),
+  tumblerCancel: document.querySelector("#tumblerCancel"),
+  startHint: document.querySelector("#startHint"),
+  drillsMicFallbackText: document.querySelector("#drillsMicFallbackText"),
   storyPhase: document.querySelector("#storyPhase"),
   storyPhaseFill: document.querySelector("#storyPhaseFill"),
   storyWords: document.querySelector("#storyWords"),
@@ -2214,7 +2222,18 @@ function setupReady() {
 }
 
 function syncStartButton() {
-  el.startSession.disabled = !setupReady();
+  const ready = setupReady();
+  el.startSession.disabled = !ready;
+  if (el.startHint) {
+    const missing = [];
+    if (!el.difficulty.value) missing.push("a difficulty");
+    if (!el.mode.value) missing.push("a section");
+    if (!el.duration.value) missing.push("a speaking time");
+    el.startHint.textContent = ready
+      ? "Ready — press Start when you are."
+      : `Pick ${missing.join(", ").replace(/, ([^,]*)$/, " and $1")} to enable Start.`;
+    el.startHint.hidden = ready;
+  }
 }
 
 function selectChoice(selector, attr, value) {
@@ -2984,8 +3003,10 @@ async function beginSession() {
   }
 
   el.setup.classList.add("is-leaving");
+  const generation = state.flowGeneration;
   const finish = () => {
     el.setup.removeEventListener("animationend", finish);
+    if (generation !== state.flowGeneration) { el.setup.classList.remove("is-leaving"); return; }
     go();
   };
   el.setup.addEventListener("animationend", finish);
@@ -3407,8 +3428,16 @@ function playButtonClickSound() {
 // ==========================================
 // Tumbler & Prep Flow
 // ==========================================
+function clearTumblerTimers() {
+  (state.tumblerTimers || []).forEach((id) => clearTimeout(id));
+  state.tumblerTimers = [];
+}
 function runTumbler() {
   backgroundMusic.pauseFor("tumbler");
+  clearTumblerTimers();
+  const generation = state.flowGeneration;
+  const stillCurrent = () => generation === state.flowGeneration
+    && document.querySelector("#tumbler.active");
   if (state.tumblerFrame) cancelAnimationFrame(state.tumblerFrame);
   const challenge = state.challenge;
   const pack = challenge.packId ? window.SpeakUpPacks?.getPack(challenge.packId) : null;
@@ -3450,7 +3479,7 @@ function runTumbler() {
     const winItem = document.getElementById(`reelItem${winIdx}`);
     if (winItem) winItem.classList.add("win");
     el.tumblerHint.textContent = "Your topic";
-    window.setTimeout(startPrepare, 600);
+    state.tumblerTimers.push(window.setTimeout(() => { if (stillCurrent()) startPrepare(); }, 600));
     return;
   }
 
@@ -3458,15 +3487,16 @@ function runTumbler() {
   el.tumblerTrack.style.transition = "transform 4s cubic-bezier(.12, .72, .14, 1)";
   el.tumblerTrack.style.transform = `translateY(${target}px)`;
 
-  window.setTimeout(() => {
+  state.tumblerTimers.push(window.setTimeout(() => {
+    if (!stillCurrent()) return;
     const winItem = document.getElementById(`reelItem${winIdx}`);
     if (winItem) winItem.classList.add("win");
     el.tumblerHint.textContent = "Your topic";
-  }, 3900);
+  }, 3900));
 
-  window.setTimeout(() => {
-    startPrepare();
-  }, 5000);
+  state.tumblerTimers.push(window.setTimeout(() => {
+    if (stillCurrent()) startPrepare();
+  }, 5000));
 }
 
 function startPrepare() {
@@ -3475,7 +3505,7 @@ function startPrepare() {
   setTopicDisplays(state.challenge.text);
   const isStory = state.challenge?.mode === "story";
   if (el.storyBeats) el.storyBeats.hidden = !isStory;
-  if (el.prepSkip) el.prepSkip.hidden = !isStory;
+  if (el.prepSkip) el.prepSkip.hidden = false;
   if (el.prepDrillGoal) {
     if (state.drill) {
       el.prepDrillGoal.textContent = `Drill goal: ${state.drill.goal}`;
@@ -3501,7 +3531,12 @@ function startPrepare() {
   playCountdownTick(false);
 
   clearInterval(state.prepId);
+  const generation = state.flowGeneration;
   state.prepId = setInterval(() => {
+    if (generation !== state.flowGeneration || !document.querySelector("#prepare.active")) {
+      clearInterval(state.prepId);
+      return;
+    }
     remaining -= 1;
     el.prepCount.textContent = String(Math.max(remaining, 0));
     if (remaining <= 3) {
@@ -3915,8 +3950,40 @@ function showProcessing(title, headline) {
   if (el.cancelProcessing) el.cancelProcessing.hidden = false;
 }
 
+// Visible recovery after transcription/processing failure, routed back
+// to the screen the round came from (story/drill/presentation/practice)
+// with its typed fallback shown — never a hidden-panel error or a dump
+// on Practice setup with the recovery below the fold.
+function showRoundRecovery(message) {
+  const mode = state.challenge?.mode;
+  if (mode === "story") {
+    state.storyChallenge = state.challenge;
+    showPage("storytelling");
+    if (el.storySetupStatus) el.storySetupStatus.textContent = `${message} Your recording could not be transcribed — type your story instead below, or press Start story to retry.`;
+    if (el.storyStartWithoutMic) { el.storyStartWithoutMic.hidden = false; el.storyStartWithoutMic.focus(); }
+    return;
+  }
+  if (mode === "presentation") {
+    state.presChallenge = state.challenge;
+    showPage("presentation");
+    if (el.presSetupStatus) el.presSetupStatus.textContent = `${message} Type instead below, or press Start presenting to retry.`;
+    if (el.presStartWithoutMic) { el.presStartWithoutMic.hidden = false; el.presStartWithoutMic.focus(); }
+    return;
+  }
+  if (state.drill) {
+    showPage("drills");
+    if (el.drillsMicFallbackText) el.drillsMicFallbackText.textContent = `${message} You can complete this drill by typing your answer instead.`;
+    if (el.drillsMicFallback) el.drillsMicFallback.hidden = false;
+    el.drillsTypeInstead?.focus();
+    return;
+  }
+  showPage("practice");
+  showMicFallback(`${message} You can type your answer instead below.`);
+  el.startWithoutMic?.focus();
+}
+
 // Cancel on the Processing screen: abort whatever is in flight and land
-// back on Setup with the typed-answer fallback offered, never stranded.
+// back where the round started with the typed fallback offered.
 function cancelProcessing() {
   state.processingCancelled = true;
   state.processingController?.abort();
@@ -3924,20 +3991,15 @@ function cancelProcessing() {
   stopTranscribeProgress(false);
   if (el.recordingState) el.recordingState.textContent = "Ready";
   if (el.evaluate) el.evaluate.disabled = false;
-  showPage("setup");
-  showMicFallback("Cancelled — nothing was scored. Start again when you're ready, or type your answer instead.");
+  showRoundRecovery("Cancelled — nothing was scored.");
 }
 
-// Transcription failed with no usable transcript: back to Setup with a
-// visible error and the typed fallback, instead of the Processing screen.
 function failTranscription(message) {
   stopTranscribeProgress(false);
   if (el.recordingState) el.recordingState.textContent = "Ready";
   if (el.scoreSummary) el.scoreSummary.textContent = message;
-  showPage("setup");
-  showMicFallback(`${message} You can type your answer instead below.`);
+  showRoundRecovery(message);
 }
-
 async function transcribeRecordedAudio(autoEvaluate) {
   if (!state.audioBlob || state.audioBlob.size === 0) {
     if (autoEvaluate && sanitizeTranscript(el.transcript.value)) {
@@ -7026,7 +7088,9 @@ function toggleTheme() {
 }
 
 function abortFlow() {
+  state.flowGeneration += 1;
   clearInterval(state.prepId);
+  clearTumblerTimers();
   if (state.tumblerFrame) cancelAnimationFrame(state.tumblerFrame);
   clearDrill();
   if (state.isRecording) stopRecording(false);
@@ -7283,6 +7347,22 @@ el.prepSkip?.addEventListener("click", () => {
   playStartChime();
   beginSpeaking();
 });
+function cancelRound() {
+  const mode = state.challenge?.mode;
+  const wasDrill = Boolean(state.drill);
+  abortFlow();
+  releaseMicrophone();
+  state.storyChallenge = null;
+  state.presChallenge = null;
+  state.storyRound = null;
+  state.presRound = null;
+  hideStoryLive();
+  hidePresLive();
+  backgroundMusic.resumeFrom("tumbler");
+  showPage(wasDrill ? "drills" : mode === "story" ? "storytelling" : mode === "presentation" ? "presentation" : "practice");
+}
+el.prepCancel?.addEventListener("click", cancelRound);
+el.tumblerCancel?.addEventListener("click", cancelRound);
 el.cancelProcessing?.addEventListener("click", cancelProcessing);
 el.typeAnswerInstead?.addEventListener("click", typeInterviewAnswerInstead);
 // Typing (or editing) an interview answer must surface Submit/Skip

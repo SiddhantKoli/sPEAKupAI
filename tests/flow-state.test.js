@@ -30,3 +30,20 @@ test("packs: clearing restores a visible section and navigation keeps pack", () 
   assert.match(app, /Returning to Practice restores the pack/);
   assert.doesNotMatch(app, /pageName === "interview"\) \{\s+document\.documentElement\.dataset\.side = "interview";\s+setPack\(null\)/);
 });
+
+test("transcribe failure routes to origin screen with typed fallback", () => {
+  assert.match(app, /function showRoundRecovery/);
+  assert.match(app, /mode === "story"[\s\S]{0,300}storyStartWithoutMic/);
+  assert.match(app, /state\.drill[\s\S]{0,300}drillsMicFallback/);
+});
+test("prep skip for all modes, cancel exists, tumbler timers guarded", () => {
+  assert.match(html, /id="prepCancel"/);
+  assert.match(html, /id="tumblerCancel"/);
+  assert.match(app, /prepSkip\.hidden = false/);
+  assert.match(app, /flowGeneration/);
+  assert.match(app, /stillCurrent\(\)/);
+});
+test("start disabled explains missing picks", () => {
+  assert.match(html, /id="startHint"/);
+  assert.match(app, /to enable Start/);
+});

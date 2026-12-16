@@ -323,7 +323,8 @@
           </fieldset>
 
           <div class="round-start">
-            <button class="button primary start-btn" id="startSession" type="button" disabled>Start</button>
+            <button class="button primary start-btn" id="startSession" type="button" disabled aria-describedby="startHint">Start</button>
+            <p class="start-hint" id="startHint" role="status">Pick a difficulty, a section, and a time to enable Start.</p>
             <p class="setup-status" id="setupStatus" role="status" aria-live="polite"></p>
             <p class="setup-key-note" id="transcriptionKeyNote" role="status" hidden>Cloud scoring needs a key — local transcript preview still works.</p>
             <button class="button secondary start-without-mic" id="startWithoutMic" type="button" hidden>Continue without a mic — type your answer instead</button>
@@ -527,7 +528,7 @@
         </div>
         <p class="drills-note">Each drill uses the same recording and feedback flow as Practice.</p>
         <div class="drills-mic-fallback" id="drillsMicFallback" role="status" hidden>
-          <p>Microphone unavailable. You can complete this drill by typing your answer.</p>
+          <p id="drillsMicFallbackText">Microphone unavailable. You can complete this drill by typing your answer.</p>
           <button class="button secondary" id="drillsTypeInstead" type="button">Continue without a mic</button>
         </div>
       </section>
@@ -542,6 +543,7 @@
             <div class="pick" aria-hidden="true"></div>
           </div>
           <p class="flow-hint" id="tumblerHint">Spinning a prompt…</p>
+          <button class="button ghost flow-cancel" id="tumblerCancel" type="button">Cancel</button>
         </div>
       </section>
 
@@ -560,7 +562,8 @@
           <div class="big count" id="prepCount">10</div>
           <div class="bar" aria-hidden="true"><i id="prepBar"></i></div>
           <p class="note">Mic starts automatically when this hits zero.</p>
-          <button class="button secondary prep-skip" id="prepSkip" type="button" hidden>I'm ready — start now</button>
+          <button class="button secondary prep-skip" id="prepSkip" type="button">I'm ready — start now</button>
+          <button class="button ghost flow-cancel" id="prepCancel" type="button">Cancel round</button>
         </div>
       </section>
 
