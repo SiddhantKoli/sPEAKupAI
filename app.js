@@ -463,6 +463,7 @@ const el = {
   presUploadStatus: document.querySelector("#presUploadStatus"),
   presNotes: document.querySelector("#presNotes"),
   presNotesList: document.querySelector("#presNotesList"),
+  presRemoveDeck: document.querySelector("#presRemoveDeck"),
   startPres: document.querySelector("#startPres"),
   presSetupStatus: document.querySelector("#presSetupStatus"),
   presStartWithoutMic: document.querySelector("#presStartWithoutMic"),
@@ -2485,13 +2486,28 @@ function setPresBoss(level) {
 }
 
 function savePresDeck() {
+  // Returns how many slide images were too large to persist, so the
+  // upload flow can say so instead of dropping them silently.
+  let droppedImages = 0;
   try {
-    if (!state.presDeck) { localStorage.removeItem(PRES_DECK_KEY); return; }
-    const slim = { name: state.presDeck.name, slides: state.presDeck.slides.map((s) => ({
-      text: (s.text || "").slice(0, 4000), notes: (s.notes || "").slice(0, 2000),
-      image: s.image && s.image.length < 350000 ? s.image : null })) };
+    if (!state.presDeck) { localStorage.removeItem(PRES_DECK_KEY); return 0; }
+    const slim = { name: state.presDeck.name, slides: state.presDeck.slides.map((s) => {
+      const keepImage = s.image && s.image.length < 350000;
+      if (s.image && !keepImage) droppedImages += 1;
+      return { text: (s.text || "").slice(0, 4000), notes: (s.notes || "").slice(0, 2000),
+        image: keepImage ? s.image : null };
+    }) };
     localStorage.setItem(PRES_DECK_KEY, JSON.stringify(slim));
   } catch { /* deck too large for localStorage; session-only */ }
+  return droppedImages;
+}
+function removePresDeck() {
+  state.presDeck = null;
+  savePresDeck();
+  renderPresNotes();
+  clearPresSetupStatus();
+  if (el.presFile) el.presFile.value = "";
+  if (el.presUploadStatus) el.presUploadStatus.textContent = "Deck removed. Upload slides, or switch to Practice topics.";
 }
 function loadPresDeck() {
   try {
@@ -2504,7 +2520,10 @@ function renderPresNotes() {
   const deck = state.presDeck;
   if (!el.presNotes || !el.presNotesList) return;
   el.presNotes.hidden = !deck?.slides?.length;
-  if (!deck?.slides?.length) return;
+  if (!deck?.slides?.length) {
+    if (el.presDropTitle) el.presDropTitle.textContent = "Drop slides here or tap to upload";
+    return;
+  }
   if (el.presDropTitle) el.presDropTitle.textContent = `${deck.name} — ${deck.slides.length} slides loaded. Drop to replace.`;
   el.presNotesList.innerHTML = deck.slides.map((slide, i) => `
     <div class="pres-note-row">
@@ -2553,32 +2572,47 @@ async function handlePresFiles(files) {
   const list = [...(files || [])];
   if (!list.length) return;
   const status = (msg) => { if (el.presUploadStatus) el.presUploadStatus.textContent = msg; };
+  const notices = [];
   try {
     status("Reading your slides…");
     let slides = [];
     const first = list[0];
-    if (/\.pdf$/i.test(first.name) || first.type === "application/pdf") {
-      slides = await parsePresPdf(first);
-    } else if (/\.pptx$/i.test(first.name)) {
-      slides = await window.SpeakUpPresentation.parsePptx(await first.arrayBuffer());
-      status("PPTX imported: slide text + speaker notes. Layout renders as text cards — PDF renders exact.");
+    const isPdf = /\.pdf$/i.test(first.name) || first.type === "application/pdf";
+    const isPptx = /\.pptx$/i.test(first.name);
+    if (isPdf || isPptx) {
+      if (list.length > 1) notices.push(`Only ${first.name} was used — ${list.length - 1} extra file${list.length === 2 ? "" : "s"} ignored.`);
+      if (isPdf) {
+        slides = await parsePresPdf(first);
+      } else {
+        slides = await window.SpeakUpPresentation.parsePptx(await first.arrayBuffer());
+        notices.push("PPTX imported: slide text + speaker notes. Layout renders as text cards — PDF renders exact.");
+      }
     } else if (list.every((f) => f.type.startsWith("image/"))) {
       slides = await Promise.all(list.map((f) => new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => resolve({ text: f.name.replace(/\.[^.]+$/, ""), notes: "", image: reader.result });
+        // Filename is not slide content: leaving it as text made boss
+        // questions and titles quote "IMG_2041" back at the user.
+        reader.onload = () => resolve({ text: "", notes: "", image: reader.result });
         reader.onerror = reject; reader.readAsDataURL(f);
       })));
+    } else if (list.some((f) => f.type.startsWith("image/"))) {
+      status("Mixing slide images with other files isn't supported — upload one PDF/PPTX, or images only.");
+      return;
     } else {
       status("Upload a PDF, a PPTX, or slide images.");
       return;
     }
     if (!slides.length) { status("No slides found in that file."); return; }
-    state.presDeck = { name: first.name, slides: slides.slice(0, 60) };
-    savePresDeck();
-    renderPresNotes();
-    if (!/PPTX imported/.test(el.presUploadStatus?.textContent || "")) {
-      status(`${slides.length} slides ready. Add notes, then present.`);
+    if (slides.length > 60) notices.push(`Kept the first 60 of ${slides.length} slides.`);
+    const kept = slides.slice(0, 60);
+    state.presDeck = { name: first.name, slides: kept };
+    const droppedImages = savePresDeck();
+    if (droppedImages) {
+      notices.push(`${droppedImages} slide image${droppedImages === 1 ? "" : "s"} too large to save for your next visit — still fine this session.`);
     }
+    renderPresNotes();
+    clearPresSetupStatus();
+    status([`${kept.length} slides ready. Add notes, then present.`, ...notices].join(" "));
   } catch (error) {
     status(error.message || "Couldn't read that file.");
   }
@@ -7211,6 +7245,7 @@ bindChoiceGroup("[data-pres-boss]", (button) => setPresBoss(button.dataset.presB
 el.startPres?.addEventListener("click", () => beginPresSession());
 el.presStartWithoutMic?.addEventListener("click", beginTypedSession);
 el.presFile?.addEventListener("change", () => handlePresFiles(el.presFile.files));
+el.presRemoveDeck?.addEventListener("click", removePresDeck);
 ["dragover", "dragleave", "drop"].forEach((name) => el.presDrop?.addEventListener(name, (event) => {
   event.preventDefault();
   el.presDrop.classList.toggle("drag", name === "dragover");
