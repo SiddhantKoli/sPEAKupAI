@@ -5151,17 +5151,30 @@ function isValidDayKey(key) {
 
 function emptyStreakAggregates() {
   return {
-    v: 1, dayKeys: [], dayCounts: {}, totalSessions: 0,
+    v: 2, dayKeys: [], dayCounts: {}, totalSessions: 0,
     totalScoredSessions: 0, totalSeconds: 0, bestStreak: 0, recentSessionIds: []
   };
+}
+
+// One rule everywhere (streak, weekly goal, growth totals): only scored
+// sessions on or before today count. Unscored attempts (no usable speech)
+// and future-dated sessions never complete a goal or extend a streak.
+function isScoredSession(item) {
+  return Number.isFinite(item?.overall) && item.overall > 0;
+}
+function isFutureSession(item) {
+  const date = new Date(item?.date);
+  return Number.isFinite(date.getTime()) && localDayKey(date) > localDayKey(new Date());
+}
+function countsTowardProgress(item) {
+  return isScoredSession(item) && !isFutureSession(item);
 }
 
 function historyDayCounts(history) {
   const counts = {};
   (Array.isArray(history) ? history : []).forEach((item) => {
-    const date = new Date(item?.date);
-    if (!Number.isFinite(date.getTime())) return;
-    const key = localDayKey(date);
+    if (!countsTowardProgress(item)) return;
+    const key = localDayKey(new Date(item.date));
     counts[key] = (counts[key] || 0) + 1;
   });
   return counts;
@@ -5169,16 +5182,17 @@ function historyDayCounts(history) {
 
 function finalizeStreakAggregates(aggregates) {
   const dayCounts = {};
+  const todayKey = localDayKey(new Date());
   Object.entries(aggregates.dayCounts || {}).forEach(([key, count]) => {
-    if (isValidDayKey(key)) dayCounts[key] = Math.max(1, Math.min(10000, Math.round(Number(count) || 1)));
+    if (isValidDayKey(key) && key <= todayKey) dayCounts[key] = Math.max(1, Math.min(10000, Math.round(Number(count) || 1)));
   });
   (aggregates.dayKeys || []).forEach((key) => {
-    if (isValidDayKey(key) && !dayCounts[key]) dayCounts[key] = 1;
+    if (isValidDayKey(key) && key <= todayKey && !dayCounts[key]) dayCounts[key] = 1;
   });
   const dayKeys = Object.keys(dayCounts).sort();
   const computedBest = streakStats(dayKeys).best;
   return {
-    v: 1,
+    v: 2,
     dayKeys,
     dayCounts,
     totalSessions: Math.max(0, Math.round(Number(aggregates.totalSessions) || 0)),
@@ -5192,10 +5206,10 @@ function finalizeStreakAggregates(aggregates) {
 
 function seedStreakAggregates(history) {
   const items = Array.isArray(history) ? history : [];
-  const scored = items.filter((item) => Number.isFinite(item.overall) && item.overall > 0);
+  const scored = items.filter(countsTowardProgress);
   return finalizeStreakAggregates({
     dayCounts: historyDayCounts(items),
-    totalSessions: items.length,
+    totalSessions: scored.length,
     totalScoredSessions: scored.length,
     totalSeconds: scored.reduce((sum, item) => sum + (Number(item.metrics?.duration) || 0), 0),
     recentSessionIds: items.map((item) => String(item.id || "")).filter(Boolean)
@@ -5215,11 +5229,10 @@ function mergeHistoryIntoAggregates(aggregates, history) {
     const id = String(item?.id || "");
     if (!id || next.recentSessionIds.includes(id)) return;
     next.recentSessionIds.push(id);
+    if (!countsTowardProgress(item)) return;
     next.totalSessions += 1;
-    if (Number.isFinite(item.overall) && item.overall > 0) {
-      next.totalScoredSessions += 1;
-      next.totalSeconds += Number(item.metrics?.duration) || 0;
-    }
+    next.totalScoredSessions += 1;
+    next.totalSeconds += Number(item.metrics?.duration) || 0;
   });
   return finalizeStreakAggregates(next);
 }
@@ -5275,7 +5288,24 @@ function loadStreakAggregates(history) {
       persistStreakAggregates();
       return seeded;
     }
-    const merged = mergeHistoryIntoAggregates(finalizeStreakAggregates(parsed), history);
+    let base = parsed;
+    if (Number(parsed.v) < 2) {
+      // v1 counted unscored/future sessions toward streaks. Subtract the
+      // ones still visible in history; older aggregate days stay intact.
+      const dayCounts = { ...(parsed.dayCounts || {}) };
+      let totalSessions = Math.round(Number(parsed.totalSessions) || 0);
+      (Array.isArray(history) ? history : []).forEach((item) => {
+        if (countsTowardProgress(item)) return;
+        const date = new Date(item?.date);
+        if (!Number.isFinite(date.getTime())) return;
+        const key = localDayKey(date);
+        if (dayCounts[key] > 1) dayCounts[key] -= 1;
+        else delete dayCounts[key];
+        totalSessions = Math.max(0, totalSessions - 1);
+      });
+      base = { ...parsed, dayCounts, totalSessions };
+    }
+    const merged = mergeHistoryIntoAggregates(finalizeStreakAggregates(base), history);
     state.streakAggregates = merged;
     persistStreakAggregates();
     return merged;
@@ -5304,7 +5334,8 @@ function attemptDayKeys() {
 }
 
 function streakStats(dayKeys, storedBest = 0) {
-  const uniqueDays = [...new Set(dayKeys)].sort();
+  const todayKey = localDayKey(new Date());
+  const uniqueDays = [...new Set(dayKeys)].filter((day) => day <= todayKey).sort();
   const days = new Set(uniqueDays);
   const today = localDayKey(new Date());
   const start = days.has(today) ? today : days.has(shiftDayKey(today, -1)) ? shiftDayKey(today, -1) : null;
@@ -5435,7 +5466,7 @@ function renderStreakNudge(streak, dayKeys) {
 function renderProgress() {
   renderTrends();
   renderProfile();
-  const attempts = state.history.filter((item) => Number.isFinite(item.overall) && item.overall > 0);
+  const attempts = state.history.filter(countsTowardProgress);
   const aggregates = state.streakAggregates || emptyStreakAggregates();
   if (!attempts.length) {
     if (el.totalSpeeches) el.totalSpeeches.textContent = String(aggregates.totalScoredSessions || 0);
@@ -5463,7 +5494,7 @@ function renderTrends() {
   const container = el.trends;
   if (!container) return;
 
-  const attempts = state.history.filter((item) => Number.isFinite(item.overall) && item.overall > 0).reverse();
+  const attempts = state.history.filter(countsTowardProgress).reverse();
   if (!attempts.length) {
     container.innerHTML = `
       <div class="growth-empty">

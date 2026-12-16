@@ -68,3 +68,11 @@ test("print report metrics are spaced and logo has no black box", () => {
   assert.match(styles, /\.print-logo \{ background: transparent !important/);
   assert.match(app, /Print is always on white paper/);
 });
+
+test("only scored, non-future sessions count toward streak/goal/totals", () => {
+  assert.match(app, /function countsTowardProgress/);
+  assert.match(app, /isScoredSession\(item\) && !isFutureSession\(item\)/);
+  assert.match(app, /key <= todayKey/);
+  assert.match(app, /Number\(parsed\.v\) < 2/);
+  assert.match(app, /state\.history\.filter\(countsTowardProgress\)/);
+});
