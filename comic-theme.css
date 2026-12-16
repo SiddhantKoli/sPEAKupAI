@@ -455,6 +455,19 @@ html[data-theme="dark"] .goal-card { background: #141b2b; color: #fff; }
 html[data-theme="dark"] .streak-card { background: #173d73; color: #fff; }
 html[data-theme="dark"] .goal-day i { color: #d1d8e2; }
 html[data-theme="dark"] .goal-day.is-active i { color: #141b2b; }
+/* Dark blue surfaces keep the deeper brand blue so white text passes;
+   auth links switch from navy-blue (2.43:1 on dark paper) to a light blue. */
+html[data-theme="dark"] .primary,
+html[data-theme="dark"] .auth-submit,
+html[data-theme="dark"] .setup-inner .start-btn,
+html[data-theme="dark"] .interview-start,
+html[data-theme="dark"] .report .report-meta li:nth-child(2) { background: #465cf4; color: #fff; }
+html[data-theme="dark"] .auth-comic-panel { background: #3349df; }
+html[data-theme="dark"] .auth-text-button,
+html[data-theme="dark"] .auth-guest-link,
+html[data-theme="dark"] .auth-form-heading .kicker { color: #8fb8ff; }
+html[data-theme="dark"] .auth-feedback { color: #ff9aa7; }
+html[data-theme="dark"] .danger { color: #111; }
 html[data-theme="dark"] .room-waveform { background: #252a3a !important; border-color: #f7f3e9 !important; }
 html[data-theme="dark"] .room-transcript textarea,
 html[data-theme="dark"] .profile-form input,
