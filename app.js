@@ -7313,8 +7313,10 @@ function showPage(pageName) {
   }
 
   // Every navigation starts at the top — retained scroll left headings
-  // hidden under the sticky topbar on hash navigation.
+  // hidden under the sticky topbar on hash navigation. The rAF pass
+  // beats the browser's native anchor jump for #results/#profile etc.
   window.scrollTo(0, 0);
+  requestAnimationFrame(() => window.scrollTo(0, 0));
 
   // A realtime update that arrived mid-session is applied once it is safe.
   if (!FLOW_PAGES.has(safePage)) applyPendingCloudUpdate();
