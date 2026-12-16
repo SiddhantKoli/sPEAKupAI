@@ -7949,22 +7949,30 @@
       const next = normalizeCoachConfig({ version: 5, ...config, doodle: index });
       if (next.doodle === config.doodle) return;
       config = next;
-      dirty = true;
-      void renderPreview();
+      dirty = config.doodle !== savedConfig.doodle;
       updateStatus();
       updateSelectedCard();
       if (focus) requestAnimationFrame(() => grid.querySelector(`[data-doodle="${config.doodle}"]`)?.focus());
+    }, revertDraft = function() {
+      if (!dirty) return;
+      config = savedConfig;
+      dirty = false;
+      updateStatus();
+      updateSelectedCard();
     }, saveChoice = function() {
       if (!dirty) return;
       config = saveCoachConfig(config);
+      savedConfig = config;
       dirty = false;
+      void renderPreview();
       updateStatus();
       window.dispatchEvent(new CustomEvent("speakup:coach-change", { detail: { config } }));
       location.hash = "#profile";
     };
     const doodleCount = document.querySelector("[data-doodle-count]");
     if (doodleCount) doodleCount.textContent = String(DOODLE_TOTAL);
-    let config = readSavedCoachConfig();
+    let savedConfig = readSavedCoachConfig();
+    let config = savedConfig;
     let dirty = false;
     let previewRevision = 0;
     let galleryRevision = 0;
@@ -7996,14 +8004,14 @@
     }
     async function renderPreview() {
       const revision = ++previewRevision;
-      const image = await pngFor(config.doodle);
+      const image = await pngFor(savedConfig.doodle);
       if (revision !== previewRevision) return;
-      preview.innerHTML = `<img src="${image}" alt="Croodles Neutral profile picture, doodle ${config.doodle + 1}">`;
+      preview.innerHTML = `<img src="${image}" alt="Croodles Neutral profile picture, doodle ${savedConfig.doodle + 1}">`;
       if (navAvatar) navAvatar.innerHTML = `<img src="${image}" alt="">`;
       preview.setAttribute("role", "img");
-      preview.setAttribute("aria-label", `Profile picture: doodle ${config.doodle + 1}`);
+      preview.setAttribute("aria-label", `Profile picture: doodle ${savedConfig.doodle + 1}`);
       const number = customizer.querySelector("#coachSelectedNumber");
-      if (number) number.textContent = `Doodle ${String(config.doodle + 1).padStart(2, "0")}`;
+      if (number) number.textContent = `Doodle ${String(savedConfig.doodle + 1).padStart(2, "0")}`;
     }
     async function renderGallery() {
       const revision = ++galleryRevision;
@@ -8030,6 +8038,7 @@
         return;
       }
       if (event.target.closest('[data-action="back-profile"]')) {
+        revertDraft();
         location.hash = "#profile";
         return;
       }
@@ -8043,11 +8052,15 @@
       const next = event.key === "Home" ? 0 : event.key === "End" ? DOODLE_TOTAL - 1 : Math.min(DOODLE_TOTAL - 1, Math.max(0, config.doodle + delta));
       update(next, { focus: true });
     });
+    window.addEventListener("hashchange", () => {
+      if (location.hash !== "#doodles") revertDraft();
+    });
     window.SpeakUpCoach = {
-      getConfig: () => normalizeCoachConfig(config),
+      getConfig: () => normalizeCoachConfig(savedConfig),
       setConfig(next) {
         if (dirty) return;
-        config = normalizeCoachConfig(next);
+        savedConfig = normalizeCoachConfig(next);
+        config = savedConfig;
         void renderPreview();
         if (grid.children.length) updateSelectedCard();
         updateStatus();

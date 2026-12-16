@@ -12,7 +12,10 @@ if (preview && customizer && galleryPage) {
   // hardcoded number in the markup.
   const doodleCount = document.querySelector("[data-doodle-count]");
   if (doodleCount) doodleCount.textContent = String(DOODLE_TOTAL);
-  let config = readSavedCoachConfig();
+  // savedConfig is what profile/nav show; config is the gallery draft.
+  // An unsaved pick must never leak into the profile or nav avatar.
+  let savedConfig = readSavedCoachConfig();
+  let config = savedConfig;
   let dirty = false;
   let previewRevision = 0;
   let galleryRevision = 0;
@@ -47,14 +50,14 @@ if (preview && customizer && galleryPage) {
 
   async function renderPreview() {
     const revision = ++previewRevision;
-    const image = await pngFor(config.doodle);
+    const image = await pngFor(savedConfig.doodle);
     if (revision !== previewRevision) return;
-    preview.innerHTML = `<img src="${image}" alt="Croodles Neutral profile picture, doodle ${config.doodle + 1}">`;
+    preview.innerHTML = `<img src="${image}" alt="Croodles Neutral profile picture, doodle ${savedConfig.doodle + 1}">`;
     if (navAvatar) navAvatar.innerHTML = `<img src="${image}" alt="">`;
     preview.setAttribute("role", "img");
-    preview.setAttribute("aria-label", `Profile picture: doodle ${config.doodle + 1}`);
+    preview.setAttribute("aria-label", `Profile picture: doodle ${savedConfig.doodle + 1}`);
     const number = customizer.querySelector("#coachSelectedNumber");
-    if (number) number.textContent = `Doodle ${String(config.doodle + 1).padStart(2, "0")}`;
+    if (number) number.textContent = `Doodle ${String(savedConfig.doodle + 1).padStart(2, "0")}`;
   }
 
   function updateStatus() {
@@ -78,8 +81,7 @@ if (preview && customizer && galleryPage) {
     const next = normalizeCoachConfig({ version: 5, ...config, doodle: index });
     if (next.doodle === config.doodle) return;
     config = next;
-    dirty = true;
-    void renderPreview();
+    dirty = config.doodle !== savedConfig.doodle;
     updateStatus();
     updateSelectedCard();
     if (focus) requestAnimationFrame(() => grid.querySelector(`[data-doodle="${config.doodle}"]`)?.focus());
@@ -97,10 +99,20 @@ if (preview && customizer && galleryPage) {
     }).join("");
   }
 
+  function revertDraft() {
+    if (!dirty) return;
+    config = savedConfig;
+    dirty = false;
+    updateStatus();
+    updateSelectedCard();
+  }
+
   function saveChoice() {
     if (!dirty) return;
     config = saveCoachConfig(config);
+    savedConfig = config;
     dirty = false;
+    void renderPreview();
     updateStatus();
     window.dispatchEvent(new CustomEvent("speakup:coach-change", { detail: { config } }));
     location.hash = "#profile";
@@ -121,6 +133,7 @@ if (preview && customizer && galleryPage) {
       return;
     }
     if (event.target.closest('[data-action="back-profile"]')) {
+      revertDraft();
       location.hash = "#profile";
       return;
     }
@@ -136,11 +149,18 @@ if (preview && customizer && galleryPage) {
     update(next, { focus: true });
   });
 
+  // Leaving the gallery any other way (nav, hash, back) also discards
+  // the unsaved draft instead of leaking it into profile/nav.
+  window.addEventListener("hashchange", () => {
+    if (location.hash !== "#doodles") revertDraft();
+  });
+
   window.SpeakUpCoach = {
-    getConfig: () => normalizeCoachConfig(config),
+    getConfig: () => normalizeCoachConfig(savedConfig),
     setConfig(next) {
       if (dirty) return;
-      config = normalizeCoachConfig(next);
+      savedConfig = normalizeCoachConfig(next);
+      config = savedConfig;
       void renderPreview();
       if (grid.children.length) updateSelectedCard();
       updateStatus();

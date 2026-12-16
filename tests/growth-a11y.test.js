@@ -106,3 +106,13 @@ test("quota failure shows a visible banner; history cap persists on load", () =>
   assert.match(app, /Persist the cleaned\/capped \(25\) history back/);
   assert.match(app, /if \(cleaned !== raw\) localStorage\.setItem\(STORAGE_KEY, cleaned\)/);
 });
+
+test("unsaved doodle draft does not leak to profile/nav", () => {
+  const ui = fs.readFileSync(path.join(__dirname, "..", "coach", "ui.js"), "utf8");
+  const bundle = fs.readFileSync(path.join(__dirname, "..", "coach", "coach.bundle.js"), "utf8");
+  for (const src of [ui, bundle]) {
+    assert.match(src, /savedConfig/);
+    assert.match(src, /revertDraft/);
+    assert.match(src, /pngFor\(savedConfig\.doodle\)/);
+  }
+});
