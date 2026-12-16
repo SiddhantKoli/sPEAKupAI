@@ -2212,3 +2212,33 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
   body.typed-mode .typed-answer { margin-top: 4px; }
   body.typed-mode .typed-answer textarea { min-height: 110px; }
 }
+
+/* Mobile boss arena + character select: fighters shrink to the edges so
+   question, source, timer, transcript and nameplates stop colliding;
+   char cards snap-scroll with a peek of the next card (audit P0-14,
+   mobile char-select P1). */
+@media (max-width: 700px) {
+  .boss-question { width: 92%; margin-top: 5dvh; padding: 8px 10px; font-size: 1rem; }
+  .boss-source { width: fit-content; max-width: 92%; margin: 4px auto 0; padding: 2px 8px;
+    background: rgba(20,16,12,.82); color: #fffdf7; opacity: 1; }
+  .boss-vs { top: 9%; font-size: 2rem; text-shadow: 3px 3px 0 #ff3b57; }
+  .player-figure { left: -3%; bottom: 15%; }
+  .boss-figure { right: -3%; bottom: 15%; }
+  .player-figure img.boss-sprite-img { height: 23dvh; }
+  .boss-figure img.boss-sprite-img { height: 25dvh; }
+  .player-figure figcaption, .boss-figure strong { font-size: .95rem; padding: 2px 6px; }
+  .boss-answer { width: 92%; gap: 4px; }
+  .boss-wave { height: 40px; }
+  .boss-timer { font-size: 1.6rem; line-height: 1; }
+  .boss-transcript { width: 64%; margin: 0 auto; padding: 4px 8px; font-size: .9rem;
+    background: rgba(20,16,12,.82); }
+  .boss-actions .button { min-height: 44px; padding: 8px 12px; }
+  .char-head h2 { font-size: 2rem; }
+  .char-grid { grid-template-columns: repeat(6, minmax(132px, 42vw));
+    overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 2px 10px; }
+  .char-card { scroll-snap-align: start; }
+  .char-actions { gap: 8px; }
+  .char-actions .button { min-height: 44px; padding: 8px 10px; font-size: .85rem; flex: 1 1 auto; }
+  .sprite-credits { width: calc(100vw - 24px); max-height: 86dvh; overflow-y: auto; padding: 14px; }
+  .sprite-credits .button { min-height: 44px; }
+}
