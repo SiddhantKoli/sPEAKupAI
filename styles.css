@@ -4543,6 +4543,7 @@ body.auth-gate .auth-layout { width:min(1180px,100%);min-height:min(720px,calc(1
   font-weight: 800;
   text-transform: uppercase;
   color: var(--muted);
+}
 
 /* ---- Shareable reports / peer review (neo-brutalist, same tokens) ---- */
 
