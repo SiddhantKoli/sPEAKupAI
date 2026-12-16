@@ -2121,3 +2121,32 @@ html[data-entry-mode="presentation"] .setup-inner { height:calc(100dvh - 145px);
 @media (prefers-reduced-motion: reduce) {
   .char-card img.char-sprite-img, .char-card { transition:none; }
 }
+
+/* Typed presenting: the slide bar must stay reachable. The mic stage
+   is fixed-height/no-scroll, but with a typed textarea the content is
+   taller than the viewport — let it scroll in flow instead of the
+   textarea painting over Prev/Next/Notes. */
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) {
+  overflow-y: auto; height: auto; min-height: calc(100dvh - 70px);
+  justify-content: flex-start;
+}
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .pres-slide {
+  height: min(30dvh, 340px);
+}
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .pres-slide-bar {
+  position: relative; z-index: 5;
+}
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .typed-answer {
+  position: relative; z-index: 1; margin-top: 4px;
+}
+body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .typed-answer textarea {
+  min-height: 110px;
+}
+@media (max-width: 700px) {
+  body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .pres-slide {
+    height: min(26dvh, 260px);
+  }
+  body.typed-mode .speaking-screen:has(.pres-stage:not([hidden])) .typed-answer textarea {
+    min-height: 96px;
+  }
+}

@@ -7195,13 +7195,20 @@ el.presNotesToggle?.addEventListener("click", () => {
   renderPresSlide();
 });
 document.addEventListener("keydown", (event) => {
+  // Slide keys must never fire while the user is editing text
+  // (typed answer, notes, any input) or using a modifier shortcut.
+  const target = event.target;
+  const editing = target && (target.isContentEditable
+    || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+  if (editing || event.metaKey || event.ctrlKey || event.altKey) return;
   if ((event.code === "ArrowRight" || event.code === "ArrowLeft") && state.presRound
     && document.querySelector("#speaking.active")) {
     presGoSlide(event.code === "ArrowRight" ? 1 : -1);
     return;
   }
   if (event.code === "Space" && state.presRound && state.challenge?.mode === "presentation"
-    && document.querySelector("#speaking.active") && !state.typedOnly) {
+    && document.querySelector("#speaking.active") && !state.typedOnly
+    && target?.tagName !== "BUTTON") {
     event.preventDefault();
     presGoSlide(1);
   }
