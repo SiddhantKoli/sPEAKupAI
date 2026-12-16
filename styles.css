@@ -3033,6 +3033,7 @@ html[data-side="interview"] .report {
 
 /* Interview reports use the light palette even when the practice app is in dark mode. */
 html[data-side="interview"] .report .rubric-item,
+html[data-side="interview"] .report .deep-signal,
 html[data-side="interview"] .report .feedback-grid article {
   color: #0b1f3a;
   background: #ffffff;
@@ -3042,6 +3043,9 @@ html[data-side="interview"] .report .feedback-grid article {
 
 html[data-side="interview"] .report .rubric-item span,
 html[data-side="interview"] .report .rubric-item strong,
+html[data-side="interview"] .report .deep-signal h3,
+html[data-side="interview"] .report .deep-signal p,
+html[data-side="interview"] .report .deep-signal li,
 html[data-side="interview"] .report .feedback-grid h2,
 html[data-side="interview"] .report .feedback-grid li {
   color: #0b1f3a;
@@ -3679,6 +3683,10 @@ html[data-side="interview"][data-theme="dark"] .built-resume-card {
 
 html[data-side="interview"][data-theme="dark"] .built-resume-summary {
   color: #dbe4ef;
+}
+
+html[data-side="interview"][data-theme="dark"] .built-resume-title {
+  color: #f2e9c9;
 }
 
 html[data-side="interview"][data-theme="dark"] .ats-pdf-note {
