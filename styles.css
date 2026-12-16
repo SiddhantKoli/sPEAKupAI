@@ -4819,3 +4819,20 @@ body.share-view main .screen {
   .auth-feedback { order: 2; }
   .auth-privacy { order: 3; }
 }
+
+/* Music FAB clearance: scrollable pages get bottom room so the fixed
+   toggle never sits on Start/tiles/selects at rest; no-scroll
+   presentation/char/boss screens end their action rows before it
+   (audit P1 mobile/FAB). */
+.music-toggle { bottom: calc(clamp(14px, 2vw, 24px) + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 1100px) {
+  .pres-start { padding-right: 62px; }
+}
+@media (max-width: 700px) {
+  main { padding-bottom: 96px; }
+  body:has(#setup.active) main { padding-bottom: 96px; }
+  html[data-entry-mode="presentation"] body:has(#setup.active) main,
+  body.flow-active main { padding-bottom: 0; }
+  .char-actions { padding-right: 60px; }
+  .boss-actions { padding-right: 56px; }
+}
