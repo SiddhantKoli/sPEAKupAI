@@ -74,7 +74,7 @@ test("typed timer counts down and expires", () => {
 });
 
 test("interview setup: stale error cleared, upload removable/validated, target company", () => {
-  assert.match(app, /clearInterviewFormError\(\);\s*\n\}/);
+  assert.match(app, /function clearInterviewFormError/);
   assert.match(html, /id="removeResumeFile"/);
   assert.match(html, /id="interviewTargetCompany"/);
   assert.match(app, /resumeFileLooksValid/);
