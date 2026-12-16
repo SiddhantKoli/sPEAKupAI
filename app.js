@@ -5734,12 +5734,12 @@ function buildTrendSvg(values, opts, title, width, height, sessions = []) {
   // Poster ghost numeral: huge and faint behind the line. It rests on the
   // latest value and follows whichever session the user scrubs to, so the
   // big number is live data, not decoration.
-  const ghost = `<text class="chart-ghost" x="${W - pad.r - 4}" y="${baseY - 2}" text-anchor="end" font-size="${ghostFontSize(fmtAxis(values[latestIndex]), plotW, plotH)}">${fmtAxis(values[latestIndex])}</text>`;
+  const ghost = `<text class="chart-ghost" x="${W - pad.r - 4}" y="${baseY - 6}" text-anchor="end" font-size="${ghostFontSize(fmtAxis(values[latestIndex]), plotW, plotH)}">${fmtAxis(values[latestIndex])}</text>`;
   const crosshair = `<line class="chart-crosshair" x1="0" y1="${pad.t}" x2="0" y2="${baseY}" hidden/>`;
   // Thin value labels by real pixel spacing so neighbouring sessions
   // never collide on mobile (or merge at the right edge on desktop):
   // latest always shows, then walk left keeping a minimum gap.
-  const labelGap = compact ? 40 : 52;
+  const labelGap = compact ? 50 : 68;
   const shownValues = new Set([latestIndex]);
   let lastShownX = x(latestIndex);
   for (let k = finiteIndexes.length - 2; k >= 0; k -= 1) {
@@ -7260,7 +7260,7 @@ function showPage(pageName) {
     announcer.textContent = `${pageLabel} page`;
   }
   const cameFromNav = !document.activeElement || document.activeElement === document.body
-    || document.activeElement.closest?.("[data-page-link], .menu-panel, .top-nav");
+    || document.activeElement.closest?.("[data-page-link], .menu-panel, .top-nav, [data-page]:not(.active)");
   if (heading && cameFromNav && !FLOW_PAGES.has(safePage) && safePage !== "auth"
       && showPage.lastAnnounced !== safePage) {
     heading.setAttribute("tabindex", "-1");

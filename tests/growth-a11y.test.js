@@ -53,19 +53,19 @@ test("profile validation rejects whitespace names and bad handles", () => {
 });
 
 test("disabled secondary/export buttons look disabled", () => {
-  assert.match(styles, /\.button\.secondary:disabled[^}]*opacity: \.55/);
-  assert.match(styles, /\.button\.secondary:disabled[^}]*border-style: dashed/);
+  assert.match(comic, /\.button\.secondary:disabled[^}]*opacity: \.55/);
+  assert.match(comic, /\.button\.secondary:disabled[^}]*border-style: dashed/);
 });
 
 test("ATS resume carries contact fields and prints on white", () => {
   for (const id of ["builderEmail", "builderPhone", "builderLocation", "builderLink"]) assert.match(html, new RegExp(`id="${id}"`));
   assert.match(app, /ats-contact/);
-  assert.match(styles, /body\.print-ats-resume #atsPrintSheet \{ background: #fff !important/);
+  assert.match(comic, /body\.print-ats-resume #atsPrintSheet \{ background: #fff !important/);
 });
 
 test("print report metrics are spaced and logo has no black box", () => {
-  assert.match(styles, /\.print-metrics > div > span[^}]*display: block/);
-  assert.match(styles, /\.print-logo \{ background: transparent !important/);
+  assert.match(comic, /\.print-metrics > div > span[^}]*display: block/);
+  assert.match(comic, /\.print-logo \{ background: transparent !important/);
   assert.match(app, /Print is always on white paper/);
 });
 
@@ -98,7 +98,7 @@ test("corrupt storage is backed up, cleaned and announced visibly", () => {
   assert.match(app, /function showStorageNotice/);
   assert.match(app, /localStorage\.removeItem\(key\)/);
   assert.match(app, /was unreadable, so it was backed up and cleaned/);
-  assert.match(styles, /\.storage-notice \{/);
+  assert.match(comic, /\.storage-notice \{/);
 });
 
 test("quota failure shows a visible banner; history cap persists on load", () => {
